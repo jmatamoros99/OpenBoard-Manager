@@ -1,0 +1,11 @@
+__pycache__/
+Boards/
+build/
+Changelog/
+dist/
+_createInstaller.cmd
+_google_instructions.txt
+app.spec
+credentials.json
+Design.txt
+token.json
