@@ -1,0 +1,829 @@
+// -----------------------------------------
+// ---- START Card Edition functions ----
+// -----------------------------------------
+
+// Code embeded into HTML file uses "{{ board_dir }}"
+// Code in external library uses window.APP_CONFIG.boardDir
+// `/api/upload-file/{{ board_dir }}`  ==>> `/api/upload-file/${window.APP_CONFIG.boardDir}`
+
+// --- Centralized Close Function ---
+function closeModal() {
+	const dialog = document.getElementById('formDlg');
+	if (dialog && dialog.open) {
+		dialog.close();
+	}
+
+	// Reset styles for the "ghosting" fix
+	dialog.style.top = "";
+	dialog.style.left = "";
+	dialog.style.width = "";
+	dialog.style.height = "";
+	dialog.style.transform = "";
+	dialog.style.position = ""; 
+	// 2. Clear the "maximized" class so it's not huge next time it opens
+	dialog.classList.remove('is-maximized');
+
+	// Reset the form ONLY when explicitly closing/cancelling, 
+	// or wrap it in a timeout if you must have it here.
+	setTimeout(() => {
+		document.getElementById('cardForm').reset();
+		if (typeof quill !== 'undefined') quill.setContents([]);
+	}, 100); 
+}
+
+// ----------------------------
+// ---- START Quill editor ----
+// ----------------------------
+
+// 1. Standard Quill Init
+const quill = new Quill('#editor-container', {
+	theme: 'snow',
+	modules: {
+		toolbar: '#toolbar-container'
+	}
+});
+
+// Listen for clicks inside the editor container. Used for image view in a LightBox
+document.getElementById('editor-container').addEventListener('click', function(e) {
+	// Check if the clicked element is an image
+	if (e.target.tagName === 'IMG') {
+		openLightbox(e.target.src);
+	}
+});
+
+// Add this helper function to calculate the byte size of a Base64 string
+function getBase64SizeInMB(base64String) {
+	// Strip metadata prefix if present (e.g., "data:image/png;base64,")
+	const base64Content = base64String.split(',')[1] || base64String;
+	const stringLength = base64Content.length;
+	const sizeInBytes = (stringLength * 3) / 4 - (base64Content.endsWith('==') ? 2 : base64Content.endsWith('=') ? 1 : 0);
+	return sizeInBytes / (1024 * 1024);
+}
+
+// Configure Quill to filter out pasted images larger than 16MB
+// If this function is not used, the backend returns 413 error 
+if (typeof quill !== 'undefined') {
+	quill.clipboard.addMatcher('IMG', function(node, delta) {
+		const src = node.getAttribute('src') || '';
+		
+		// Check if the image source is a base64 inline string (clipboard paste)
+		if (src.startsWith('data:image/')) {
+			const sizeInMB = getBase64SizeInMB(src);
+			if (sizeInMB > 128.0) {
+				alert(`This screenshot is too large (${sizeInMB.toFixed(2)} MB). Please crop it or compress it below 3 MB before pasting.`);
+				return new Delta(); // Returns an empty delta, cancelling the insert action
+			}
+		}
+		return delta;
+	});
+}
+
+const lines = [];
+
+//Manage image attachment
+async function imageHandler() {
+	const input = document.createElement('input');
+	input.setAttribute('type', 'file');
+	input.setAttribute('accept', 'image/*');
+	input.click();
+
+	input.onchange = async () => {
+		const file = input.files[0];
+		const formData = new FormData();
+		formData.append('image', file);
+
+		const boardDir = window.APP_CONFIG.boardDir;
+		const res = await fetch(`/api/upload/${boardDir}`, {
+			method: 'POST',
+			body: formData
+		});
+		
+		if (res.ok) {
+			const data = await res.json();
+			const range = quill.getSelection();
+			quill.insertEmbed(range.index, 'image', data.url);
+		} else {
+			alert("Upload failed");
+		}
+	};
+}
+
+// Interprets the built-in ql-image button
+quill.getModule('toolbar').addHandler('image', async () => {
+	const input = document.createElement('input');
+	input.setAttribute('type', 'file');
+	input.setAttribute('accept', 'image/*');
+	input.click();
+	input.onchange = async () => {
+		const file = input.files[0];
+		const formData = new FormData();
+		formData.append('image', file);
+		const res = await fetch(`/api/upload/${window.APP_CONFIG.boardDir}`, { method: 'POST', body: formData });
+		if (res.ok) {
+			const data = await res.json();
+			const range = quill.getSelection();
+			quill.insertEmbed(range.index, 'image', data.url);
+		}
+	};
+});
+
+// Generic File Handler (For the paperclip button)
+document.getElementById('file-upload-btn').onclick = () => {
+	const input = document.createElement('input');
+	input.setAttribute('type', 'file');
+	input.setAttribute('accept', '.pdf,.docx,.txt,.xlsx,.pptx');
+	input.click();
+
+	input.onchange = async () => {
+		if (!input.files.length) return;
+		const file = input.files[0];
+		const formData = new FormData();
+		formData.append('file', file);
+
+		const res = await fetch(`/api/upload-file/${window.APP_CONFIG.boardDir}`, { method: 'POST', body: formData });
+		
+		if (res.ok) {
+			const data = await res.json();
+			const range = quill.getSelection(true);
+			// This inserts the clickable link into the editor
+			quill.insertText(range.index, `📄 Attachment: ${data.name}`, 'link', data.url);
+			// Move cursor past the link
+			quill.setSelection(range.index + data.name.length + 15);
+		}
+	};
+};		
+
+// --------------------------
+// ---- END Quill editor ----
+// --------------------------
+
+// --------------------------------
+// ---- START Modal Components ----
+// --------------------------------
+
+// Update colors in the card progress bar
+function updateProgressUI(val) {
+	const display = document.getElementById('progress-val');
+	const slider = document.getElementById('card-progress');
+	const hiddenInput = document.getElementById('hidden_progress');
+	
+	val = parseInt(val) || 0;
+	if (display) display.innerText = val;
+	if (hiddenInput) hiddenInput.value = val;
+	if (slider) slider.value = val;
+
+	if (display) {
+		display.classList.remove('p-low', 'p-med', 'p-high', 'p-done');
+		let color;
+		
+		if (val <= 25) { color = '#dc3545'; display.classList.add('p-low'); }
+		else if (val <= 50) { color = '#fd7e14'; display.classList.add('p-med'); }
+		else if (val <= 75) { color = '#ffc107'; display.classList.add('p-high'); }
+		else { color = '#28a745'; display.classList.add('p-done'); }
+		
+		if (slider) {
+			// 1. Update the track gradient
+			slider.style.background = `linear-gradient(to right, ${color} ${val}%, #DEE2E6 ${val}%)`;
+			
+			// 2. Update the thumb color via CSS Variable
+			slider.style.setProperty('--thumb-color', color);
+		}
+	}
+}
+
+// Helper to parse duration string (7d, 2w, etc) to milliseconds
+function parseDurationToMs(str) {
+	if (!str) return 0;
+	const match = str.match(/^(\d+)([hdwmy])$/);
+	if (!match) return 0;
+	const val = parseInt(match[1]);
+	const unit = match[2];
+	const hour = 3600000;
+	const day = hour * 24;
+	if (unit === 'h') return val * hour;
+	if (unit === 'd') return val * day;
+	if (unit === 'w') return val * day * 7;
+	if (unit === 'm') return val * day * 30;
+	if (unit === 'y') return val * day * 365;
+	return 0;
+}	
+
+// Calculate delays and Validate dates: Start vs Deadline vs Duration
+function validateDates() {
+	const startInput = document.getElementById('start_date');
+	const durationInput = document.getElementById('duration');
+	const deadlineInput = document.getElementById('deadline');
+	const delayInput = document.getElementById('delay');
+	const prevDeadlineInput = document.getElementById('prev_deadline');
+	
+	const warning = document.getElementById('date-validation-warning');
+	const saveBtn = document.querySelector('button[type="submit"]');
+	const archiveBtn = document.getElementById('archiveBtn');
+
+	// --- 1. AUTO-LOCK START DATE (MOVED UP) ---
+	// This must be above the 'return' so it works when others are empty
+	// if (startInput.value && !startInput.readOnly) {
+	// 	startInput.readOnly = true;
+	// 	startInput.style.backgroundColor = "#e9ecef";
+	// }
+
+	// --- 2. GUARD CLAUSE ---
+	// Now we stop only if we can't perform the timeline calculation
+	if (!durationInput.value || !deadlineInput.value) return;
+
+	// --- 3. DETERMINE ANCHOR DATE ---
+	let anchorDate;
+	if (startInput.value) {
+		anchorDate = new Date(startInput.value);
+	} else {
+		anchorDate = new Date();
+		anchorDate.setHours(0, 0, 0, 0); // Normalize to midnight
+	}
+
+	const durationMs = parseDurationToMs(durationInput.value);
+	const deadlineMs = new Date(deadlineInput.value).getTime();
+	const anchorMs = anchorDate.getTime();
+
+	// --- 2. CHECK FOR CONFLICT ---
+	if ((anchorMs + durationMs) > deadlineMs) {
+		// LOCK UI
+		durationInput.readOnly = true;
+		durationInput.style.backgroundColor = "#e9ecef";
+		saveBtn.disabled = true;
+		if(archiveBtn) archiveBtn.disabled = true;
+		saveBtn.style.opacity = "0.5";
+		
+		if(warning) {
+			warning.style.display = "block";
+			warning.innerText = "Conflict: " + (startInput.value ? "Start Date" : "Today") + 
+								" + Duration exceeds Deadline. Please extend Deadline.";
+		}
+	} else {
+		// UNLOCK UI
+		durationInput.readOnly = false;
+		durationInput.style.backgroundColor = "";
+		saveBtn.disabled = false;
+		if(archiveBtn) archiveBtn.disabled = false;
+		saveBtn.style.opacity = "1";
+		if(warning) warning.style.display = "none";
+
+		// --- 3. CALCULATE DELAY ---
+		// If the current deadline is further out than the one we started with
+		if (prevDeadlineInput.value && deadlineInput.value !== prevDeadlineInput.value) {
+			const oldDeadlineMs = new Date(prevDeadlineInput.value).getTime();
+			
+			if (deadlineMs > oldDeadlineMs) {
+				const diffMs = deadlineMs - oldDeadlineMs;
+				const diffDays = Math.round(diffMs / (1000 * 60 * 60 * 24));
+				
+				// Get existing delay (if any) and add the new extension
+				const existingDelayDays = parseInt(delayInput.value) || 0;
+				const totalDelay = existingDelayDays + diffDays;
+				
+				// Enable this to show delays
+				// delayInput.value = totalDelay + "d";
+				// document.getElementById('delay-container').style.display = "block";
+				
+				// Update prev_deadline so we don't keep adding if they change it again in the same session
+				prevDeadlineInput.value = deadlineInput.value;
+			}
+		}
+	}
+}
+
+// Lightbox Image viewer
+function openLightbox(src) {
+	const lightbox = document.getElementById('imageLightbox');
+	const img = document.getElementById('lightboxImg');
+	img.src = src;
+	lightbox.style.display = 'flex';
+}
+
+// Close with Esc key - I don't use it. Only required if the HTML Lighbox code is outside of the modal Dialog
+// window.addEventListener('keydown', function(e) {
+// 	if (e.key === "Escape") {
+// 		document.getElementById('imageLightbox').style.display = 'none';
+// 	}
+// });
+
+// ------------------------------
+// ---- END Modal Components ----
+// ------------------------------
+
+// --------------------------------
+// ---- START Card Edit modals ----
+// --------------------------------
+
+// Show New Card modal
+async function showForm(dir) {
+	document.getElementById('archiveBtn').style.display = "none"; // Hide on new cards
+	document.getElementById('deleteBtn').style.display = "none"; // Hide on new cards
+	document.getElementById('cardForm').action = "/api/card/create";
+	document.getElementById('cardModal').innerText = "New Card";
+	document.getElementById('list_dir').value = dir;
+	document.getElementById('card_title').value = "";
+	document.getElementById('card_title').disabled = false;
+	document.getElementById('deadline').value = "";
+	document.getElementById('start_date').value = "";
+	document.getElementById('start_date').readOnly = false;
+	document.getElementById('start_date').style.backgroundColor = "";
+	
+	document.getElementById('duration').value = "";
+	document.getElementById('delay').value = "0d";
+	document.getElementById('prev_deadline').value = '';
+	
+	// --- TAG RESET LOGIC ---
+	currentCardLabels = []; 
+	document.getElementById('card_labels_input').value = JSON.stringify([]);
+	updateActiveLabelsDisplay(); 
+
+	// Reset progress for new cards
+	updateProgressUI(0);
+	document.getElementById('progress-val').innerText = "0";
+	quill.setContents([]);
+
+	// Dynamically load the workstreams list array into the selector
+	await populateCardWorkstreamPicker('card-workstream-picker');
+	document.getElementById('card-workstream-picker').value = "0";
+	
+	document.getElementById('formDlg').showModal();
+	document.getElementById('card_title').focus();
+}
+
+// Show Edit Card modal
+async function editCard(boardDir, listDir, filename) {
+	// UI resets for Edit mode
+	document.getElementById('archiveBtn').style.display = "inline-block"; 
+	document.getElementById('cardForm').action = "/api/card/update";
+	document.getElementById('cardModal').innerText = "Edit Card";
+	
+	try {
+		const res = await fetch(`/api/card/get/${boardDir}/${listDir}/${filename}`);
+		const data = await res.json();
+
+		// 1. Populate hidden fields for the backend
+		document.getElementById('list_dir').value = listDir;
+		document.getElementById('card_filename').value = filename;
+		
+		// 2. Handle Title
+		const titleInput = document.getElementById('card_title');
+		if (titleInput) {
+			titleInput.value = data.title || '';
+			titleInput.disabled = false;
+		}
+
+		// --- Handle Progress Slider ---
+		const progressValue = data.progress || 0;
+		updateProgressUI(progressValue);
+
+		// --- Handle Deadline ---
+		const deadlineInput = document.getElementById('deadline');
+		if (deadlineInput) {
+			deadlineInput.value = data.deadline || ''; 
+		}
+
+		// 3. Handle Labels / Tags
+		currentCardLabels = data.labels || []; 
+		document.getElementById('card_labels_input').value = JSON.stringify(currentCardLabels);
+		updateActiveLabelsDisplay();
+
+		// 4. Handle dependency display
+		const depList = document.getElementById('dep-list');
+		depList.innerHTML = '';
+		if (data.depends_on && data.depends_on.length > 0) {
+			data.depends_on.forEach(dep => {
+				const depIdentifier = dep.id; 
+				const span = document.createElement('span');
+				span.className = 'dependency-wrapper';
+				span.style.cssText = 'display: inline-block; margin-right: 12px; white-space: nowrap;';
+				
+				span.innerHTML = `
+					<span class="remove-dep-trigger" 
+						  style="cursor:pointer; opacity: 0.6; padding-right: 4px;" 
+						  onclick="showDepMenu(event, '${depIdentifier}', '${listDir}', '${filename}')">
+						📎
+					</span>
+					<span class="dep-item">${dep.name}</span>
+				`;
+				depList.appendChild(span);
+			});             
+		} else {
+			depList.innerHTML = '<span style="color: var(--muted)">None</span>';
+		}
+
+		// 5. Handle Dates and Durations
+		const startInput = document.getElementById('start_date');
+		startInput.value = data.start_date || '';
+
+		document.getElementById('duration').value = data.duration || '';
+		document.getElementById('deadline').value = data.deadline || '';
+		document.getElementById('prev_deadline').value = data.deadline || '';
+
+		const delayValue = data.delay || '0d';
+		document.getElementById('delay').value = delayValue;
+
+		validateDates(); // Run initial check 
+		
+		// 6. Handle Quill Editor Content
+		quill.clipboard.dangerouslyPasteHTML(data.content || '');
+
+		// 7. Dynamically load the workstreams list array into the selector
+		await populateCardWorkstreamPicker('card-workstream-picker');
+		
+		// Bind current configuration field parameter or fallback default matching rules
+		document.getElementById('card-workstream-picker').value = data.workstream_id || "0";
+
+		// 8. Show Modal
+		document.getElementById('formDlg').showModal();
+		document.getElementById('card_title').focus();
+	} catch (err) {
+		console.error("Error loading card:", err);
+	}
+}
+
+// Submit changes in the Card New/Edit modal
+document.getElementById('cardForm').onsubmit = async function(e) {
+	// 1. Sync Quill content
+	if (typeof quill !== 'undefined') {
+		document.getElementById('hidden_content').value = quill.root.innerHTML;
+	}
+	
+	// 2. Sync Progress
+	const progressVal = document.getElementById('card-progress').value;
+	document.getElementById('hidden_progress').value = progressVal;
+
+	// 3. Sync Workstream Field Selector Metadata
+	// This explicitly appends the workstream value dynamically to the form text inputs right before sending
+	let wsHiddenInput = document.getElementById('hidden_workstream_id');
+	if (!wsHiddenInput) {
+		wsHiddenInput = document.createElement('input');
+		wsHiddenInput.type = 'hidden';
+		wsHiddenInput.id = 'hidden_workstream_id';
+		wsHiddenInput.name = 'workstream_id';
+		this.appendChild(wsHiddenInput);
+	}
+	wsHiddenInput.value = document.getElementById('card-workstream-picker').value;
+
+	// 4. Close dialog wrapper directly without wiping out form values prematurely
+	document.getElementById('formDlg').close(); 
+};
+
+// ------------------------------
+// ---- END Card Edit modals ----
+// ------------------------------
+
+// --------------------------------------
+// ---- START Edit Modal move/resize ----
+// --------------------------------------
+
+const formDlg = document.getElementById('formDlg');
+const modalHandle = document.getElementById('modalHandle');
+let isMaximized = false;
+let savedRect = null;
+
+// Reset position when showing modal if it's the first time
+const observer = new MutationObserver((mutations) => {
+	mutations.forEach((mutation) => {
+		if (mutation.attributeName === 'open' && formDlg.open) {
+			if (!formDlg.style.top) {
+				// Initial centering if no position saved
+				formDlg.style.top = '50px';
+				formDlg.style.left = (window.innerWidth / 2 - formDlg.offsetWidth / 2) + 'px';
+				formDlg.style.margin = "0";
+			}
+		}
+	});
+});
+observer.observe(formDlg, { attributes: true });
+
+// 1. DRAGGING LOGIC ---
+modalHandle.onmousedown = function(e) {
+	if (isMaximized) return;
+	
+	// Prevent dragging if clicking buttons
+	if (e.target.tagName === 'BUTTON') return;
+
+	let shiftX = e.clientX - formDlg.getBoundingClientRect().left;
+	let shiftY = e.clientY - formDlg.getBoundingClientRect().top;
+
+	function moveAt(pageX, pageY) {
+		let left = pageX - shiftX;
+		let top = pageY - shiftY;
+
+		// Keep within browser bounds
+		const maxX = window.innerWidth - formDlg.offsetWidth;
+		const maxY = window.innerHeight - formDlg.offsetHeight;
+		
+		formDlg.style.margin = "0"; // Disable auto-centering
+		formDlg.style.left = Math.max(0, Math.min(left, maxX)) + 'px';
+		formDlg.style.top = Math.max(0, Math.min(top, maxY)) + 'px';
+	}
+
+	function onMouseMove(e) { moveAt(e.clientX, e.clientY); }
+
+	document.addEventListener('mousemove', onMouseMove);
+	document.onmouseup = function() {
+		document.removeEventListener('mousemove', onMouseMove);
+		document.onmouseup = null;
+	};
+};
+
+// 2. MAXIMIZE LOGIC ---
+function toggleMaximize() {
+	const dlg = document.getElementById('formDlg');
+	dlg.classList.toggle('is-maximized');
+	
+	// Force Quill to recalculate its bounds if necessary
+	if (typeof quill !== 'undefined') {
+		quill.update();
+	}
+}
+
+// 3. Resize text editor upon modal resize
+function toggleMaximize() {
+	const dlg = document.getElementById('formDlg');
+	dlg.classList.toggle('is-maximized');
+}
+
+// ------------------------------------
+// ---- END Edit Modal move/resize ----
+// ------------------------------------
+
+// --------------------------------------
+// ---- START Delete/Archive buttons ----
+// --------------------------------------
+
+// Archive card function
+function archiveCurrentCard() {
+	if (!confirm("Are you sure you want to archive this card?")) return;
+
+	const boardDir = window.APP_CONFIG.boardDir;
+	const listDir = document.getElementById('list_dir').value;
+	const filename = document.getElementById('card_filename').value;
+
+	fetch('/api/card/archive', {
+		method: 'POST',
+		headers: {'Content-Type': 'application/json'},
+		body: JSON.stringify({ board_dir: boardDir, list_dir: listDir, filename: filename })
+	}).then(res => {
+		if (res.ok) {
+			closeModal();
+			location.reload();
+		}
+	});
+}
+
+// Delete card function
+function deleteCurrentCard() {
+	const filename = document.getElementById('card_filename').value;
+	const listDir = document.getElementById('list_dir').value;
+
+	if (!confirm("Are you sure you want to PERMANENTLY delete this card?")) return;
+
+	fetch('/api/delete_card', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({
+			board: window.APP_CONFIG.boardDir,
+			list: listDir,
+			filename: filename
+		})
+	})
+	.then(res => res.json())
+	.then(data => {
+		if (data.status === 'ok') {
+			closeModal();
+			location.reload();
+		} else {
+			alert("Error deleting card: " + data.message);
+		}
+	})
+	.catch(err => console.error("Delete failed:", err));
+}
+
+// ------------------------------------
+// ---- END Delete/Archive buttons ----
+// ------------------------------------
+
+// ---------------------------------
+// ---- START Card dependencies ----
+// ---------------------------------
+
+// Dependencies menu
+function showDepMenu(event, depPath, listDir, cardFile) {
+	event.preventDefault();
+	event.stopPropagation();
+
+	const existing = document.querySelector('.dep-context-menu');
+	if (existing) existing.remove();
+
+	const menu = document.createElement('div');
+	menu.className = 'dep-context-menu';
+
+	// IMPORTANT: Get the dialog element
+	const dialog = document.getElementById('formDlg');
+	const rect = dialog.getBoundingClientRect();
+
+	// Adjust coordinates relative to the DIALOG, not the whole page
+	menu.style.top = `${event.clientY - rect.top}px`; 
+	menu.style.left = `${event.clientX - rect.left}px`;
+
+	const deleteBtn = document.createElement('button');
+	deleteBtn.innerHTML = "🗑️ Remove Dependency";
+	deleteBtn.onclick = () => {
+		if (confirm("Remove this dependency?")) {
+			fetch('/api/card/remove-dependency', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					board_dir: window.APP_CONFIG.boardDir,
+					list_dir: listDir,
+					card_file: cardFile,
+					dependency: depPath
+				})
+			}).then(res => res.json()).then(data => {
+				if (data.status === 'ok') {
+					location.reload(); 
+				}
+			});
+		}
+	};
+
+	menu.appendChild(deleteBtn);
+	
+	// Append to the dialog instead of the body
+	dialog.appendChild(menu);
+
+	setTimeout(() => {
+		const closeMenu = () => {
+			menu.remove();
+			document.removeEventListener('click', closeMenu);
+		};
+		document.addEventListener('click', closeMenu);
+	}, 10);
+}
+
+// Drag-to-Link (Dependencies)
+function startLinkDrag(ev, sourceId) {
+	ev.stopPropagation();
+	// Use a unique key so SortableJS doesn't pick this up as a card move
+	ev.dataTransfer.setData("dependency-id", sourceId); 
+	ev.dataTransfer.effectAllowed = "link";
+}
+
+// Enable dependency link drop event into cards 
+function allowDrop(ev) {
+	ev.preventDefault();
+	ev.currentTarget.classList.add('drop-target');
+}
+
+// Drop dependency link into card
+function dropLink(event) {
+	event.preventDefault();
+	event.stopPropagation(); // Stop the event from bubbling up
+	event.currentTarget.classList.remove('drop-target');
+
+	// ONLY proceed if the data is specifically a dependency link
+	const sourceId = event.dataTransfer.getData("dependency-id"); // Use a specific key
+	if (!sourceId) return; 
+
+	const targetCard = event.currentTarget;
+	const targetId = targetCard.getAttribute('data-id');
+	const boardDir = window.APP_CONFIG.boardDir;
+
+	if (sourceId === targetId) return;
+
+	fetch('/api/card/add-dependency', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ 
+			card_id: targetId,
+			depends_on: sourceId,
+			board_dir: boardDir,
+			// auto_epic: autoEnabled,
+			// epic_threshold: threshold
+			auto_epic: localStorage.getItem('board_epic_auto_enabled') !== 'false',
+			epic_threshold: parseInt(localStorage.getItem('board_epic_threshold') || 2)
+		})
+	}).then(res => {
+		if (res.ok) location.reload(); // Force a clean reload to show the new line
+	});
+}
+
+// Monitor event listener for dependency drop
+document.addEventListener('dragleave', (ev) => {
+	if (ev.target.classList) ev.target.classList.remove('drop-target');
+});
+
+// Draw dependency line
+function drawDependencies() {
+	const svg = document.getElementById('dependency-lines');
+	const canvas = document.getElementById('canvas');
+	if (!svg || !canvas) return;
+
+	// Expand SVG to match the total scrollable width/height
+	svg.setAttribute('width', canvas.scrollWidth);
+	svg.setAttribute('height', canvas.scrollHeight);
+
+	// Clear and add arrowhead definition
+	svg.innerHTML = `
+		<defs>
+			<marker id="arrowhead" markerWidth="6" markerHeight="4" 
+					refX="5" refY="2" orient="auto">
+				<polygon points="0 0, 6 2, 0 4" fill="rgba(66, 133, 244, 1)" />
+			</marker>
+		</defs>`;
+
+	document.querySelectorAll('.card').forEach(card => {
+		const deps = card.getAttribute('data-deps');
+		if (!deps) return;
+
+		deps.split(',').forEach(depId => {
+			const trimmedId = depId.trim();
+			const parentCard = document.getElementById(`card-${trimmedId}`);
+			if (parentCard) {
+				lineBetweenElements(svg, parentCard, card);
+			}
+		});
+	});
+}
+
+// Calculate dependency line
+function lineBetweenElements(svg, startEl, endEl) {
+	const canvas = document.getElementById('canvas');
+	const canvasRect = canvas.getBoundingClientRect();
+
+	// 1. Identify parent lists
+	const sourceList = startEl.closest('.list');
+	const targetList = endEl.closest('.list');
+
+	// 2. Determine if we are connecting to a collapsed list
+	const sourceCollapsed = sourceList.classList.contains('collapsed') || sourceList.hasAttribute('data-collapsed');
+	const targetCollapsed = targetList.classList.contains('collapsed') || targetList.hasAttribute('data-collapsed');
+
+	// 3. Get rectangles. 
+	// If a list is collapsed, we use the LIST's rect instead of the CARD's rect.
+	const startRect = sourceCollapsed ? sourceList.getBoundingClientRect() : startEl.getBoundingClientRect();
+	const endRect = targetCollapsed ? targetList.getBoundingClientRect() : endEl.getBoundingClientRect();
+
+	const sourceOrder = parseInt(sourceList.getAttribute('data-order')) || 0;
+	const targetOrder = parseInt(targetList.getAttribute('data-order')) || 0;
+
+	let startX, endX, cp1x, cp2x, cp1y, cp2y;
+
+	// Calculate Y: If collapsed, we point to the middle of the collapsed header area (top of list)
+	// so lines don't all cluster at the very top edge.
+	const startY = sourceCollapsed 
+		? (startRect.top - canvasRect.top) + 60 + canvas.scrollTop 
+		: (startRect.top - canvasRect.top) + (startRect.height / 2) + canvas.scrollTop;
+
+	const endY = targetCollapsed 
+		? (endRect.top - canvasRect.top) + 60 + canvas.scrollTop 
+		: (endRect.top - canvasRect.top) + (endRect.height / 2) + canvas.scrollTop;
+
+	const verticalDistance = Math.abs(startY - endY);
+
+	// 4. Calculate X and Control Points
+	if (sourceOrder === targetOrder) {
+		// Same list (usually only happens if expanded, but handled for safety)
+		startX = (startRect.left - canvasRect.left) + canvas.scrollLeft;
+		endX = (endRect.left - canvasRect.left) + canvas.scrollLeft;
+		const offset = Math.max(60, verticalDistance * 0.3);
+		cp1x = startX - offset; cp2x = endX - offset;
+		cp1y = startY; cp2y = endY;
+	} 
+	else if (sourceOrder < targetOrder) {
+		// LEFT TO RIGHT
+		startX = (startRect.right - canvasRect.left) + canvas.scrollLeft;
+		endX = (endRect.left - canvasRect.left) + canvas.scrollLeft;
+		const offset = 50;
+		cp1x = startX + offset; cp2x = endX - offset;
+		cp1y = startY; cp2y = endY;
+	} 
+	else {
+		// RIGHT TO LEFT
+		startX = (startRect.left - canvasRect.left) + canvas.scrollLeft;
+		endX = (endRect.right - canvasRect.left) + canvas.scrollLeft;
+		const offset = 50;
+		cp1x = startX - offset; cp2x = endX + offset;
+		cp1y = startY; cp2y = endY;
+	}
+
+	// 5. Create the path
+	const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+	const d = `M ${startX} ${startY} C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${endX} ${endY}`;
+
+	path.setAttribute('d', d);
+	path.setAttribute('stroke', 'rgba(66, 133, 244, 0.8)');
+	path.setAttribute('stroke-width', '2');
+	path.setAttribute('stroke-dasharray', '0.1, 8');
+	path.setAttribute('stroke-linecap', 'round');
+	path.setAttribute('fill', 'none');
+	path.setAttribute('marker-end', 'url(#arrowhead)');
+	
+	svg.appendChild(path);
+}
+
+// -------------------------------
+// END ---- Card dependencies ----
+// -------------------------------

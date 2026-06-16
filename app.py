@@ -1,0 +1,1496 @@
+# pip install python-frontmatter
+# pip install markdown
+
+# nginx config for payload limits
+#server {
+#    listen 80;
+#    server_name your_domain_or_ip;
+#
+#    # Allow uploads up to 64 Megabytes
+#    client_max_body_size 64M; 
+#
+#    location / {
+#        proxy_pass http://127.0.0.1:5020; # Or whatever port your Flask app runs on
+#        ...
+#    }
+#}
+
+import os, uuid, markdown, frontmatter, shutil, threading, json, time, re, sys
+from flask import Flask, render_template, request, jsonify, redirect, url_for
+import html2text
+# Attachments
+from flask import send_from_directory
+# Google Auth
+import gcal_sync
+
+# Refined html2text config to strictly remove list padding
+h2t = html2text.HTML2Text()
+h2t.body_width = 0
+h2t.indent_lists = False 
+h2t.ul_item_mark = '-' # Standardize bullets
+h2t.wrap_links = False
+
+app = Flask(__name__)
+
+# Set the maximum allowed payload to 64 Megabytes (adjust as needed)
+app.config['MAX_CONTENT_LENGTH'] = 64 * 1024 * 1024
+
+BASE_DIR = os.path.abspath("Boards")
+TEMPLATES_DIR = os.path.join(BASE_DIR, "Templates")
+PALETTES_DIR = os.path.join('templates', 'palettes')
+TAGS_FILE = os.path.join(BASE_DIR, "global_tags.json")
+
+# Expanded Templates with Descriptions
+TEMPLATES = {
+    "kanban_pro": {
+        "description": "A workflow focused on continuous delivery and managing work-in-progress (WIP).",
+        "phases": [
+            {"title": "Backlog", "desc": "Tasks that are planned but not yet ready to start."},
+            {"title": "Ready", "desc": "High priority tasks groomed and ready for immediate action."},
+            {"title": "In Progress", "desc": "Active work currently being handled by the team."},
+            {"title": "Review", "desc": "Waiting for feedback, QA, or stakeholder approval."},
+            {"title": "Done", "desc": "Completed tasks that meet the definition of done."}
+        ]
+    },
+    "scrum": {
+        "description": "An iterative framework for complex projects, organized into time-boxed sprints.",
+        "phases": [
+            {"title": "Product Backlog", "desc": "The master list of all desired features and fixes."},
+            {"title": "Sprint Backlog", "desc": "Items selected for completion during the current sprint."},
+            {"title": "Doing", "desc": "Active development tasks for this cycle."},
+            {"title": "Testing", "desc": "Validation and bug checking against requirements."},
+            {"title": "Done", "desc": "Potentially shippable increments of work."}
+        ]
+    },
+    "waterfall_pro": {
+        "description": "A sequential, linear process where each phase must be completed before the next begins.",
+        "phases": [
+            {"title": "Analysis", "desc": "Defining business requirements and project scope."},
+            {"title": "Design", "desc": "Architecting the solution and user interface layouts."},
+            {"title": "Implementation", "desc": "The actual building and coding of the project."},
+            {"title": "Verification", "desc": "Final system testing and client sign-off."},
+            {"title": "Deployment", "desc": "Releasing the product to the live environment."}
+        ]
+    },
+    "editorial": {
+        "description": "Tailored for content creation, blogs, and marketing pipelines.",
+        "phases": [
+            {"title": "Brainstorming", "desc": "Raw ideas and trending topics to explore."},
+            {"title": "Research", "desc": "Gathering data, sources, and interview materials."},
+            {"title": "Writing", "desc": "Drafting the actual content or script."},
+            {"title": "Editing", "desc": "Proofreading and preparing visual assets."},
+            {"title": "Published", "desc": "Content that is live and distributed."}
+        ]
+    },
+    "generic": {
+        "description": "A simple, standard workflow for any basic project.",
+        "phases": [
+            {"title": "To Do", "desc": "Tasks waiting to be started."},
+            {"title": "Doing", "desc": "Tasks currently being worked on."},
+            {"title": "Done", "desc": "Finished tasks."}
+        ]
+    }
+}
+
+for p in [BASE_DIR, TEMPLATES_DIR]:
+    os.makedirs(p, exist_ok=True)
+
+class BoardManager:
+    @staticmethod
+    def get_boards():
+        # Added ".archive" and "Templates" to the exclusion list
+        exclude = [".archive", "Templates"]
+        boards = []
+        
+        for d in os.listdir(BASE_DIR):
+            path = os.path.join(BASE_DIR, d)
+            if os.path.isdir(path) and d not in exclude:
+                # Load metadata so the dashboard can render palette colors
+                meta_path = os.path.join(path, ".metadata.md")
+                meta = BoardManager.read_meta(meta_path)
+                
+                boards.append({
+                    "dir_name": d, 
+                    "display_name": d.rsplit('-', 1)[0] if '-' in d else d,
+                    "meta": meta # Critical for your index.html palette logic
+                })
+        return boards
+
+    @staticmethod
+    def read_meta(path):
+        if os.path.exists(path):
+            return frontmatter.load(path).metadata
+        return {}
+        
+    @staticmethod
+    def save_md(path, meta, content=""):
+        post = frontmatter.Post(content)
+        post.metadata.update(meta)
+        with open(path + ".tmp", 'w', encoding='utf-8') as f:
+            #f.write(frontmatter.dumps(post).encode('utf-8'))
+            frontmatter.dump(post, f, sort_keys=False)
+        os.replace(path + ".tmp", path)
+
+@app.route('/')
+def index():
+    return render_template('index.html', boards=BoardManager.get_boards())
+
+# -----------------------------
+# ---- START Board actions ----
+# -----------------------------
+@app.route('/board/<dir_name>')
+def board(dir_name):
+    path = os.path.join(BASE_DIR, dir_name)
+    if not os.path.exists(path): 
+        return redirect(url_for('index'))
+    
+    lists = []
+    # Folder names to ignore
+    excluded = ['assets', '.archive'] 
+    
+    # Get all subdirectories that aren't in the excluded list
+    dirs = [
+        d for d in os.listdir(path) 
+        if os.path.isdir(os.path.join(path, d)) and d not in excluded
+    ]
+    
+    for d in dirs:
+        l_path = os.path.join(path, d)
+        cards = []
+        
+        # 1. Collect and process all cards (.md files) in this list folder
+        for f in os.listdir(l_path):
+            if f.endswith(".md") and not f.startswith("."):
+                try:
+                    c_data = frontmatter.load(os.path.join(l_path, f))
+                    html_content = markdown.markdown(c_data.content, extensions=['extra', 'sane_lists'])
+                    
+                    # Ensure order is an integer
+                    try:
+                        order_val = int(c_data.metadata.get('order', 0))
+                    except (ValueError, TypeError):
+                        order_val = 0
+                    
+                    # Get card title from metadata, fallback to filename
+                    display_title = c_data.metadata.get('title', f.rsplit('-', 1)[0])
+                    
+                    cards.append({
+                        "filename": f, 
+                        "title": display_title, 
+                        "description": c_data.metadata.get('description'),
+                        "id": c_data.metadata.get('id'),
+                        "meta": c_data.metadata, 
+                        "html": html_content,
+                        "order": order_val,
+                        "labels": c_data.metadata.get('labels', []) 
+                    })
+                except Exception as e:
+                    print(f"Error loading card {f}: {e}")
+
+        # 2. Sort cards vertically within the list
+        cards.sort(key=lambda x: (x.get('order', 0), x.get('title', '')))
+
+        # 3. HANDLE LIST METADATA (Source of Truth for List Names)
+        l_meta_path = os.path.join(l_path, ".list_metadata.md")
+        meta = BoardManager.read_meta(l_meta_path)
+        
+        # IMPORTANT: Use 'title' from metadata if it exists, 
+        # otherwise fallback to the directory name (minus the ID suffix)
+        list_display_name = meta.get('title', d.rsplit('-', 1)[0])
+
+        lists.append({
+            "dir": d, 
+            "name": list_display_name, 
+            "cards": cards, 
+            "meta": meta
+        })
+
+    # 4. Sort lists horizontally by their metadata order
+    lists.sort(key=lambda x: int(x['meta'].get('order', 0)))
+    
+    # 5. Load Board Metadata (Ensure it reads the .md frontmatter version)
+    board_meta = BoardManager.read_meta(os.path.join(path, ".board_metadata.md"))
+
+    # 6. Load Global Tags
+    tags = {}
+    if os.path.exists(TAGS_FILE):
+        try:
+            with open(TAGS_FILE, 'r') as f: 
+                tags = json.load(f)
+        except Exception as e:
+            print(f"Error loading tags: {e}")
+            
+    return render_template(
+        'board.html', 
+        board_name=dir_name.rsplit('-', 1)[0], 
+        board_dir=dir_name, 
+        lists=lists, 
+        board_meta=board_meta, 
+        global_tags=tags
+    )
+
+@app.route('/api/board/create', methods=['POST'])
+def create_board():
+    board_name = request.form.get('name')
+    template_key = request.form.get('template', 'generic')
+    
+    safe_board_name = re.sub(r"[<>:\"/\\|?*'`]", '', board_name).strip()
+    if not safe_board_name: safe_board_name = "undefined"
+    
+    # 1. Setup Board Path
+    board_id = str(uuid.uuid4())[:4]
+    dir_name = f"{safe_board_name}-{board_id}"
+    
+    board_path = os.path.join(BASE_DIR, dir_name)
+    os.makedirs(board_path, exist_ok=True)
+
+    # 2. Get Template Data
+    tpl = TEMPLATES.get(template_key, TEMPLATES["generic"])
+
+    # 3. Create Board Metadata (.board_metadata.md) as FRONTMATTER
+    board_meta_path = os.path.join(board_path, '.board_metadata.md')
+    
+    # Create the frontmatter object
+    post = frontmatter.Post("", 
+        id=board_id,
+        display_name=board_name,
+        methodology=template_key,
+        description=tpl["description"],
+        created_at=time.time()
+    )
+    
+    # Save as Markdown Frontmatter
+    with open(board_meta_path, 'w', encoding='utf-8') as f:
+        frontmatter.dump(post, f)
+
+    # 4. Create List Folders and Metadata
+    for index, phase in enumerate(tpl["phases"]):
+        list_id = str(uuid.uuid4())[:4]
+        list_slug = f"{phase["title"]}-{list_id}"
+        list_dir = os.path.join(board_path, list_slug)
+        os.makedirs(list_dir, exist_ok=True)
+        
+        meta_content = {
+            'id': list_id,
+            'title': phase["title"],
+            'description': phase["desc"],
+            'order': index,
+            'color': '#ffffff'
+        }
+        
+        with open(os.path.join(list_dir, '.list_metadata.md'), 'w', encoding='utf-8') as f:
+            frontmatter.dump(frontmatter.Post("", **meta_content), f)
+
+    return redirect('/')
+
+@app.route('/api/board/archive', methods=['POST'])
+def archive_board():
+    data = request.json
+    board_dir = data.get('board_dir')
+    
+    src = os.path.join(BASE_DIR, board_dir)
+    archive_base = os.path.join(BASE_DIR, ".archive")
+    dest = os.path.join(archive_base, board_dir)
+    
+    try:
+        os.makedirs(archive_base, exist_ok=True)
+        # Handle collision if board was previously archived
+        if os.path.exists(dest):
+            dest += f"_{int(time.time())}"
+            
+        shutil.move(src, dest)
+        return jsonify(status="ok")
+    except Exception as e:
+        return jsonify(status="error", message=str(e)), 500
+
+@app.route('/api/board/delete', methods=['POST'])
+def delete_board():
+    data = request.json
+    board_dir = data.get('board_dir')
+    path = os.path.join(BASE_DIR, board_dir)
+    
+    try:
+        if os.path.exists(path):
+            shutil.rmtree(path)
+            return jsonify(status="ok")
+        return jsonify(status="error", message="Board not found"), 404
+    except Exception as e:
+        return jsonify(status="error", message=str(e)), 500
+
+@app.route('/api/board/get_archived', methods=['GET'])
+def get_archived_boards():
+    archive_base = os.path.join(BASE_DIR, ".archive")
+    archived_boards = []
+    
+    if os.path.exists(archive_base):
+        for d in os.listdir(archive_base):
+            if os.path.isdir(os.path.join(archive_base, d)):
+                archived_boards.append(d)
+                
+    return jsonify(boards=archived_boards)
+
+@app.route('/api/board/recover', methods=['POST'])
+def recover_board():
+    data = request.json
+    board_dir = data.get('board_dir') # Expected: "Project-Name-7b5c"
+    
+    src = os.path.join(BASE_DIR, ".archive", board_dir)
+    dest = os.path.join(BASE_DIR, board_dir)
+    
+    try:
+        if os.path.exists(src):
+            # Collision handling: if a board with the same name was created since archiving
+            if os.path.exists(dest):
+                dest += f"_recovered_{int(time.time())}"
+            
+            shutil.move(src, dest)
+            return jsonify(status="ok")
+        return jsonify(status="error", message="Archived board not found"), 404
+    except Exception as e:
+        return jsonify(status="error", message=str(e)), 500
+# ---------------------------
+# ---- END Board actions ----
+# ---------------------------
+
+# ----------------------------
+# ---- START Card actions ----
+# ----------------------------
+@app.route('/api/card/get/<board_dir>/<list_dir>/<filename>')
+def get_card(board_dir, list_dir, filename):
+    path = os.path.join(BASE_DIR, board_dir, list_dir, filename)
+    post = frontmatter.load(path)
+    
+    # Logic to find the names of dependencies for display
+    deps_raw = post.metadata.get('depends_on', [])
+    deps_display = []
+    board_path = os.path.join(BASE_DIR, board_dir)
+    
+    for dep_id in deps_raw:
+        for root, dirs, files in os.walk(board_path):
+            for f in files:
+                if f.endswith(f"-{dep_id}.md"):
+                    deps_display.append({"id": dep_id, "name": f.rsplit('-', 1)[0]})
+    
+    # "title": filename.rsplit('-', 1)[0],
+    return jsonify({
+        "title":         post.metadata.get('title', filename.rsplit('-', 1)[0]), # Return start date
+        "content":       markdown.markdown(post.content, extensions=['extra', 'sane_lists']),
+        "deadline":      post.metadata.get('deadline', ''),
+        "depends_on":    deps_display, # Returns objects with names
+        "progress":      post.metadata.get('progress', 0), # Returns percentage completed
+        "labels":        post.metadata.get('labels', []), # Returns tags
+        "start_date":    post.metadata.get('start_date', ''), # Return start date
+        "duration":      post.metadata.get('duration', ''), # Return duration
+        "delay":         post.metadata.get('delay', '0d'), # Return delay
+        'workstream_id': post.metadata.get('workstream_id', '0') # Return workstream ID
+    })
+
+@app.route('/api/card/update', methods=['POST'])
+def update_card():
+    board_dir     = request.form.get('board_dir')
+    list_dir      = request.form.get('list_dir')
+    old_filename  = request.form.get('filename')
+    title         = request.form.get('title', 'Untitled').strip()
+    content_html  = request.form.get('content', '')  
+    deadline      = request.form.get('deadline', '')
+    progress      = request.form.get('progress', 0)
+    start_date    = request.form.get('start_date', '')
+    task_duration = request.form.get('duration', '')
+    task_delay    = request.form.get('delay', '0d')
+    workstream_id = request.form.get('workstream_id', '0')
+
+    old_path = os.path.join(BASE_DIR, board_dir, list_dir, old_filename)
+    
+    if not os.path.exists(old_path):
+        return "File not found", 404
+
+    post = frontmatter.load(old_path)
+    
+    post.content = content_html
+    post.metadata['title'] = title
+    post.metadata['deadline'] = deadline
+    post.metadata['progress'] = progress
+    post.metadata['start_date'] = start_date
+    post.metadata['duration'] = task_duration
+    post.metadata['delay'] = task_delay
+    post.metadata['workstream_id'] = workstream_id
+ 
+    labels_raw = request.form.get('labels', '[]')
+    try:
+        post.metadata['labels'] = json.loads(labels_raw)
+    except:
+        post.metadata['labels'] = []
+
+    card_id = old_filename.rsplit('-', 1)[1] if '-' in old_filename else uuid.uuid4().hex[:6]
+    card_id = card_id.replace('.md', '')
+    
+    safe_title = re.sub(r"[<>:\"/\\|?*'`]", '', title).strip()
+    if not safe_title: safe_title = "untitled"
+    
+    new_filename = f"{safe_title}-{card_id}.md"
+    new_path = os.path.join(BASE_DIR, board_dir, list_dir, new_filename)
+
+    with open(old_path, 'w', encoding='utf-8') as f:
+        frontmatter.dump(post, f, sort_keys=False)
+
+    final_filename = old_filename
+    if old_filename != new_filename:
+        try:
+            os.rename(old_path, new_path)
+            final_filename = new_filename
+        except Exception as e:
+            print(f"Rename failed: {e}")
+
+    if deadline:
+        try:
+            auto_sync_event(post, final_filename, board_dir, list_dir)
+        except gcal_sync.CalendarAuthRequired:
+            return jsonify({
+                "status": "auth_required", 
+                "message": "Google Calendar authentication required.",
+                "url": "/api/sync-calendar"
+            }), 401
+        
+    return redirect(url_for('board', dir_name=board_dir))
+
+@app.route('/api/card/update_roadmap/<board_dir>/<list_dir>/<card_id>', methods=['POST'])
+def update_card_roadmap(board_dir, list_dir, card_id):
+    """
+    Updates a card's timeline properties (start_date, deadline, workstream_id)
+    when it is updated or moved within the Roadmap interface.
+    """
+    data = request.json or {}
+    board_path = os.path.join(BASE_DIR, board_dir)
+    card_path = None
+    final_filename = None
+
+    # Locate the card file by searching for a file that ends with the ID
+    suffix = f"-{card_id}.md"
+    found = False
+    for root, dirs, files in os.walk(board_path):
+        for f_name in files:
+            if f_name.endswith(suffix):
+                card_path = os.path.join(root, f_name)
+                list_dir = os.path.basename(root)
+                final_filename = f_name
+                found = True
+                break
+        if found:
+            break
+
+    if not card_path or not os.path.exists(card_path):
+        return jsonify(status="error", message=f"Card file with ID {card_id} not found"), 404
+
+    try:
+        # Load, modify front-matter fields, and re-serialize
+        with open(card_path, 'r', encoding='utf-8') as f:
+            post = frontmatter.load(f)
+            
+        if 'start_date' in data:
+            post['start_date'] = data['start_date']
+        if 'deadline' in data:
+            post['deadline'] = data['deadline']
+        if 'workstream_id' in data:
+            post['workstream_id'] = data['workstream_id']
+            
+        # Recompute baseline structural duration if parameters change
+        if post.get('start_date') and post.get('deadline'):
+            try:
+                d1 = time.strptime(str(post['start_date']), "%Y-%m-%d")
+                d2 = time.strptime(str(post['deadline']), "%Y-%m-%d")
+                delta_days = (time.mktime(d2) - time.mktime(d1)) / (24 * 3600)
+                post['duration'] = f"{int(max(0, delta_days))}d"
+            except Exception:
+                pass
+
+        with open(card_path, 'w', encoding='utf-8') as f:
+            f.write(frontmatter.dumps(post))
+            
+        # Trigger calendar updates if synchronizations are configured
+        auto_sync_event(post, final_filename, board_dir, list_dir)
+        
+        return jsonify(status="success", message="Card tracking parameters synchronized successfully")
+    except Exception as e:
+        return jsonify(status="error", message=str(e)), 500
+
+@app.route('/api/card/create', methods=['POST'])
+def create_card():
+    board_dir     = request.form.get('board_dir')
+    list_dir      = request.form.get('list_dir')
+    title         = request.form.get('title', 'Untitled').strip()
+    content_html  = request.form.get('content', '') 
+    deadline      = request.form.get('deadline', '')
+    start_date    = request.form.get('start_date', '')
+    duration      = request.form.get('duration', '')
+    delay         = request.form.get('delay', '0d')
+    progress      = request.form.get('progress', 0)
+    workstream_id = request.form.get('workstream_id', '0')
+    
+    labels_raw = request.form.get('labels', '[]')
+    try:
+        labels = json.loads(labels_raw)
+    except:
+        labels = []
+    
+    list_path = os.path.join(BASE_DIR, board_dir, list_dir)
+    
+    max_order = -1
+    if os.path.exists(list_path):
+        for f in os.listdir(list_path):
+            if f.endswith(".md") and not f.startswith("."):
+                try:
+                    c_data = frontmatter.load(os.path.join(list_path, f))
+                    order = int(c_data.metadata.get('order', 0))
+                    if order > max_order:
+                        max_order = order
+                except:
+                    continue
+    new_order = max_order + 1
+
+    card_id = uuid.uuid4().hex[:6]
+    
+    safe_title = re.sub(r"[<>:\"/\\|?*'`]", '', title).strip()
+    if not safe_title: safe_title = "untitled"
+    
+    new_filename = f"{safe_title}-{card_id}.md"
+    path = os.path.join(list_path, new_filename)
+    
+    post = frontmatter.Post(content_html)
+    
+    post.metadata['title'] = title
+    post.metadata['id'] = card_id
+    post.metadata['order'] = new_order
+    post.metadata['depends_on'] = []
+    post.metadata['progress'] = progress
+    post.metadata['labels'] = labels
+    post.metadata['deadline'] = deadline
+    post.metadata['start_date'] = start_date
+    post.metadata['duration'] = duration
+    post.metadata['delay'] = delay
+    post.metadata['workstream_id'] = workstream_id
+        
+    with open(path, 'w', encoding='utf-8') as f:
+        frontmatter.dump(post, f, sort_keys=False)
+        
+    if deadline:
+        try:
+            auto_sync_event(post, new_filename, board_dir, list_dir)
+        except gcal_sync.CalendarAuthRequired:
+            return jsonify({
+                "status": "auth_required", 
+                "message": "Google Calendar authentication required.",
+                "url": "/api/sync-calendar"
+            }), 401
+        
+    return redirect(url_for('board', dir_name=board_dir))
+
+@app.route('/api/move', methods=['POST'])
+def move_card():
+    data = request.json
+    board_dir = data.get('board_dir')
+    filename = data.get('file')
+    old_list = data.get('old_list')
+    new_list = data.get('new_list')
+    old_sequence = data.get('old_list_sequence', [])
+    new_sequence = data.get('new_list_sequence', [])
+
+    if not board_dir or not filename or not old_list or not new_list:
+        return jsonify(status="error", message="Missing parameter variables"), 400
+
+    # Define paths
+    board_path = os.path.join(BASE_DIR, board_dir)
+    old_file_path = os.path.join(board_path, old_list, filename)
+    new_file_path = os.path.join(board_path, new_list, filename)
+
+    try:
+        # 1. If moving across columns, physically relocate the file first
+        if old_list != new_list:
+            if os.path.exists(old_file_path):
+                shutil.move(old_file_path, new_file_path)
+            else:
+                return jsonify(status="error", message="Source file not found on disk"), 404
+
+        # 2. Re-index the destination list sequence (0, 1, 2, 3...)
+        for index, f_name in enumerate(new_sequence):
+            target_path = os.path.join(board_path, new_list, f_name)
+            if os.path.exists(target_path):
+                post = frontmatter.load(target_path)
+                post['order'] = index
+                with open(target_path, 'w', encoding='utf-8') as f:
+                    frontmatter.dump(post, f)
+
+        # 3. Re-index the original source list sequence if it was a cross-list move
+        if old_list != new_list:
+            for index, f_name in enumerate(old_sequence):
+                target_path = os.path.join(board_path, old_list, f_name)
+                if os.path.exists(target_path):
+                    post = frontmatter.load(target_path)
+                    post['order'] = index
+                    with open(target_path, 'w', encoding='utf-8') as f:
+                        frontmatter.dump(post, f)
+
+        return jsonify(status="ok")
+
+    except Exception as e:
+        print(f"Error handling card ordering rewrite: {e}")
+        return jsonify(status="error", message=str(e)), 500
+
+@app.route('/api/delete_card', methods=['POST'])
+def delete_card():
+    data = request.json
+    board = data.get('board')
+    list_dir = data.get('list')
+    filename = data.get('filename')
+
+    if not board or not list_dir or not filename:
+        return jsonify(status="error", message="Missing path info"), 400
+
+    card_path = os.path.join(BASE_DIR, board, list_dir, filename)
+
+    try:
+        if os.path.exists(card_path):
+            # 1. Parse the frontmatter metadata to check for a deadline
+            post = frontmatter.load(card_path)
+            
+            # 2. Clear out the Google Calendar appointment if a deadline exists
+            try:
+                auto_delete_event(post, filename)
+            except gcal_sync.CalendarAuthRequired:
+                return jsonify({
+                    "status": "auth_required", 
+                    "message": "Google Calendar authentication required.",
+                    "url": "/api/sync-calendar"
+                }), 401
+
+            # 3. Delete the local markdown file from disk
+            os.remove(card_path)
+            return jsonify(status="ok")
+        else:
+            return jsonify(status="error", message="File not found"), 404
+            
+    except Exception as e:
+        return jsonify(status="error", message=str(e)), 500
+
+# Link cards (dependency)
+@app.route('/api/card/link', methods=['POST'])
+def link_cards():
+    data = request.json
+    target_id = data['target_id'] # The card that depends on others
+    source_id = data['source_id'] # The dependency card
+    board_dir = data['board_dir']
+
+    # We must find the files because we only have IDs
+    board_path = os.path.join(BASE_DIR, board_dir)
+    target_file = None
+    
+    # Search for the target card file
+    for root, dirs, files in os.walk(board_path):
+        for f in files:
+            if f.endswith(f"-{target_id}.md"):
+                target_file = os.path.join(root, f)
+                break
+    
+    if target_file:
+        post = frontmatter.load(target_file)
+        deps = post.metadata.get('depends_on', [])
+        if source_id not in deps:
+            deps.append(source_id)
+            post.metadata['depends_on'] = deps
+            with open(target_file, 'w', encoding='utf-8') as f:
+                f.write(frontmatter.dumps(post).encode('utf-8'))
+        return jsonify(status="ok")
+    return jsonify(status="error"), 404
+# --------------------------
+# ---- END Card actions ----
+# --------------------------
+
+# ------------------------------
+# ---- START Card archiving ----
+# ------------------------------
+# Card archiving
+@app.route('/api/card/archive', methods=['POST'])
+def archive_card():
+    data = request.json
+    board_dir = data.get('board_dir')
+    list_dir = data.get('list_dir')
+    filename = data.get('filename')
+    
+    src_path = os.path.join(BASE_DIR, board_dir, list_dir, filename)
+    
+    # Define the specific subfolder path within .archive
+    target_archive_dir = os.path.join(BASE_DIR, board_dir, ".archive", list_dir)
+    
+    # Ensure the archive/ListName/ directory exists
+    if not os.path.exists(target_archive_dir):
+        os.makedirs(target_archive_dir, exist_ok=True)
+        
+    if os.path.exists(src_path):
+        try:
+            # 1. Parse frontmatter metadata to check for a deadline before archiving
+            post = frontmatter.load(src_path)
+            
+            # 2. Clear out the Google Calendar appointment if a deadline exists
+            auto_delete_event(post, filename)
+            
+            # 3. Strip the deadline from the frontmatter metadata for data integrity
+            post.metadata['deadline'] = ''
+            
+            # 4. Save the modified card back to its original location before moving it
+            with open(src_path, 'w', encoding='utf-8') as f:
+                frontmatter.dump(post, f, sort_keys=False)
+                
+        except gcal_sync.CalendarAuthRequired:
+            # Catch the authorization failure and return a 401 code 
+            # so the frontend fetch can gracefully handle credentials renewal
+            return jsonify({
+                "status": "auth_required", 
+                "message": "Google Calendar authentication required.",
+                "url": "/api/sync-calendar"
+            }), 401
+        except Exception as e:
+            # Log any structural file parsing errors but proceed with the archive
+            print(f"Error parsing or editing frontmatter for archive: {e}")
+
+        # Keep original filename, move into the subfolder
+        dest_path = os.path.join(target_archive_dir, filename)
+        
+        # Collision handling
+        if os.path.exists(dest_path):
+            name, ext = os.path.splitext(filename)
+            dest_path = os.path.join(target_archive_dir, f"{name}_{int(time.time())}{ext}")
+            
+        shutil.move(src_path, dest_path)
+        return jsonify(status="ok")
+        
+    return jsonify(status="error", message="Source file not found"), 404
+
+# Get list of archived cards
+@app.route('/api/list/get_archive', methods=['POST'])
+def get_archive():
+    data = request.json
+    board_dir = data.get('board')
+    archive_path = os.path.join(BASE_DIR, board_dir, ".archive")
+    
+    archived_files = []
+    if os.path.exists(archive_path):
+        # Walk through .archive to find all .md files
+        for root, dirs, files in os.walk(archive_path):
+            for file in files:
+                if file.endswith(".md"):
+                    # Create a relative path from the .archive folder
+                    # Result: "list-folder/card.md"
+                    rel_path = os.path.relpath(os.path.join(root, file), archive_path)
+                    archived_files.append(rel_path.replace("\\", "/"))
+    
+    return jsonify(files=archived_files)
+# ----------------------------
+# ---- END Card archiving ----
+# ----------------------------
+
+# ----------------------------------
+# ---- START Manage attachments ----
+# ----------------------------------
+@app.route('/api/upload/<board_dir>', methods=['POST'])
+def upload_file(board_dir):
+    if 'image' not in request.files:
+        return jsonify(error="No file"), 400
+    
+    file = request.files['image']
+    if file.filename == '':
+        return jsonify(error="No filename"), 400
+
+    # Create assets folder inside the board directory
+    assets_path = os.path.join(BASE_DIR, board_dir, "assets")
+    os.makedirs(assets_path, exist_ok=True)
+
+    # Save file with a unique name to avoid collisions
+    ext = os.path.splitext(file.filename)[1]
+    filename = f"{uuid.uuid4().hex}{ext}"
+    file.save(os.path.join(assets_path, filename))
+
+    # Return the relative path for the Markdown file
+    return jsonify(url=f"/api/assets/{board_dir}/{filename}")
+
+@app.route('/api/upload-file/<board_dir>', methods=['POST'])
+def upload_generic_file(board_dir):
+    if 'file' not in request.files:
+        return jsonify(error="No file"), 400
+    
+    file = request.files['file']
+    if file.filename == '':
+        return jsonify(error="No filename"), 400
+
+    # Use the same assets folder
+    assets_path = os.path.join(BASE_DIR, board_dir, "assets")
+    os.makedirs(assets_path, exist_ok=True)
+
+    # Preserve original filename for generic files to make them recognizable
+    safe_filename = f"{uuid.uuid4().hex[:6]}-{file.filename}"
+    file.save(os.path.join(assets_path, safe_filename))
+
+    # Return info for the link
+    return jsonify({
+        "url": f"/api/assets/{board_dir}/{safe_filename}",
+        "name": file.filename
+    })
+
+@app.route('/api/assets/<board_dir>/<filename>')
+def serve_asset(board_dir, filename):
+    # Serve the image so it shows up in the browser/editor
+    return send_from_directory(os.path.join(BASE_DIR, board_dir, "assets"), filename)
+# ---------------------------------
+# ---- END: Manage attachments ----
+# ---------------------------------
+
+# -----------------------------
+# ---- START Calendar Sync ----
+# -----------------------------
+@app.route('/api/sync-calendar')
+def trigger_sync():
+    import gcal_sync
+    gcal_sync.sync_deadlines()
+    return jsonify(status="Sync Complete")
+
+# Trigger sync to Google Calendar upon deadline add/edit
+def auto_sync_event(post, filename, board_dir, list_dir):
+    try:
+        # Dynamically get the current host (e.g., http://192.168.0.228:5020)
+        base_url = request.host_url.rstrip('/') 
+        card_url = f"{base_url}/board/{board_dir}"
+        # We also pass base_url so gcal_sync can fix attachment links
+        gcal_sync.sync_single_card(post, filename, card_url, base_url)
+    except gcal_sync.CalendarAuthRequired:
+        # Re-raise this specific exception so the route can catch it 
+        # and send a 401 response back to the frontend javascript
+        raise
+    except Exception as e:
+        # Continue catching all other generic, non-auth related failures
+        print(f"Calendar sync failed for an unexpected reason: {e}")
+
+# Helper to delete event when the card is deleted
+def auto_delete_event(post, filename):
+    # Only make a network call to Google if the card actually has a deadline
+    if not post.metadata.get('deadline'):
+        return
+
+    try:
+        # Extract the card_id from the filename (e.g., "my-task-ca423a.md" -> "ca423a")
+        card_id = filename.rsplit('-', 1)[-1].replace('.md', '')
+        
+        # Get the calendar service
+        service = gcal_sync.get_calendar_service()
+        
+        # Query for any events matching this unique card ID
+        events_result = service.events().list(calendarId='primary', q=card_id).execute()
+        events = events_result.get('items', [])
+        
+        # Delete matching events
+        for event in events:
+            service.events().delete(calendarId='primary', eventId=event['id']).execute()
+            
+    except gcal_sync.CalendarAuthRequired:
+        # Re-raise so the route can catch it and return a 401
+        raise
+    except Exception as e:
+        # Log other calendar errors without crashing the file deletion success response
+        print(f"Calendar event deletion failed for an unexpected reason: {e}")
+
+# ---------------------------
+# ---- END Calendar Sync ----
+# ---------------------------
+
+# ---------------------------------
+# ---- START Card Dependencies ----
+# ---------------------------------
+@app.route('/api/card/add-dependency', methods=['POST'])
+def add_dependency():
+    data = request.json
+    target_id = data.get('card_id')
+    source_id = data.get('depends_on')
+    board_dir = data.get('board_dir')
+    auto_epic_enabled = data.get('auto_epic', True)
+    epic_threshold = int(data.get('epic_threshold', 2))
+    
+    if not target_id or not source_id or source_id == "None":
+        return jsonify(status="error"), 400
+
+    board_path = os.path.join(BASE_DIR, board_dir)
+    target_file_path = None
+
+    # Find the target card file
+    for root, dirs, files in os.walk(board_path):
+        for f in files:
+            if f.endswith(f"-{target_id}.md"):
+                target_file_path = os.path.join(root, f)
+                break
+        if target_file_path: break
+
+    if not target_file_path:
+        return jsonify(status="error", message="Target card not found"), 404
+
+    # 1. Load the card
+    post = frontmatter.load(target_file_path)
+    
+    # 2. Update dependencies directly on the post object
+    # We use post.get() and post[...] instead of post.metadata
+    deps = post.get('depends_on', [])
+    if not isinstance(deps, list):
+        deps = []
+    
+    if source_id not in deps:
+        deps.append(source_id)
+        post['depends_on'] = deps # This ensures the change is registered for dump()
+
+    # 3. Auto-Epic Logic (Now Conditional)
+    if auto_epic_enabled and len(deps) >= epic_threshold:
+        epic_tag_id = getTagIDfromValue("Epic")
+        if epic_tag_id:
+            labels = post.get('labels', [])
+            if not isinstance(labels, list): labels = []
+            if epic_tag_id not in labels:
+                labels.append(epic_tag_id)
+                post['labels'] = labels
+
+    # 4. Save using 'w' UTF-8 to maintain UTF-8 and YAML structure
+    with open(target_file_path, 'w', encoding='utf-8') as f:
+        frontmatter.dump(post, f, sort_keys=False)
+            
+    return jsonify(status="success")
+
+@app.route('/api/card/remove-dependency', methods=['POST'])
+def remove_dependency():
+    data = request.json
+    board_dir = data.get('board_dir')
+    list_dir = data.get('list_dir')
+    card_file = data.get('card_file')
+    dep_to_remove = data.get('dependency') # This will now be the ID string
+
+    path = os.path.join(BASE_DIR, board_dir, list_dir, card_file)
+    
+    if os.path.exists(path):
+        post = frontmatter.load(path)
+        # In your file, deps looks like ['ac41b5', 'a65dae', ...]
+        deps = post.metadata.get('depends_on', [])
+        
+        if dep_to_remove in deps:
+            deps.remove(dep_to_remove)
+            post.metadata['depends_on'] = deps
+            BoardManager.save_md(path, post.metadata, post.content)
+            return jsonify(status="ok")
+        else:
+            # Fallback: check if the list contains objects or if the ID is part of a string
+            # but based on your logs, 'dep_to_remove' just needs to match the list item
+            return jsonify(status="error", message=f"ID {dep_to_remove} not found"), 404
+            
+    return jsonify(status="error"), 404
+# -------------------------------
+# ---- END Card Dependencies ----
+# -------------------------------
+
+# ----------------------------
+# ---- START List actions ----
+# ----------------------------
+@app.route('/api/list/rename', methods=['POST'])
+def rename_list():
+    data = request.json
+    board_dir = data.get('board_dir')
+    old_dir = data.get('old_dir')
+    new_name = data.get('new_name')
+
+    safe_new_name = re.sub(r"[<>:\"/\\|?*'`]", '', new_name).strip()
+    if not safe_new_name: safe_new_name = "untitled"
+    
+    # 1. Prepare paths
+    list_id = old_dir.rsplit('-', 1)[1] if '-' in old_dir else uuid.uuid4().hex[:4]
+    new_dir_name = f"{safe_new_name.replace(' ', '-')}-{list_id}"
+
+
+    
+    old_path = os.path.join(BASE_DIR, board_dir, old_dir)
+    new_path = os.path.join(BASE_DIR, board_dir, new_dir_name)
+
+    print(f"RENAME ATTEMPT: {old_dir} -> {new_dir_name}", file=sys.stderr)
+    sys.stderr.flush()
+
+    if os.path.exists(old_path):
+        # 2. Rename the directory
+        os.rename(old_path, new_path)
+        # 3. Update the metadata file internally
+        meta_path = os.path.join(new_path, ".list_metadata.md")
+        if os.path.exists(meta_path):
+            post = frontmatter.load(meta_path)
+            post.metadata['title'] = safe_new_name # Update the display title
+            
+            with open(meta_path, 'w', encoding='utf-8') as f:
+                frontmatter.dump(post, f)
+            
+            print(f"META UPDATED: title set to {safe_new_name}", file=sys.stderr)
+        else:
+            print(f"META NOT FOUND: expected at {meta_path}", file=sys.stderr)
+        
+        sys.stderr.flush()
+        return jsonify(status="ok", new_dir=new_dir_name)
+    
+    return jsonify(status="error", message="Path not found"), 404
+
+@app.route('/api/list/update-meta', methods=['POST'])
+def update_list_meta():
+    data = request.json
+    board_dir = data.get('board_dir')
+    list_dir = data.get('list_dir')
+    updates = data.get('updates')
+    
+    path = os.path.join(BASE_DIR, board_dir, list_dir, ".list_metadata.md")
+    
+    if os.path.exists(path):
+        post = frontmatter.load(path)
+        post.metadata.update(updates)
+        with open(path, 'w', encoding='utf-8') as f:
+            frontmatter.dump(post, f)
+        return jsonify(status="ok")
+    return jsonify(status="error"), 404
+
+@app.route('/api/list/create', methods=['POST'])
+def create_list():
+    data = request.json
+    board_dir = data.get('board_dir')
+    name = data.get('name')
+    
+    if not name:
+        return jsonify(status="error", message="Name is required"), 400
+
+    # 1. Generate a safe directory name (slug) and append a unique ID
+    # We use the same logic as rename_list to be consistent
+    safe_name = name.replace(" ", "-")
+    safe_name = "".join([c if c.isalnum() or c == "-" else "_" for c in safe_name]).strip("_")
+    
+    list_id = uuid.uuid4().hex[:4]
+    new_dir_name = f"{safe_name}-{list_id}"
+    
+    board_path = os.path.join(BASE_DIR, board_dir)
+    new_list_path = os.path.join(board_path, new_dir_name)
+    
+    try:
+        if not os.path.exists(new_list_path):
+            # 2. Determine the order for the new list
+            existing_dirs = [d for d in os.listdir(board_path) 
+                             if os.path.isdir(os.path.join(board_path, d))]
+            next_order = len(existing_dirs)
+
+            # 3. Create the folder
+            os.makedirs(new_list_path)
+            
+            # 4. Create .list_metadata.md with the correct order
+            meta_path = os.path.join(new_list_path, ".list_metadata.md")
+            meta_content = (
+                "---\n"
+                "collapsed: false\n"
+                f"title: {name}\n"
+                f"order: {next_order}\n"
+                "---"
+            )
+            
+            with open(meta_path, 'w', encoding='utf-8') as f:
+                f.write(meta_content)
+                
+            return jsonify(status="ok")
+        else:
+            return jsonify(status="error", message="Folder already exists"), 400
+            
+    except Exception as e:
+        print(f"Error creating list: {e}")
+        return jsonify(status="error", message=str(e)), 500
+
+@app.route('/api/lists/reorder', methods=['POST'])
+def reorder_lists():
+    data = request.json
+    board_dir = data.get('board_dir')
+    new_order = data.get('new_order') # Expects list of {dir: "...", order: int}
+
+    if not board_dir or not new_order:
+        return jsonify(status="error", message="Missing data"), 400
+
+    try:
+        for item in new_order:
+            list_dir = item['dir']
+            order_val = item['order']
+            
+            # Construct path to metadata
+            meta_path = os.path.join(BASE_DIR, board_dir, list_dir, ".list_metadata.md")
+            
+            if os.path.exists(meta_path):
+                # We use your BoardManager to read and save
+                meta = BoardManager.read_meta(meta_path)
+                meta['order'] = order_val
+                BoardManager.save_md(meta_path, meta)
+                
+        return jsonify(status="ok")
+    except Exception as e:
+        print(f"Error reordering lists: {e}")
+        return jsonify(status="error", message=str(e)), 500
+
+@app.route('/api/list/bulk_action', methods=['POST'])
+def list_bulk_action():
+    data = request.json
+    board_dir = data.get('board')
+    list_dir = data.get('list')
+    card_file = data.get('card') 
+    action = data.get('action') 
+
+    # Base board and archive paths (safe because they don't depend on list_dir)
+    board_base = os.path.join(BASE_DIR, board_dir)
+    archive_path = os.path.join(board_base, ".archive")
+
+    try:
+        # --- NEW ACTION: RECOVER ARCHIVES ---
+        # This handles moving files back from .archive/List/Card.md to /List/Card.md
+        if action == "recover_archives":
+            files_to_recover = data.get('files', [])
+            for rel_path in files_to_recover:
+                # Strip leading slash to ensure os.path.join works correctly
+                clean_rel_path = rel_path.lstrip('/')
+                src = os.path.join(archive_path, clean_rel_path)
+                dest = os.path.join(board_base, clean_rel_path)
+
+                if os.path.exists(src):
+                    # Ensure the List folder exists on the board before moving card into it
+                    os.makedirs(os.path.dirname(dest), exist_ok=True)
+                    shutil.move(src, dest)
+            return jsonify(status="ok")
+
+        # --- VALIDATION FOR ALL OTHER ACTIONS ---
+        # If it's not recovery, we MUST have a list_dir to proceed.
+        if not list_dir:
+            return jsonify(status="error", message="list_dir is required"), 400
+
+        # Now it is safe to define 'path' for the specific list
+        path = os.path.join(board_base, list_dir)
+
+        # Check if list exists (unless we are archiving the whole list, where path is source)
+        if not os.path.exists(path) and action != "archive_list":
+            return jsonify(status="error", message="List not found"), 404
+
+        # --- 1. DELETE ACTIONS ---
+        if action == "delete_cards":
+            for f in os.listdir(path):
+                if f.endswith(".md") and not f.startswith(".list_metadata"):
+                    file_path = os.path.join(path, f)
+                    try:
+                        post = frontmatter.load(file_path)
+                        auto_delete_event(post, f)
+                    except gcal_sync.CalendarAuthRequired:
+                        return jsonify({
+                            "status": "auth_required", 
+                            "message": "Google Calendar authentication required.",
+                            "url": "/api/sync-calendar"
+                        }), 401
+                    except Exception as e:
+                        print(f"Calendar sync failed for card {f}: {e}")
+                    
+                    os.remove(file_path)
+
+        elif action == "delete_list":
+            # Scan files for deadlines to clear Google events before dropping the folder tree
+            for f in os.listdir(path):
+                if f.endswith(".md") and not f.startswith(".list_metadata"):
+                    file_path = os.path.join(path, f)
+                    try:
+                        post = frontmatter.load(file_path)
+                        auto_delete_event(post, f)
+                    except gcal_sync.CalendarAuthRequired:
+                        return jsonify({
+                            "status": "auth_required", 
+                            "message": "Google Calendar authentication required.",
+                            "url": "/api/sync-calendar"
+                        }), 401
+                    except Exception as e:
+                        print(f"Calendar sync failed for card {f}: {e}")
+            
+            shutil.rmtree(path)
+
+        # --- 2. ARCHIVE ACTIONS ---
+        elif action == "archive_cards":
+            # Preservation of folder structure: .archive/ListName/
+            target_dir = os.path.join(archive_path, list_dir)
+            os.makedirs(target_dir, exist_ok=True)
+            
+            files_to_move = [card_file] if card_file else [f for f in os.listdir(path) if f.endswith(".md") and not f.startswith(".list_metadata")]
+
+            for f in files_to_move:
+                src = os.path.join(path, f)
+                if os.path.exists(src):
+                    try:
+                        # Parse, remove calendar event, and strip deadline field for file integrity
+                        post = frontmatter.load(src)
+                        auto_delete_event(post, f)
+                        post.metadata['deadline'] = ''
+                        with open(src, 'w', encoding='utf-8') as file_obj:
+                            frontmatter.dump(post, file_obj, sort_keys=False)
+                    except gcal_sync.CalendarAuthRequired:
+                        return jsonify({
+                            "status": "auth_required", 
+                            "message": "Google Calendar authentication required.",
+                            "url": "/api/sync-calendar"
+                        }), 401
+                    except Exception as e:
+                        print(f"Calendar sync or metadata edit failed for card {f}: {e}")
+
+                    dest = os.path.join(target_dir, f)
+                    
+                    if os.path.exists(dest):
+                        name, ext = os.path.splitext(f)
+                        dest = os.path.join(target_dir, f"{name}_{int(time.time())}{ext}")
+                    
+                    shutil.move(src, dest)
+
+        elif action == "archive_list":
+            # Scan and strip deadlines from all cards in the list before moving the directory container
+            for f in os.listdir(path):
+                if f.endswith(".md") and not f.startswith(".list_metadata"):
+                    file_path = os.path.join(path, f)
+                    try:
+                        post = frontmatter.load(file_path)
+                        auto_delete_event(post, f)
+                        post.metadata['deadline'] = ''
+                        with open(file_path, 'w', encoding='utf-8') as file_obj:
+                            frontmatter.dump(post, file_obj, sort_keys=False)
+                    except gcal_sync.CalendarAuthRequired:
+                        return jsonify({
+                            "status": "auth_required", 
+                            "message": "Google Calendar authentication required.",
+                            "url": "/api/sync-calendar"
+                        }), 401
+                    except Exception as e:
+                        print(f"Calendar sync or metadata edit failed for card {f}: {e}")
+
+            os.makedirs(archive_path, exist_ok=True)
+            dest = os.path.join(archive_path, list_dir)
+            if os.path.exists(dest):
+                dest += f"_{int(time.time())}"
+            shutil.move(path, dest)
+
+        return jsonify(status="ok")
+
+    except Exception as e:
+        import traceback
+        traceback.print_exc() # Useful for your console debugging
+        return jsonify(status="error", message=str(e)), 500
+
+# --------------------------
+# ---- END List actions ----
+# --------------------------
+
+# ---------------------------
+# ---- START Tag manager ----
+# ---------------------------
+def getTagIDfromValue(tagName):
+    if os.path.exists(TAGS_FILE):
+        try:
+            with open(TAGS_FILE, 'r') as f:
+                data = json.load(f)
+                for cat in data.get('categories', []):
+                    for tag in cat.get('tags', []):
+                        if tag.get('name') == tagName:
+                            return tag.get('id')
+        except Exception as e:
+            print(f"Error searching for tag '{tagName}': {e}")
+    return None
+
+@app.route('/api/tags/get')
+def get_global_tags():
+    if os.path.exists(TAGS_FILE):
+        with open(TAGS_FILE, 'r') as f: return jsonify(json.load(f))
+    return jsonify({"categories": []})
+
+@app.route('/api/tags/save', methods=['POST'])
+def save_global_tags():
+    data = request.json
+    with open(TAGS_FILE, 'w', encoding='utf-8') as f:
+        json.dump(data, f, indent=4)
+    return jsonify(status="ok")
+
+@app.route('/api/tags/save_order', methods=['POST'])
+def save_tag_order():
+    data = request.json # This should be the full dict from JS
+    if not data or 'categories' not in data:
+        return jsonify(status="error", message="Invalid data structure"), 400
+        
+    try:
+        with open(TAGS_FILE, 'w', encoding='utf-8') as f:
+            json.dump(data, f, indent=4)
+        return jsonify(status="ok")
+    except Exception as e:
+        return jsonify(status="error", message=str(e)), 500
+# -------------------------
+# ---- END Tag manager ----
+# -------------------------
+
+# ------------------------------
+# ---- START Color palettes ----
+# ------------------------------
+@app.route('/api/palettes/list')
+def list_palettes():
+    if not os.path.exists(PALETTES_DIR):
+        return jsonify([])
+    files = [f for f in os.listdir(PALETTES_DIR) if f.endswith('.scss')]
+    return jsonify(files)
+
+@app.route('/api/palettes/parse/<filename>')
+def parse_palette(filename):
+    path = os.path.join(PALETTES_DIR, filename)
+    if not os.path.exists(path):
+        return jsonify(error="File not found"), 404
+    
+    with open(path, 'r') as f:
+        content = f.read()
+
+    # Extract Hex Colors
+    hex_section = re.search(r'/\* CSS HEX \*/(.*?)/\*', content, re.DOTALL)
+    colors = re.findall(r'#([a-fA-F0-9]{6,8})', hex_section.group(1)) if hex_section else []
+    colors = [f"#{c}" for c in colors]
+
+    # Extract Gradients
+    gradient_section = re.search(r'/\* SCSS Gradient \*/(.*)', content, re.DOTALL)
+    gradients = []
+    if gradient_section:
+        # Finds matches like $gradient-top: linear-gradient(...);
+        matches = re.findall(r'\$(.*?):\s*(.*?);', gradient_section.group(1))
+        for name, value in matches:
+            gradients.append({"name": name.replace('gradient-', '').replace('-', ' ').title(), "value": value})
+
+    return jsonify(colors=colors, gradients=gradients)
+
+@app.route('/api/board/save_palette', methods=['POST'])
+def save_board_palette():
+    data = request.json
+    board_dir = data.get('board_dir')
+    colors = data.get('colors', [])
+    
+    if not board_dir or not colors:
+        return jsonify(status="error", message="Missing board or colors"), 400
+
+    board_path = os.path.join(BASE_DIR, board_dir)
+    meta_path = os.path.join(board_path, '.board_metadata.md')
+    
+    # 1. Update Board metadata (using frontmatter instead of json)
+    if os.path.exists(meta_path):
+        post = frontmatter.load(meta_path)
+    else:
+        post = frontmatter.Post("")
+
+    # Update the metadata dictionary
+    post.metadata['palette'] = {
+        'colors': colors,
+        'gradient': data.get('gradient'),
+        'palette_name': data.get('palette_name')
+    }
+    
+    # Save back as proper Markdown Frontmatter
+    with open(meta_path, 'w', encoding='utf-8') as f:
+        frontmatter.dump(post, f)
+
+    # 2. Update individual List metadata files
+    try:
+        excluded = ['.archive', 'assets']
+        lists = [d for d in os.listdir(board_path) 
+                 if os.path.isdir(os.path.join(board_path, d)) and not d.startswith('.') and d not in excluded]
+        
+        list_details = []
+        for l_dir in lists:
+            l_meta_path = os.path.join(board_path, l_dir, '.list_metadata.md')
+            if os.path.exists(l_meta_path):
+                l_post = frontmatter.load(l_meta_path)
+                list_details.append({
+                    'dir': l_dir,
+                    'order': l_post.get('order', 0),
+                    'path': l_meta_path,
+                    'post': l_post
+                })
+        
+        list_details.sort(key=lambda x: x['order'])
+
+        for i, l_obj in enumerate(list_details):
+            palette_color = colors[i % len(colors)]
+            l_obj['post']['color'] = palette_color
+            
+            with open(l_obj['path'], 'w', encoding='utf-8') as f:
+                frontmatter.dump(l_obj['post'], f)
+
+        return jsonify(status="ok")
+    except Exception as e:
+        print(f"Error updating list colors: {e}")
+        return jsonify(status="error", message=str(e)), 500
+# ----------------------------
+# ---- END Color palettes ----
+# ----------------------------
+
+# ---------------------------------------
+# ---- START Value Stream management ----
+# ---------------------------------------
+@app.route('/api/workstreams/load/<board_dir>', methods=['GET'])
+def load_workstreams(board_dir):
+    """Loads workstreams configuration for a specific board."""
+    workstreams_path = os.path.join(BASE_DIR, board_dir, 'workstreams.json')
+    if os.path.exists(workstreams_path):
+        try:
+            with open(workstreams_path, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+                return jsonify(data)
+        except Exception as e:
+            return jsonify(status="error", message=str(e)), 500
+    # Return an empty list template if the file doesn't exist yet
+    return jsonify({"streams": []})
+
+@app.route('/api/workstreams/save/<board_dir>', methods=['POST'])
+def save_workstreams(board_dir):
+    """Saves the complete array or updated order of workstreams for a specific board."""
+    data = request.json
+    workstreams_path = os.path.join(BASE_DIR, board_dir, 'workstreams.json')
+    try:
+        with open(workstreams_path, 'w', encoding='utf-8') as f:
+            json.dump(data, f, indent=4)
+        return jsonify(status="ok")
+    except Exception as e:
+        return jsonify(status="error", message=str(e)), 500
+# -------------------------------------
+# ---- END Value Stream management ----
+# -------------------------------------
+
+# ---------------------------------------------
+# ---- START Project Milestones Management ----
+# ---------------------------------------------
+@app.route('/api/milestones/load/<board_dir>', methods=['GET'])
+def load_milestones(board_dir):
+    """Loads milestones configuration array for a specific board."""
+    milestones_path = os.path.join(BASE_DIR, board_dir, 'milestones.json')
+    if os.path.exists(milestones_path):
+        try:
+            with open(milestones_path, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+                # Ensure we return an array structure
+                if isinstance(data, dict) and "milestones" in data:
+                    return jsonify(data)
+                elif isinstance(data, list):
+                    return jsonify({"milestones": data})
+                return jsonify({"milestones": []})
+        except Exception as e:
+            return jsonify(status="error", message=str(e)), 500
+    return jsonify({"milestones": []})
+
+@app.route('/api/milestones/save/<board_dir>', methods=['POST'])
+def save_milestones(board_dir):
+    """Saves the array of milestones configuration for a specific board."""
+    data = request.json
+    milestones_path = os.path.join(BASE_DIR, board_dir, 'milestones.json')
+    try:
+        with open(milestones_path, 'w', encoding='utf-8') as f:
+            json.dump(data, f, indent=4, ensure_ascii=False)
+        return jsonify(status="success", message="Milestones updated successfully")
+    except Exception as e:
+        return jsonify(status="error", message=str(e)), 500
+# -------------------------------------------
+# ---- END Project Milestones Management ----
+# -------------------------------------------
+
+if __name__ == '__main__':
+    app.run(host='0.0.0.0', port=5030, debug=True)

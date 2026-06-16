@@ -1,0 +1,435 @@
+// -------------------------------
+// ---- START Tag Management  ----
+// -------------------------------
+
+// Code embeded into HTML file uses "{{ board_dir }}"
+// Code in external library uses window.APP_CONFIG.boardDir
+// `/api/upload-file/{{ board_dir }}`  ==>> `/api/upload-file/${window.APP_CONFIG.boardDir}`
+
+// -------------------------------------------
+// ---- START Tag Manager Modal functions ----
+// -------------------------------------------
+
+let globalTags = { categories: [] };
+let currentCardLabels = []; // Array of Tag IDs
+
+async function loadGlobalTags() {
+	const res = await fetch('/api/tags/get');
+	globalTags = await res.json();
+}
+
+// Opens the modal and triggers the render
+async function openTagManager() {
+	await loadGlobalTags(); // Ensure tags are fresh from the server
+	renderTagManager();
+	document.getElementById('tagMgmtDlg').showModal();
+}
+
+// Updated: Logic to add a new category from the inline text box
+function addCategory() {
+	const input = document.getElementById('new-category-name');
+	const name = input.value.trim();
+	
+	if (!name) {
+		alert("Please enter a category name.");
+		return;
+	}
+
+	globalTags.categories.push({
+		id: 'cat-' + Date.now(),
+		name: name,
+		tags: []
+	});
+
+	input.value = ''; // Clear the input field
+	saveGlobalTags();
+	renderTagManager(); // Refresh the manager UI
+}
+
+// Updated: Logic to add a tag using the inline name and color picker
+function addTag(catId) {
+	// 1. Find the category object that matches the ID
+	const category = globalTags.categories.find(c => c.id === catId);
+	if (!category) return;
+
+	// 2. We need the index to find the correct DOM elements
+	const catIdx = globalTags.categories.indexOf(category);
+
+	// 3. Get the values from the specific inputs for this category
+	const nameInput = document.getElementById(`new-tag-name-${catIdx}`);
+	const colorInput = document.getElementById(`new-tag-color-${catIdx}`);
+	
+	const name = nameInput.value.trim();
+	const color = colorInput.value;
+
+	if (!name) {
+		alert("Please enter a tag name.");
+		return;
+	}
+
+	// 4. Push the new tag into the found category
+	category.tags.push({
+		id: 'tag-' + Date.now(),
+		name: name,
+		color: color
+	});
+
+	// 5. Reset the inputs and save
+	nameInput.value = '';
+	colorInput.value = "#007bff"; 
+
+	saveGlobalTags();
+}
+
+// Function to delete a tag
+function removeTag(catId, tagId) {
+	const cat = globalTags.categories.find(c => c.id === catId);
+	if (cat) {
+		cat.tags = cat.tags.filter(t => t.id !== tagId);
+		saveGlobalTags();
+	}
+}
+
+// Saves the current globalTags state to the server
+async function saveGlobalTags() {
+	await fetch('/api/tags/save', {
+		method: 'POST',
+		headers: {'Content-Type': 'application/json'},
+		body: JSON.stringify(globalTags)
+	});
+	renderTagManager();
+}
+
+// Add this to your state variables at the top of your script
+let deletePendingIdx = null;
+
+// This function just sets the state to show the confirmation buttons
+function confirmDeleteCategory(catIdx) {
+	deletePendingIdx = catIdx;
+	renderTagManager();
+}
+
+// This function cancels the deletion state
+function cancelDelete() {
+	deletePendingIdx = null;
+	renderTagManager();
+}
+
+// This is the actual execution function
+async function executeDeleteCategory(catIdx) {
+	globalTags.categories.splice(catIdx, 1);
+	deletePendingIdx = null;
+	await saveGlobalTags(); // Saves and re-renders
+}
+
+// Render the tag manager modal
+function renderTagManager() {
+	const list = document.getElementById('tag-categories-list');
+	if (!list) return;
+	
+	// Clear existing content
+	list.innerHTML = '';
+
+	// --- 1. Initialize Sortable on the Category List ---
+	if (typeof Sortable !== 'undefined') {
+		new Sortable(list, {
+			animation: 150,
+			handle: '.category-drag-handle', 
+			ghostClass: 'sortable-ghost',
+			onEnd: function() {
+				console.log("Reordered!");
+			}
+		});
+	}
+
+	globalTags.categories.forEach((cat, catIdx) => {
+		const catDiv = document.createElement('div');
+		catDiv.className = 'tag-category-card'; 
+		
+		// CRITICAL FIX: Use cat.id for the dataset, NOT the name.
+		// This ensures reordering works even if you rename the category.
+		catDiv.dataset.categoryId = cat.id; 
+		
+		catDiv.style.cssText = "border: 1px solid var(--border); padding: 10px; margin-bottom: 15px; border-radius: 4px; background: #fff;";
+
+		// State Check: Is this category being edited or pending deletion?
+		const isEditingCat = (editingTarget.type === 'category' && editingTarget.catIdx === catIdx);
+		const isDeletingCat = (deletePendingIdx === catIdx);
+		
+		let catHeaderHtml = '';
+
+		if (isDeletingCat) {
+			// --- DELETE CONFIRMATION STATE ---
+			catHeaderHtml = `
+				<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; background:#fff1f1; padding:8px; border-radius:4px; border:1px solid #ffc1c1;">
+					<span style="color:#d93025; font-size:0.9em; font-weight:bold;">Delete "${cat.name}"?</span>
+					<div style="display:flex; gap:5px;">
+						<button onclick="executeDeleteCategory(${catIdx})" style="background:#d93025; color:white; border:none; border-radius:3px; padding:4px 10px; cursor:pointer; font-size:0.8em;">Confirm</button>
+						<button onclick="cancelDelete()" style="background:#ccc; border:none; border-radius:3px; padding:4px 10px; cursor:pointer; font-size:0.8em;">Cancel</button>
+					</div>
+				</div>`;
+		} else if (isEditingCat) {
+			// --- EDITING STATE ---
+			catHeaderHtml = `
+				<div style="display:flex; gap:5px; margin-bottom:10px; align-items:center;">
+					<span class="category-drag-handle" style="cursor: grab; color: #ccc; font-size: 1.2em; padding: 0 5px;">⠿</span>
+					<input type="text" id="edit-cat-input-${catIdx}" value="${cat.name}" style="flex-grow:1; padding:6px; border:1px solid #007bff; border-radius:3px;">
+					<button onclick="saveInlineEdit(${catIdx})" style="background:#28a745; color:white; border:none; border-radius:3px; padding:4px 10px; cursor:pointer;">Save</button>
+					<button onclick="cancelEdit()" style="background:#ccc; border:none; border-radius:3px; padding:4px 10px; cursor:pointer;">&times;</button>
+				</div>`;
+		} else {
+			// --- NORMAL STATE (INCLUDING DRAG HANDLE) ---
+			catHeaderHtml = `
+				<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; border-bottom: 1px solid #eee; padding-bottom: 5px;">
+					<div style="display:flex; align-items:center; gap:8px;">
+						<span class="category-drag-handle" style="cursor: grab; color: #ccc; font-size: 1.2em; padding: 0 5px;">⠿</span>
+						<strong style="color: var(--text); cursor:pointer; font-size: 0.9em;" onclick="toggleEditCategory(${catIdx})">${cat.name}</strong>
+						<span onclick="toggleEditCategory(${catIdx})" style="cursor:pointer; font-size:12px; opacity:0.4;" title="Edit category name">✏️</span>
+					</div>
+					<button onclick="confirmDeleteCategory(${catIdx})" style="background:none; border:none; color:#dc3545; cursor:pointer; font-size: 0.8em;">&times; Delete Cat</button>
+				</div>`;
+		}
+
+		// Combine header with the container for tags
+		catDiv.innerHTML = catHeaderHtml + `<div id="cat-tags-${catIdx}" style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; min-height:5px;"></div>`;
+
+		// --- TAG PILLS ---
+		const tagsDiv = catDiv.querySelector(`#cat-tags-${catIdx}`);
+		cat.tags.forEach((tag, tagIdx) => {
+			const isEditingTag = (editingTarget.type === 'tag' && editingTarget.catIdx === catIdx && editingTarget.tagIdx === tagIdx);
+			const tagPill = document.createElement('div');
+			
+			if (isEditingTag) {
+				tagPill.style.cssText = "display:flex; align-items:center; gap:4px; background:#f8f9fa; padding:4px; border-radius:18px; border:1px solid #007bff;";
+				tagPill.innerHTML = `
+					<input type="text" id="edit-tag-name-${catIdx}-${tagIdx}" value="${tag.name}" style="width:70px; font-size:0.8em; padding:2px; border:1px solid #ddd; border-radius:3px;">
+					<input type="color" id="edit-tag-color-${catIdx}-${tagIdx}" value="${tag.color}" style="width:20px; height:20px; border:none; padding:0; background:none; cursor:pointer;">
+					<button onclick="saveInlineEdit(${catIdx}, ${tagIdx})" style="background:#28a745; color:white; border:none; border-radius:3px; font-size:0.7em; padding:2px 6px; cursor:pointer;">OK</button>
+					<button onclick="cancelEdit()" style="background:none; border:none; cursor:pointer; font-size:0.8em; color:#999;">&times;</button>
+				`;
+			} else {
+				tagPill.style.cssText = `background:${tag.color}; color:white; padding:3px 10px; border-radius:12px; font-size:0.8em; display:flex; align-items:center; gap:6px; text-shadow: 0 1px 1px rgba(0,0,0,0.2); cursor:pointer;`;
+				tagPill.innerHTML = `
+					<span onclick="toggleEditTag(${catIdx}, ${tagIdx})" title="Click to edit name/color">${tag.name}</span> 
+					<span onclick="deleteTag(${catIdx}, ${tagIdx})" style="cursor:pointer; font-weight:bold; opacity:0.7; padding-left:5px; border-left:1px solid rgba(255,255,255,0.3);" title="Remove tag">&times;</span>
+				`;
+			}
+			tagsDiv.appendChild(tagPill);
+		});
+
+		// --- ADD NEW TAG SECTION ---
+		const addTagHtml = `
+			<div style="display:flex; gap:5px; align-items:center; border-top: 1px solid #eee; padding-top:10px;">
+				<input type="text" id="new-tag-name-${catIdx}" placeholder="Tag name..." style="padding:4px; border:1px solid var(--border); border-radius:3px; flex-grow:1; font-size:0.9em;">
+				<input type="color" id="new-tag-color-${catIdx}" value="#007bff" style="width:30px; height:26px; border:none; padding:0; background:none; cursor:pointer;">
+				<button onclick="addTag('${cat.id}')" style="padding:4px 8px; font-size:0.85em; cursor:pointer; background:var(--list); border:1px solid var(--border); border-radius:3px;">+ Tag</button>
+			</div>`;
+		
+		catDiv.insertAdjacentHTML('beforeend', addTagHtml);
+		list.appendChild(catDiv);
+	});
+}
+
+function saveTagOrderAndClose() {
+	const list = document.getElementById('tag-categories-list');
+	const items = list.querySelectorAll('.tag-category-card');
+	
+	const newOrder = Array.from(items).map(item => {
+		const catId = item.dataset.categoryId;
+		return globalTags.categories.find(t => t.id === catId);
+	}).filter(Boolean);
+
+	globalTags.categories = newOrder;
+
+	fetch('/api/tags/save_order', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(globalTags)
+	})
+	.then(res => res.json())
+	.then(data => {
+		if (data.status === 'ok') {
+			document.getElementById('tagMgmtDlg').close();
+			// FIX: Refresh the page to re-render the board with the new order
+			location.reload(); 
+		}
+	});
+}
+
+// Function to delete a specific tag
+function deleteTag(catIdx, tagIdx) {
+	globalTags.categories[catIdx].tags.splice(tagIdx, 1);
+	saveGlobalTags();
+}
+
+// Logic to add a tag using the inline name and color picker
+function addTag(catId) {
+	// 1. Find the category object by ID
+	const category = globalTags.categories.find(c => c.id === catId);
+	if (!category) {
+		console.error("Category not found:", catId);
+		return;
+	}
+
+	// 2. Find the index so we can locate the specific HTML inputs
+	const catIdx = globalTags.categories.indexOf(category);
+
+	// 3. Select the inputs using the index-based IDs
+	const nameInput = document.getElementById(`new-tag-name-${catIdx}`);
+	const colorInput = document.getElementById(`new-tag-color-${catIdx}`);
+	
+	// 4. Error check: ensure the elements were actually found
+	if (!nameInput || !colorInput) {
+		console.error(`Could not find inputs for index ${catIdx}. Check renderTagManager IDs.`);
+		return;
+	}
+
+	const name = nameInput.value.trim();
+	const color = colorInput.value;
+
+	if (!name) {
+		alert("Please enter a tag name.");
+		return;
+	}
+
+	// 5. Add the tag
+	category.tags.push({
+		id: 'tag-' + Date.now(),
+		name: name,
+		color: color
+	});
+
+	// 6. Reset and Save
+	nameInput.value = '';
+	saveGlobalTags();
+}
+
+let editingTarget = { type: null, catIdx: null, tagIdx: null };
+
+function toggleEditCategory(catIdx) {
+	editingTarget = { type: 'category', catIdx: catIdx, tagIdx: null };
+	renderTagManager();
+}
+
+function toggleEditTag(catIdx, tagIdx) {
+	editingTarget = { type: 'tag', catIdx: catIdx, tagIdx: tagIdx };
+	renderTagManager();
+}
+
+function cancelEdit() {
+	editingTarget = { type: null, catIdx: null, tagIdx: null };
+	renderTagManager();
+}
+
+async function saveInlineEdit(catIdx, tagIdx = null) {
+	if (tagIdx === null) {
+		// Save Category Name
+		const input = document.getElementById(`edit-cat-input-${catIdx}`);
+		if (input && input.value.trim()) {
+			globalTags.categories[catIdx].name = input.value.trim();
+		}
+	} else {
+		// Save Tag Name and Color
+		const nameInput = document.getElementById(`edit-tag-name-${catIdx}-${tagIdx}`);
+		const colorInput = document.getElementById(`edit-tag-color-${catIdx}-${tagIdx}`);
+		if (nameInput && nameInput.value.trim()) {
+			globalTags.categories[catIdx].tags[tagIdx].name = nameInput.value.trim();
+			globalTags.categories[catIdx].tags[tagIdx].color = colorInput.value;
+		}
+	}
+	
+	editingTarget = { type: null, catIdx: null, tagIdx: null };
+	await saveGlobalTags();
+	colorizeCardPills(); // Refresh board colors
+}
+
+// -----------------------------------------
+// ---- END Tag Manager Modal functions ----
+// -----------------------------------------
+
+// ---------------------------------------------------
+// ---- START Manage Tags in Card Modal functions ----
+// ---------------------------------------------------
+
+// Tags Logic for the Edit Card Window
+function toggleLabelPicker(e) {
+	e.stopPropagation();
+	const menu = document.getElementById('label-picker-menu');
+	menu.style.display = menu.style.display === 'none' ? 'block' : 'none';
+	renderLabelPicker();
+}
+
+function renderLabelPicker() {
+	const tree = document.getElementById('label-selection-tree');
+	tree.innerHTML = globalTags.categories.map(cat => `
+		<div style="margin-bottom: 10px;">
+			<div style="font-size:0.75em; color:#666; margin-bottom:3px;">${cat.name}</div>
+			<div style="display:flex; flex-direction:column; gap:2px;">
+				${cat.tags.map(t => {
+					const isSelected = currentCardLabels.includes(t.id);
+					return `<div onclick="selectTag('${cat.id}', '${t.id}')" style="cursor:pointer; padding:4px; border-radius:3px; background:${isSelected ? '#e1f5fe' : 'transparent'}; font-size:0.85em;">
+						<span style="display:inline-block; width:10px; height:10px; background:${t.color}; border-radius:50%; margin-right:5px;"></span>
+						${t.name} ${isSelected ? '✓' : ''}
+					</div>`;
+				}).join('')}
+				<div onclick="selectTag('${cat.id}', null)" style="cursor:pointer; padding:4px; color:#c00; font-size:0.75em;">Clear ${cat.name}</div>
+			</div>
+		</div>
+	`).join('');
+}
+
+function selectTag(catId, tagId) {
+	const cat = globalTags.categories.find(c => c.id === catId);
+	const tagIdsInCat = cat.tags.map(t => t.id);
+	
+	// Remove any existing tags from this category
+	currentCardLabels = currentCardLabels.filter(id => !tagIdsInCat.includes(id));
+	
+	// Add the new tag if one was selected
+	if (tagId) currentCardLabels.push(tagId);
+	
+	document.getElementById('card_labels_input').value = JSON.stringify(currentCardLabels);
+	updateActiveLabelsDisplay();
+	renderLabelPicker();
+}
+
+function updateActiveLabelsDisplay() {
+	const container = document.getElementById('active-labels-container');
+	// Find tag objects from globalTags based on currentCardLabels IDs
+	let html = '';
+	currentCardLabels.forEach(id => {
+		globalTags.categories.forEach(cat => {
+			const tag = cat.tags.find(t => t.id === id);
+			if (tag) html += `<span style="background:${tag.color}; color:white; padding:2px 8px; border-radius:4px; font-size:0.75em;">${tag.name}</span>`;
+		});
+	});
+	container.innerHTML = html || '<span style="color:#999; font-size:0.8em;">No labels</span>';
+}
+
+function colorizeCardPills() {
+	const pills = document.querySelectorAll('.js-tag-pill');
+	pills.forEach(pill => {
+		const tagId = pill.getAttribute('data-tag-id');
+		
+		// Loop through global tags to find the match
+		let found = false;
+		globalTags.categories.forEach(cat => {
+			const tag = cat.tags.find(t => t.id === tagId);
+			if (tag) {
+				pill.style.background = tag.color;
+				pill.innerText = tag.name; // Injects the text (e.g., "High", "Bug")
+				pill.title = tag.name;     // Hover tooltip
+				found = true;
+			}
+		});
+
+		// Fallback if tag was deleted from global settings
+		if (!found) {
+			pill.style.display = 'none'; 
+		}
+	});
+}
+
+// -------------------------------------------------
+// ---- END Manage Tags in Card Modal functions ----
+// -------------------------------------------------

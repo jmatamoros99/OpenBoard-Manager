@@ -1,0 +1,47 @@
+/* Coolors Exported Palette - https://coolors.co/336699-86bbd8-2f4858-9ee493-daf7dc */
+
+/* CSS HEX */
+--baltic-blue: #336699ff;
+--sky-reflection: #86bbd8ff;
+--charcoal-blue: #2f4858ff;
+--light-green: #9ee493ff;
+--frosted-mint: #daf7dcff;
+
+/* CSS HSL */
+--baltic-blue: hsla(210, 50%, 40%, 1);
+--sky-reflection: hsla(201, 51%, 69%, 1);
+--charcoal-blue: hsla(203, 30%, 26%, 1);
+--light-green: hsla(112, 60%, 74%, 1);
+--frosted-mint: hsla(124, 64%, 91%, 1);
+
+/* SCSS HEX */
+$baltic-blue: #336699ff;
+$sky-reflection: #86bbd8ff;
+$charcoal-blue: #2f4858ff;
+$light-green: #9ee493ff;
+$frosted-mint: #daf7dcff;
+
+/* SCSS HSL */
+$baltic-blue: hsla(210, 50%, 40%, 1);
+$sky-reflection: hsla(201, 51%, 69%, 1);
+$charcoal-blue: hsla(203, 30%, 26%, 1);
+$light-green: hsla(112, 60%, 74%, 1);
+$frosted-mint: hsla(124, 64%, 91%, 1);
+
+/* SCSS RGB */
+$baltic-blue: rgba(51, 102, 153, 1);
+$sky-reflection: rgba(134, 187, 216, 1);
+$charcoal-blue: rgba(47, 72, 88, 1);
+$light-green: rgba(158, 228, 147, 1);
+$frosted-mint: rgba(218, 247, 220, 1);
+
+/* SCSS Gradient */
+$gradient-top: linear-gradient(0deg, #336699ff, #86bbd8ff, #2f4858ff, #9ee493ff, #daf7dcff);
+$gradient-right: linear-gradient(90deg, #336699ff, #86bbd8ff, #2f4858ff, #9ee493ff, #daf7dcff);
+$gradient-bottom: linear-gradient(180deg, #336699ff, #86bbd8ff, #2f4858ff, #9ee493ff, #daf7dcff);
+$gradient-left: linear-gradient(270deg, #336699ff, #86bbd8ff, #2f4858ff, #9ee493ff, #daf7dcff);
+$gradient-top-right: linear-gradient(45deg, #336699ff, #86bbd8ff, #2f4858ff, #9ee493ff, #daf7dcff);
+$gradient-bottom-right: linear-gradient(135deg, #336699ff, #86bbd8ff, #2f4858ff, #9ee493ff, #daf7dcff);
+$gradient-top-left: linear-gradient(225deg, #336699ff, #86bbd8ff, #2f4858ff, #9ee493ff, #daf7dcff);
+$gradient-bottom-left: linear-gradient(315deg, #336699ff, #86bbd8ff, #2f4858ff, #9ee493ff, #daf7dcff);
+$gradient-radial: radial-gradient(#336699ff, #86bbd8ff, #2f4858ff, #9ee493ff, #daf7dcff);

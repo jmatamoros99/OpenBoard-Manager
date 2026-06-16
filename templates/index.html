@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>OpenBoard Dashboard</title>
+	<link rel="icon" type="image/png" href="{{ url_for('static', filename='favicon.png') }}">
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #F8F9FA; padding: 50px; color: #343A40; }
+        .container { max-width: 900px; margin: auto; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 20px; }
+        
+        .board-wrapper { position: relative; }
+        
+        .board-link { 
+            display: block; background: white; padding: 30px; border: 1px solid #DEE2E6; 
+            border-radius: 8px; text-decoration: none; color: inherit; font-weight: bold; 
+            transition: 0.2s; height: 100%; box-sizing: border-box;
+        }
+        .board-link:hover { border-color: #ADB5BD; transform: translateY(-3px); box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
+        
+        /* The Triple Dot Button */
+        .menu-trigger {
+            position: absolute; top: 10px; right: 10px; background: rgba(255,255,255,0.7);
+            border: 1px solid #ddd; border-radius: 4px; width: 26px; height: 26px;
+            cursor: pointer; display: flex; align-items: center; justify-content: center; z-index: 10;
+        }
+
+        /* The Dropdown Menu Box */
+        .card-menu {
+            display: none; position: absolute; top: 40px; right: 10px;
+            background: white; border: 1px solid #ccc; border-radius: 6px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15); z-index: 100; min-width: 150px;
+            overflow: hidden;
+        }
+        .card-menu button {
+            display: block; width: 100%; padding: 10px 15px; text-align: left;
+            background: none; border: none; font-size: 0.9em; cursor: pointer; color: #333;
+        }
+        .card-menu button:hover { background: #f1f3f5; }
+
+        /* Existing styles... */
+        .create-form { background: #E9ECEF; padding: 20px; border-radius: 8px; margin-bottom: 30px; border: 1px solid #DEE2E6; }
+        input, select, .btn-primary { padding: 10px; border: 1px solid #DEE2E6; border-radius: 4px; }
+        .btn-primary { background: #ADB5BD; color: white; font-weight: bold; cursor: pointer; border: none; }
+        
+        dialog { border: none; border-radius: 8px; padding: 0; box-shadow: 0 15px 35px rgba(0,0,0,0.2); width: 550px; }
+        .dlg-header { background: #f1f3f5; padding: 15px 20px; border-bottom: 1px solid #dee2e6; display: flex; justify-content: space-between; align-items: center; }
+        .dlg-body { padding: 20px; }
+        .preview-container { display: flex; height: 120px; margin-top: 20px; border-radius: 6px; overflow: hidden; border: 1px solid #ccc; background: #eee; }
+        .preview-col { flex: 1; display: flex; flex-direction: column; }
+        .preview-top { flex: 1; } .preview-bottom { flex: 1; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>OpenBoard</h1>
+        <div class="create-form">
+            <form action="/api/board/create" method="POST">
+                <input type="text" name="name" placeholder="Board Name" required>
+				<select name="template">
+					<option value="generic">Generic (To Do / Doing / Done)</option>
+					<option value="kanban_pro">Kanban Professional (Flow focused)</option>
+					<option value="scrum">Scrum (Sprint focused)</option>
+					<option value="waterfall_pro">Waterfall Professional (Sequential)</option>
+					<option value="editorial">Editorial Calendar</option>
+				</select>
+                <button type="submit" class="btn-primary">Create New Board</button>
+				<button onclick="openBoardRecoveryModal()" class="btn-primary" style="background: #6c757d; margin-left: 10px;">↺ Recover Board</button>
+            </form>
+        </div>
+
+        <div class="grid">
+            {% for b in boards %}
+            <div class="board-wrapper" id="wrap-{{ b.dir_name }}">
+                <button class="menu-trigger" onclick="toggleMenu('{{ b.dir_name }}', event)">⋮</button>
+                
+                <div class="card-menu" id="menu-{{ b.dir_name }}">
+                    <button onclick="openPaletteModal('{{ b.dir_name }}')">🎨 Color Palette</button>
+					<hr style="border: 0; border-top: 1px solid #eee; margin: 5px 0;">
+					<button onclick="archiveBoard('{{ b.dir_name }}')" style="color: #d97706;">📦 Archive Board</button>
+					<button onclick="deleteBoard('{{ b.dir_name }}')" style="color: #dc3545;">🗑️ Delete Board</button>
+                </div>                
+                <a href="/board/{{ b.dir_name }}" class="board-link" 
+                   style="{% if b.meta and b.meta.palette %} background: {{ b.meta.palette.gradient if b.meta.palette.gradient else b.meta.palette.colors[0] }}; color: white; text-shadow: 0 1px 3px rgba(0,0,0,0.3); border: none; {% endif %}">
+                    {{ b.display_name }}
+                    <div style="font-size: 0.7em; font-weight: normal; opacity: 0.8;">ID: {{ b.dir_name.split('-')[-1] }}</div>
+                </a>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+	<!-- Modal to choose and apply a color palette to a board -->
+    <dialog id="paletteDlg">
+        <div class="dlg-header">
+            <strong>Board Color Palette</strong>
+            <button onclick="this.closest('dialog').close()" style="background:none; border:none; cursor:pointer; font-size:1.2em;">✕</button>
+        </div>
+        <div class="dlg-body">
+            <div style="display: flex; gap: 10px; margin-bottom: 15px;">
+                <div style="flex: 1;">
+                    <label style="display:block; font-size: 0.8em; margin-bottom: 4px;">Choose Palette</label>
+                    <select id="paletteSelect" onchange="loadPaletteDetails()" style="width: 100%;">
+                        <option value="">Loading...</option>
+                    </select>
+                </div>
+                <div style="flex: 1;">
+                    <label style="display:block; font-size: 0.8em; margin-bottom: 4px;">Choose Gradient</label>
+                    <select id="gradientSelect" onchange="updatePreview()" style="width: 100%;">
+                        <option value="">Select palette first</option>
+                    </select>
+                </div>
+            </div>
+            <div id="palettePreview" class="preview-container"></div>
+            <div style="margin-top: 25px; display: flex; justify-content: flex-end; gap: 10px;">
+                <button onclick="document.getElementById('paletteDlg').close()">Cancel</button>
+                <button onclick="applyPalette()" style="background: #28a745; color: white; border: none; font-weight: bold; cursor:pointer; padding: 8px 15px; border-radius:4px;">Apply Palette</button>
+            </div>
+        </div>
+    </dialog>
+
+	<!-- Modal for recovering archived boards -->
+	<dialog id="recoverBoardDlg" style="border: none; border-radius: 8px; width: 400px; padding: 0; box-shadow: 0 15px 35px rgba(0,0,0,0.2);">
+		<div class="dlg-header" style="background: #f1f3f5; padding: 15px 20px; border-bottom: 1px solid #dee2e6; display: flex; justify-content: space-between; align-items: center;">
+			<strong>Recover Archived Boards</strong>
+			<button onclick="this.closest('dialog').close()" style="background:none; border:none; cursor:pointer; font-size:1.2em;">✕</button>
+		</div>
+		<div class="dlg-body" style="padding: 20px;">
+			<div id="archivedBoardsList" style="max-height: 250px; overflow-y: auto; border: 1px solid #eee; padding: 10px; border-radius: 4px;">
+				</div>
+			<div style="margin-top: 20px; display: flex; justify-content: flex-end; gap: 10px;">
+				<button onclick="document.getElementById('recoverBoardDlg').close()">Cancel</button>
+				<button id="confirmBoardRecoverBtn" onclick="submitBoardRecovery()" style="background: #28a745; color: white; border: none; font-weight: bold; cursor:pointer; padding: 8px 15px; border-radius:4px; display:none;">
+					Recover Selected
+				</button>
+			</div>
+		</div>
+	</dialog>
+
+    <script>
+        let currentBoardDir = '';
+        let loadedColors = [];
+
+        // --- NEW: Menu Logic ---
+        function toggleMenu(boardDir, event) {
+            event.preventDefault();
+            event.stopPropagation();
+            
+            // Close all other open menus
+            document.querySelectorAll('.card-menu').forEach(m => {
+                if(m.id !== 'menu-' + boardDir) m.style.display = 'none';
+            });
+
+            const menu = document.getElementById('menu-' + boardDir);
+            menu.style.display = (menu.style.display === 'block') ? 'none' : 'block';
+        }
+
+        // Close menus if clicking anywhere else
+        window.addEventListener('click', () => {
+            document.querySelectorAll('.card-menu').forEach(m => m.style.display = 'none');
+        });
+
+        // --- START Palette Logic ---
+        async function openPaletteModal(boardDir) {
+            currentBoardDir = boardDir;
+            const dlg = document.getElementById('paletteDlg');
+            const pSelect = document.getElementById('paletteSelect');
+            dlg.showModal();
+
+            const response = await fetch('/api/palettes/list');
+            const files = await response.json();
+            pSelect.innerHTML = '<option value="">-- Select Palette --</option>' + 
+                                files.map(f => `<option value="${f}">${f}</option>`).join('');
+        }
+
+        async function loadPaletteDetails() {
+            const filename = document.getElementById('paletteSelect').value;
+            if (!filename) return;
+            const response = await fetch(`/api/palettes/parse/${filename}`);
+            const data = await response.json();
+            loadedColors = data.colors;
+            const gSelect = document.getElementById('gradientSelect');
+            let optionsHtml = '<option value="">-- No Gradient (Solid Colors) --</option>';
+            if (data.gradients) optionsHtml += data.gradients.map(g => `<option value="${g.value}">${g.name}</option>`).join('');
+            gSelect.innerHTML = optionsHtml;
+            updatePreview();
+        }
+
+        function updatePreview() {
+            const container = document.getElementById('palettePreview');
+            const gradientValue = document.getElementById('gradientSelect').value;
+            if (!loadedColors.length) return;
+            container.innerHTML = '';
+            loadedColors.forEach((color, i) => {
+                const col = document.createElement('div'); col.className = 'preview-col';
+                const top = document.createElement('div'); top.className = 'preview-top';
+                top.style.backgroundColor = color;
+                const bottom = document.createElement('div'); bottom.className = 'preview-bottom';
+                if (gradientValue) {
+                    bottom.style.background = gradientValue;
+                    bottom.style.backgroundSize = (loadedColors.length * 100) + '% 100%';
+                    bottom.style.backgroundPosition = ((i / (loadedColors.length - 1)) * 100) + '% 0%';
+                } else {
+                    bottom.style.backgroundColor = color; bottom.style.opacity = "0.7";
+                }
+                col.appendChild(top); col.appendChild(bottom); container.appendChild(col);
+            });
+        }
+
+        async function applyPalette() {
+            const payload = {
+                board_dir: currentBoardDir,
+                palette_name: document.getElementById('paletteSelect').value,
+                colors: loadedColors,
+                gradient: document.getElementById('gradientSelect').value
+            };
+            const response = await fetch('/api/board/save_palette', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            if (response.ok) location.reload();
+        }
+
+		// ---- END Color Palette logic ----
+		
+		// ---- START Board Delete / Archive ----
+
+		async function archiveBoard(boardDir) {
+			if (confirm(`Are you sure you want to archive "${boardDir}"? It will be moved to the archive folder.`)) {
+				const response = await fetch('/api/board/archive', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ board_dir: boardDir })
+				});
+				if (response.ok) location.reload();
+			}
+		}
+
+		async function deleteBoard(boardDir) {
+			if (confirm(`PERMANENT DELETE: Are you sure you want to delete "${boardDir}" and all its contents? This cannot be undone.`)) {
+				const response = await fetch('/api/board/delete', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ board_dir: boardDir })
+				});
+				if (response.ok) location.reload();
+			}
+		}
+
+		// ---- END Board Delete / Archive ----
+
+		// ---- START Board recovery functions ----
+
+		async function openBoardRecoveryModal() {
+			const response = await fetch('/api/board/get_archived');
+			const data = await response.json();
+			const container = document.getElementById('archivedBoardsList');
+			const confirmBtn = document.getElementById('confirmBoardRecoverBtn');
+			
+			container.innerHTML = '';
+			
+			if (!data.boards || data.boards.length === 0) {
+				container.innerHTML = '<p style="color: #666; font-size: 0.9em;">No archived boards found.</p>';
+				confirmBtn.style.display = 'none';
+			} else {
+				data.boards.forEach(board => {
+					const div = document.createElement('div');
+					div.style.margin = "8px 0";
+					div.innerHTML = `
+						<input type="radio" name="archivedBoard" id="${board}" value="${board}">
+						<label for="${board}" style="cursor:pointer; margin-left: 5px;">${board}</label>
+					`;
+					container.appendChild(div);
+				});
+				confirmBtn.style.display = 'block';
+			}
+			document.getElementById('recoverBoardDlg').showModal();
+		}
+
+		async function submitBoardRecovery() {
+			const selected = document.querySelector('input[name="archivedBoard"]:checked');
+			if (!selected) return alert("Please select a board to recover.");
+
+			const response = await fetch('/api/board/recover', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ board_dir: selected.value })
+			});
+
+			if (response.ok) {
+				location.reload();
+			} else {
+				alert("Error recovering board.");
+			}
+		}
+
+		// ---- END Board recovery functions
+    </script>
+</body>
+</html>

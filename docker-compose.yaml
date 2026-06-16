@@ -1,0 +1,28 @@
+version: '3.8'
+services:
+  web:
+    # IMPORTANT:
+    # Grant permissions to 1000:10: sudo chown -R 1000:10 /volume2/docker/Openboard
+    # If data is still not copied: chmod -R 777 /volume2/docker/Openboard
+    #
+    # Create the image in advance using SSH:
+    # cd /volume2/docker/Openboard/
+    # sudo docker build -t openboard:latest .
+    # 
+    # Not needed: build: .
+    image: openboard:latest  # Uses the image you just built
+    container_name: openboard
+    ports:
+      - "5030:5030"
+    volumes:
+      # Map your local files so data persists
+      - /volume2/docker/Openboard:/app
+      - /volume2/docker/Openboard/Boards:/app/Boards
+      - /volume2/docker/Openboard/credentials.json:/app/credentials.json
+      - /volume2/docker/Openboard/token.json:/app/token.json
+    environment:
+      - FLASK_ENV=development
+      - PYTHONUNBUFFERED=1
+      - FLASK_DEBUG=1
+      - PUID=1000
+      - PGID=10

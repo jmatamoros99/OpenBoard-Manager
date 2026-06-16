@@ -1,0 +1,181 @@
+{
+    "categories": [
+        {
+            "id": "cat-1778191449876",
+            "name": "DevOps",
+            "tags": [
+                {
+                    "color": "#ff0000",
+                    "id": "tag-1778238551114",
+                    "name": "Bug"
+                },
+                {
+                    "color": "#85c0ff",
+                    "id": "tag-1778238579385",
+                    "name": "Feature"
+                },
+                {
+                    "color": "#71af60",
+                    "id": "tag-1778240213287",
+                    "name": "Epic"
+                }
+            ]
+        },
+        {
+            "id": "cat-1778238823601",
+            "name": "ITIL",
+            "tags": [
+                {
+                    "color": "#ffa200",
+                    "id": "tag-1778238849023",
+                    "name": "Incident"
+                },
+                {
+                    "color": "#7cd2fd",
+                    "id": "tag-1778238865524",
+                    "name": "Change"
+                },
+                {
+                    "color": "#ff0000",
+                    "id": "tag-1778238893222",
+                    "name": "Problem"
+                }
+            ]
+        },
+        {
+            "id": "cat-1778193556370",
+            "name": "Status",
+            "tags": [
+                {
+                    "color": "#00ff00",
+                    "id": "tag-1778239094340",
+                    "name": "On track"
+                },
+                {
+                    "color": "#ffc800",
+                    "id": "tag-1778239145319",
+                    "name": "Delayed"
+                },
+                {
+                    "color": "#ff5c5c",
+                    "id": "tag-1778239178387",
+                    "name": "Halted"
+                },
+                {
+                    "color": "#ff0000",
+                    "id": "tag-1778239191084",
+                    "name": "Escalated"
+                }
+            ]
+        },
+        {
+            "id": "cat-1778238908151",
+            "name": "Priority",
+            "tags": [
+                {
+                    "color": "#ff0000",
+                    "id": "tag-1778238925966",
+                    "name": "P1"
+                },
+                {
+                    "color": "#ff8800",
+                    "id": "tag-1778238944801",
+                    "name": "P2"
+                },
+                {
+                    "color": "#add5ff",
+                    "id": "tag-1778238971690",
+                    "name": "P3"
+                },
+                {
+                    "color": "#5efb5b",
+                    "id": "tag-1778238984491",
+                    "name": "Info"
+                }
+            ]
+        },
+        {
+            "id": "cat-1778240276559",
+            "name": "Risk",
+            "tags": [
+                {
+                    "color": "#00ff04",
+                    "id": "tag-1778240293050",
+                    "name": "No-risk"
+                },
+                {
+                    "color": "#ffae00",
+                    "id": "tag-1778240304389",
+                    "name": "Mid-risk"
+                },
+                {
+                    "color": "#ff0000",
+                    "id": "tag-1778240329328",
+                    "name": "Risky"
+                }
+            ]
+        },
+        {
+            "id": "cat-1778240394006",
+            "name": "Timeframe",
+            "tags": [
+                {
+                    "color": "#93c5fb",
+                    "id": "tag-1778240443132",
+                    "name": "Q1"
+                },
+                {
+                    "color": "#5dabfd",
+                    "id": "tag-1778240454189",
+                    "name": "Q2"
+                },
+                {
+                    "color": "#2e93ff",
+                    "id": "tag-1778240473767",
+                    "name": "Q3"
+                },
+                {
+                    "color": "#007bff",
+                    "id": "tag-1778242224775",
+                    "name": "Q4"
+                },
+                {
+                    "color": "#a3ceff",
+                    "id": "tag-1778797727659",
+                    "name": "H1"
+                },
+                {
+                    "color": "#1c89fd",
+                    "id": "tag-1778797743801",
+                    "name": "H2"
+                }
+            ]
+        },
+        {
+            "id": "cat-1778798032135",
+            "name": "Year",
+            "tags": [
+                {
+                    "color": "#8a8a8a",
+                    "id": "tag-1778798066857",
+                    "name": "2026"
+                },
+                {
+                    "color": "#8a8a8a",
+                    "id": "tag-1778798078169",
+                    "name": "2027"
+                },
+                {
+                    "color": "#8a8a8a",
+                    "id": "tag-1778798092234",
+                    "name": "2028"
+                },
+                {
+                    "color": "#878787",
+                    "id": "tag-1779558464383",
+                    "name": "2029"
+                }
+            ]
+        }
+    ]
+}

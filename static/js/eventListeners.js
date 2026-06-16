@@ -1,0 +1,248 @@
+// Re-draw whenever the window is resized or a card is moved
+window.addEventListener('resize', drawDependencies);
+// If you have a 'drop' or 'save' function, call drawDependencies() at the end of it.
+
+window.onload = async () => {
+	// 1. These are now safe because the DOM is fully loaded
+	const canvasEl = document.getElementById('canvas');
+	if (canvasEl) {
+		canvasEl.addEventListener('scroll', drawDependencies);
+	}
+
+	// 2. If you want lines to redraw when individual lists scroll:
+	document.querySelectorAll('.card-slot').forEach(slot => {
+		slot.addEventListener('scroll', drawDependencies);
+	});
+
+	// 3. Load global tags when the page loads
+	await loadGlobalTags();
+	// 4. Color tag pills
+	colorizeCardPills();
+	// 5. Wrap drawDependencies in a small timeout
+	// This ensures the cards are fully positioned in the DOM before we measure them
+	setTimeout(() => {
+		console.log("Drawing dependencies on load...");
+		drawDependencies();
+	}, 200); 
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+	/// 1. Retrieve all values (including the new ones)
+	const savedHeight = localStorage.getItem('board_card_height_limit') || 120;
+	const savedColor = localStorage.getItem('board_epic_color') || '#FFF9C4';
+	const savedAuto = localStorage.getItem('board_epic_auto_enabled') !== 'false';
+	const savedThreshold = localStorage.getItem('board_epic_threshold') || 2;
+
+	// 2. Sync Settings UI Inputs
+	const heightInput = document.getElementById('line-limit-input');
+	const colorInput = document.getElementById('epic-color-input');
+	const autoCheck = document.getElementById('epic-auto-check');
+	const thresholdInput = document.getElementById('epic-threshold-input');
+	
+	// 3. Pass ALL four arguments to the apply function
+	if(heightInput) heightInput.value = savedHeight;
+	if(colorInput) colorInput.value = savedColor;
+	if(autoCheck) autoCheck.checked = savedAuto;
+	if(thresholdInput) thresholdInput.value = savedThreshold;
+	
+	// 4. Resolve IDs to find Epic cards and color them
+	applyBoardSettings(savedHeight, savedColor, savedAuto, savedThreshold);
+	identifyAndColorEpicCards();
+	
+	// ========================================================
+	// ADDED: ROADMAP TOOLBAR PERSISTENCE LISTENERS
+	// ========================================================
+	
+	// A. "From" Date Picker Listener
+	const startDatePicker = document.getElementById('roadmap-start-date');
+	if (startDatePicker) {
+		startDatePicker.addEventListener('change', function(e) {
+			if (e.target.value) {
+				localStorage.setItem('roadmap_custom_start_date', e.target.value);
+				renderRoadmapView();
+			}
+		});
+	}
+
+	// B. "Scale View" Select Dropdown Listener
+	const scaleSelectInput = document.getElementById('roadmap-scale-unit'); 
+	if (scaleSelectInput) {
+		scaleSelectInput.addEventListener('change', function(e) {
+			if (e.target.value) {
+				localStorage.setItem('roadmap_custom_scale', e.target.value);
+				scaleUnit = e.target.value; 
+				renderRoadmapView();
+			}
+		});
+	}
+
+	// B2. NEW: "Scale Multiplier" Number Input Listener
+	const scaleMultiplierInput = document.getElementById('roadmap-scale-multiplier');
+	if (scaleMultiplierInput) {
+		scaleMultiplierInput.addEventListener('change', function(e) {
+			if (e.target.value) {
+				localStorage.setItem('roadmap_custom_scale_multiplier', e.target.value);
+				scaleMultiplier = parseInt(e.target.value) || 4;
+				renderRoadmapView();
+			}
+		});
+	}
+
+	// C. "Zoom" Slider Input Listener
+	const zoomSliderInput = document.getElementById('roadmap-zoom-slider');
+	if (zoomSliderInput) {
+		zoomSliderInput.addEventListener('change', function(e) {
+			if (e.target.value) {
+				localStorage.setItem('roadmap_custom_zoom', e.target.value);
+				roadmapZoomMultiplier = parseFloat(e.target.value);
+				renderRoadmapView();
+			}
+		});
+	}
+	// ========================================================
+
+});
+
+// Logic to control canvas and scroll bar position during a screen Refresh
+
+const canvas = document.getElementById('canvas');
+
+// --- 1. Restore scroll positions when the page/content loads ---
+window.addEventListener('load', () => {
+	// Restore Canvas Horizontal Scroll
+	const savedCanvasScroll = localStorage.getItem('boardScrollPos');
+	if (savedCanvasScroll && canvas) {
+		canvas.scrollLeft = savedCanvasScroll;
+	}
+
+	// Restore Individual Lists Vertical Scroll
+	const savedListScrolls = localStorage.getItem('listsScrollPos');
+	if (savedListScrolls) {
+		try {
+			const scrollPositions = JSON.parse(savedListScrolls);
+			
+			// Loop through all visible lists on the board
+			document.querySelectorAll('.list').forEach(listElement => {
+				const listId = listElement.id;
+				// CRITICAL: .card-slot is the element that actually contains the scroll bar
+				const cardSlot = listElement.querySelector('.card-slot');
+				
+				if (listId && cardSlot && scrollPositions[listId] !== undefined) {
+					cardSlot.scrollTop = scrollPositions[listId];
+				}
+			});
+		} catch (e) {
+			console.error("Error parsing saved list scroll positions:", e);
+		}
+	}
+});
+
+// --- 2. Save canvas scroll position ---
+if (canvas) {
+	canvas.addEventListener('scroll', () => {
+		localStorage.setItem('boardScrollPos', canvas.scrollLeft);
+	});
+}
+
+// --- 3. Save individual list scroll positions using Event Delegation ---
+if (canvas) {
+	// Using 'true' captures events on their way down to the child container
+	canvas.addEventListener('scroll', (event) => {
+		const target = event.target;
+		
+		// CRITICAL: We check if the element being scrolled is a '.card-slot'
+		if (target && target.classList && target.classList.contains('card-slot')) {
+			const listElement = target.closest('.list');
+			
+			if (listElement && listElement.id) {
+				const listId = listElement.id;
+				let scrollPositions = {};
+				
+				try {
+					const savedListScrolls = localStorage.getItem('listsScrollPos');
+					if (savedListScrolls) {
+						scrollPositions = JSON.parse(savedListScrolls) || {};
+					}
+				} catch (jsonErr) {
+					scrollPositions = {};
+				}
+				
+				// Track this list's vertical position
+				scrollPositions[listId] = target.scrollTop;
+				
+				// Save back to localStorage
+				localStorage.setItem('listsScrollPos', JSON.stringify(scrollPositions));
+			}
+		}
+	}, true); 
+}
+
+// --- 4. Functions to move cards in the roadmap view with keyboard and mouse
+window.addEventListener('keydown', function(e) {
+	if (!selectedRoadmapCardElement || !activeTargetCard) return;
+	
+	// Day calculation parameters
+	const currentStart = dayjs(activeTargetCard.start_date);
+	const currentEnd = dayjs(activeTargetCard.deadline);
+	let dayShiftAmount = 0;
+
+	// Trap Arrow Actions and Prevent Window/Scroll Bar translation overrides
+	if (e.key === 'ArrowLeft') {
+		e.preventDefault();
+		dayShiftAmount = -1; // shift back 1 day
+	} else if (e.key === 'ArrowRight') {
+		e.preventDefault();
+		dayShiftAmount = 1; // shift forward 1 day
+	} else if (e.key === 'Enter') {
+		e.preventDefault();
+		saveRoadmapCardModifications(activeTargetCard);
+		resetRoadmapSelectionState();
+		return;
+	} else if (e.key === 'Escape') {
+		e.preventDefault();
+		if (originalCardBackup) {
+			activeTargetCard.start_date = originalCardBackup.start_date;
+			activeTargetCard.deadline = originalCardBackup.deadline;
+		}
+		renderRoadmapView();
+		resetRoadmapSelectionState();
+		return;
+	}
+
+	// Apply translation adjustments if arrows were pressed
+	if (dayShiftAmount !== 0) {
+		const updatedStart = currentStart.add(dayShiftAmount, 'day');
+		const updatedEnd = currentEnd.add(dayShiftAmount, 'day');
+		
+		activeTargetCard.start_date = updatedStart.format('YYYY-MM-DD');
+		activeTargetCard.deadline = updatedEnd.format('YYYY-MM-DD');
+		
+		// Instantly recalculate visual positioning styles based on new days array parameters
+		const cellWidth = parseInt(document.getElementById('roadmap-scale-multiplier')?.getAttribute('data-cell-width')) || 160;
+		const totalDays = timelineEnd.diff(timelineStart, 'day') + 1;
+		const totalPixels = selectedRoadmapCardElement.parentElement.clientWidth || (totalDays * (cellWidth / 30));
+		
+		const startDiffDays = updatedStart.diff(timelineStart, 'day');
+		const endDiffDays = updatedEnd.diff(timelineStart, 'day');
+		
+		const newLeftX = (startDiffDays / totalDays) * totalPixels;
+		
+		// Re-adjust style offsets live on the DOM tree without forcing complete workspace redraws
+		selectedRoadmapCardElement.style.left = `${newLeftX}px`;
+		
+		// Optional: Update the floating notification layout text inside banner if available
+		const text = document.getElementById('gantt-instruction-text');
+		if (text) {
+			text.innerHTML = `⚠️ <strong>Moving:</strong> Current values: ${updatedStart.format('YYYY-MM-DD')} ➔ ${updatedEnd.format('YYYY-MM-DD')} — [Press Enter to Commit Changes]`;
+		}
+	}
+});
+
+// Also clear focus if the user clicks anywhere else blank on the canvas
+document.addEventListener('click', function() {
+	if (selectedRoadmapCardElement) {
+		// Redraw to cancel unsaved state coordinates
+		renderRoadmapView();
+		resetRoadmapSelectionState();
+	}
+});

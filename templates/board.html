@@ -1,0 +1,1358 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>{{ board_name }}</title>
+	<link rel="icon" type="image/png" href="{{ url_for('static', filename='favicon.png') }}">
+    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/leader-line-new@1.1.9/dist/leader-line.min.js"></script>
+	<link href="https://cdn.jsdelivr.net/npm/quill@2.0.2/dist/quill.snow.css" rel="stylesheet">
+	<script src="https://cdn.jsdelivr.net/npm/quill@2.0.2/dist/quill.js"></script>
+	<script src="https://cdn.jsdelivr.net/npm/dayjs@1.11.10/dayjs.min.js"></script>
+	<script src="https://cdn.jsdelivr.net/npm/dayjs@1.11.10/plugin/quarterOfYear.js"></script>
+	<script src="https://cdn.jsdelivr.net/npm/dayjs@1.11.10/plugin/weekOfYear.js"></script>
+	<script src="https://cdn.jsdelivr.net/npm/dayjs@1.11.10/plugin/isBetween.js"></script>
+	<style>
+        :root {
+            /* Light Steel Palette */
+            --bg: #F8F9FA; --list: #E9ECEF; --card: #FFFFFF; 
+            --border: #DEE2E6; --text: #343A40; --muted: #6C757D;
+            --accent: #ADB5BD;
+        }
+
+        /* body { font-family: 'Segoe UI', sans-serif; background: var(--bg); margin: 0; color: var(--text); }
+        .header { padding: 15px; background: white; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; } */
+
+		html, body {
+			margin: 0;
+			padding: 0;
+			width: 100%;
+			height: 100%;
+			overflow: hidden; /* Prevents the master vertical window scroll */
+			font-family: Arial, sans-serif;
+			background-color: #ffffff;
+		}
+
+        /* #board-container { position: relative; } */
+
+		#board-container {
+			position: relative;
+			display: flex;        /* Aligns your columns horizontally */
+			gap: 1.5rem;          /* Puts clean spacing between columns */
+			padding: 1.5rem;      /* Keeps the columns from touching the edges */
+			overflow-x: auto;     /* Allows horizontal scrolling when columns overflow */
+			overflow-y: hidden;   /* Kills the vertical scrollbar completely */
+			height: calc(100vh - 120px); /* Forces the board to fit perfectly inside the viewport */
+			box-sizing: border-box;
+		}
+
+        .canvas {
+            display: flex;
+            padding: 20px;
+            gap: 30px;
+            align-items: flex-start;
+            height: calc(100vh - 80px);
+            overflow-x: auto;
+            position: relative;
+        }
+        
+        /* 1. Base List Properties with Smooth Transitions */
+        .list { 
+            background: var(--list); 
+            border-radius: 8px; 
+            // min-width: 300px; 
+			
+			/* --- EXACT WIDTH ENFORCEMENT --- */
+			width: 320px;         /* Defines your standard baseline width */
+			min-width: 320px;     /* Prevents compression if the browser is resized tightly */
+			max-width: 320px;     /* Strictly forbids structural expansion from content items */
+			max-height: 100%;     /* Keeps the column from growing taller than the wrapper */
+			flex: 0 0 320px;      /* Tells Flexbox: "Do not grow, do not shrink, lock base at 320px" */
+	
+            border: 1px solid var(--border); 
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+            transition: min-width 0.3s ease, width 0.3s ease, padding 0.3s ease, background-color 0.3s ease;
+            /* Change overflow to hidden ONLY during the transition 
+			   or keep it hidden if you don't have tooltips popping out */
+			overflow: visible !important;
+			/* overflow: hidden; */
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+
+        /* Full Background Color Override */
+        .list.has-color { background-color: var(--list-color); }
+
+        .list-h { padding: 15px; font-weight: bold; border-bottom: 2px solid rgba(0,0,0,0.05); }
+
+		/* --- START: UPDATED COLLAPSE LOGIC --- */
+
+		/* FORCE HIDE LEADER LINES */
+		body.lines-hidden .leader-line {
+			display: none !important;
+			visibility: hidden !important;
+			opacity: 0 !important;
+		}
+
+		/* 1. Default State: Vertical title is invisible */
+		.vertical-list-title {
+			display: none;
+			writing-mode: vertical-rl;
+			text-orientation: mixed;
+			transform: rotate(180deg);
+			font-weight: bold;
+			cursor: pointer;
+			white-space: nowrap;
+			margin-top: 15px;
+			font-size: 0.95em;
+			color: var(--text);
+		}
+
+		/* 2. When the List has the .collapsed class */
+		.list.collapsed {
+			min-width: 45px !important;
+			width: 45px !important;
+			max-width: 45px !important; /* Force shrink */
+			padding: 10px 0 !important;
+			overflow: hidden; /* Hide any overflow during transition */
+		}
+
+		/* Force-hide all horizontal elements when collapsed */
+		.list.collapsed .expanded-header-content,
+		.list.collapsed .list-content-wrapper,
+		.list.collapsed .header-main-info,
+		.list.collapsed .menu-trigger-btn,
+		.list.collapsed .card-slot,
+		.list.collapsed .list-footer,
+		.list.collapsed .add-card-btn {
+			display: none !important;
+		}
+
+		/* Force-show the vertical title and its container */
+		.list.collapsed .collapsed-header-content {
+			display: flex !important;
+			flex-direction: column;
+			align-items: center;
+			width: 100%;
+		}
+
+		.list.collapsed .vertical-list-title {
+			display: block !important;
+		}
+
+		/* Layout alignment for the vertical spine */
+		.list.collapsed .list-header-wrapper {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+		}
+
+		.list.collapsed .toggle-collapse-btn {
+			order: -1; 
+			margin: 0 auto 10px auto !important;
+		}
+
+		/* ---- END Collapse State Logic */
+		
+        /* 4. Action Buttons and Menus */
+        .list-btn {
+            background: rgba(255,255,255,0.5);
+            border: 1px solid rgba(0,0,0,0.1);
+            border-radius: 4px;
+            cursor: pointer;
+            padding: 4px 8px;
+            font-size: 12px;
+        }
+        .list-btn:hover { background: white; }
+
+        .list-menu {
+            display: none;
+            position: absolute;
+            top: 45px; 
+            right: 10px;
+            background: white;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            z-index: 2000; /* High z-index to overlap cards and lines */
+            padding: 12px;
+            width: 220px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.2);
+            color: var(--text);
+            text-align: left;
+        }
+
+		/* List style while dragging it */
+		.list-ghost {
+			opacity: 0.4;
+			background: var(--accent) !important;
+		}
+		.list-drag-handle:active {
+			cursor: grabbing;
+		}
+
+		/* 
+        .color-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
+        .color-swatch { 
+            width: 35px; height: 35px; border-radius: 4px; 
+            cursor: pointer; border: 1px solid rgba(0,0,0,0.1); 
+            transition: transform 0.1s;
+        }
+        .color-swatch:hover { transform: scale(1.1); } */
+
+		.color-grid { 
+			display: grid; 
+			grid-template-columns: repeat(6, 1fr); /* 6 columns for a denser look */
+			gap: 6px; 
+			margin: 5px 0 10px 0; 
+		}
+		.color-swatch { 
+			width: 25px; 
+			height: 25px; 
+			border-radius: 4px; 
+			cursor: pointer; 
+			border: 1px solid rgba(0,0,0,0.15); 
+			transition: transform 0.1s, box-shadow 0.1s;
+		}
+		.color-swatch:hover { 
+			transform: scale(1.15); 
+			box-shadow: 0 2px 5px rgba(0,0,0,0.2); 
+			z-index: 10;
+		}
+
+
+        /* 5. Card Styling */
+        .card-slot {
+            overflow-y: auto;
+            max-height: 75vh;
+            padding: 5px;
+        }
+        
+        .card { 
+            position: relative;
+            z-index: 10;
+            background: white; padding: 15px; margin: 10px; border-radius: 6px; 
+            border: 1px solid var(--border); cursor: grab;
+            transition: border-color 0.2s, box-shadow 0.2, sopacity 0.2s ease;;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+			
+			/* --- STRUCTURAL SAFETY RULES --- */
+			width: calc(100% - 20px);  /* Matches explicit margin widths safely */
+			box-sizing: border-box;    /* Keeps padding and borders within calculated bounds */
+			overflow: hidden;          /* Clips any elements pushing past card corner radiuses */
+        }
+        .card-id { font-size: 0.7em; color: var(--muted); position: absolute; top: 5px; right: 5px; }
+		/* 1. Force the card to show a standard arrow pointer */
+		.card, .card-item {
+			cursor: default !important;
+		}
+		/* 2. Keep your hover effects exactly as they were */
+		.card:hover { 
+			border-color: var(--accent); 
+			box-shadow: 0 2px 8px rgba(0,0,0,0.1); 
+		}
+		/* 3. The only area allowed to show the hand cursor */
+		.drag-handle {
+			cursor: grab !important;
+			user-select: none; /* Prevents text selection while trying to drag */
+			display: inline-block;
+			padding: 0 4px;
+		}
+		/* 4. Show the closed hand when actually dragging */
+		.drag-handle:active {
+			cursor: grabbing !important;
+		}
+		/* 5. Ensure that while dragging, the entire card reflects the "grabbing" state */
+		.sortable-chosen {
+			cursor: grabbing !important;
+		}
+
+		/* START Card text truncation in the List view */
+		.card-preview-content {
+			display: -webkit-box;
+			-webkit-box-orient: vertical;
+			overflow: hidden;
+			word-break: break-word;
+		}
+
+		/* Default state (if no setting is found) */
+
+		.card-content-snippet {
+			font-size: 0.85em; 
+			color: var(--muted); 
+			margin-top: 4px;
+			
+			/* Pixel-based constraint */
+			overflow: hidden; 
+			display: block; /* Important: change from -webkit-box to block */
+			position: relative;
+		}
+
+		/* Ensure images inside don't push the card wider than the list */
+		.ql-snow-view.card-content-snippet img {
+			max-width: 100% !important;
+			height: auto !important;
+			display: block;
+			margin: 5px auto;
+		}
+		
+		/* END Card text truncation in the List view */
+		
+        /* 6. Dependency Lines SVG */
+        #dependency-lines {
+            position: absolute;
+            top: 0; left: 0;
+            pointer-events: none;
+            z-index: 15;
+            overflow: visible;
+        }
+
+        .link-anchor {
+            position: absolute; bottom: 5px; right: 5px; cursor: crosshair;
+            font-size: 1.2em; user-select: none; opacity: 0.2;
+        }
+        .link-anchor:hover { opacity: 1; }
+        .card.drop-target { border: 2px dashed #007bff; background: #e7f1ff; }
+
+        /* Editor and Modals */
+        #editor-container { height: 200px; background: white; border: 1px solid var(--border) !important; }
+        dialog { width: 550px; border: none; border-radius: 8px; box-shadow: 0 5px 25px rgba(0,0,0,0.3); padding: 25px; }
+        /* .badge { font-size: 0.75em; padding: 3px 8px; border-radius: 4px; background: var(--accent); color: white; display: inline-block; } */
+
+		/* Make dates (badge) look like the tag pills */
+		.badge {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			text-transform: uppercase;
+			letter-spacing: 0.02em;
+			box-sizing: border-box;
+		}
+        
+        .ql-editor ul, .ql-editor ol { padding-left: 1.5em !important; }
+        .ql-editor li { padding-left: 0 !important; }
+
+		/* Fix for Quill toolbar icons and pickers */
+		#toolbar-container .ql-color .ql-picker-label svg,
+		#toolbar-container .ql-background .ql-picker-label svg {
+			width: 18px;
+			height: 18px;
+		}
+
+		/* Optional: Make the toolbar look a bit more modern */
+		#toolbar-container {
+			border-top-left-radius: 4px;
+			border-top-right-radius: 4px;
+			background: #fff;
+			border: 1px solid var(--border);
+			border-bottom: none;
+		}
+        
+        /* Utility */
+        .content-preview img { max-width: 100%; height: auto; border-radius: 4px; margin: 10px 0; }
+        hr { border: 0; border-top: 1px solid var(--border); margin: 15px 0; }
+
+		/* tag visualization */
+		.tag-pill {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			text-transform: uppercase;
+			letter-spacing: 0.02em;
+			box-sizing: border-box;
+		}
+
+		/* Optional: Slight hover effect to make the board feel interactive */
+		.tag-pill:hover {
+			filter: brightness(90%);
+			cursor: default;
+		}
+
+		/* Remove dependencies menu */
+		.dep-context-menu {
+			position: absolute; /* Changed from fixed*/
+			background: white;
+			border: 1px solid #DEE2E6;
+			box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+			z-index: 100000; /* Overkill, but safe */
+			border-radius: 4px;
+			padding: 5px 0;
+			min-width: 160px;
+			color: black; /* Ensure text is visible */
+		}
+		.dep-context-menu button {
+			display: block;
+			width: 100%;
+			padding: 8px 15px;
+			border: none;
+			background: none;
+			text-align: left;
+			cursor: pointer;
+			color: #d9534f; /* Danger color */
+		}
+		.dep-context-menu button:hover {
+			background: #f8f9fa;
+		}		
+		/* END Remove dependencies menu */		
+
+		/* ---- START Clean Card Preview Styling ---- */
+
+		.ql-snow-view {
+			line-height: 1.4;
+		}
+
+		/* Ensure images in card previews are contained */
+		.ql-snow-view img {
+			max-width: 100%;
+			max-height: 150px;
+			object-fit: cover;
+			border-radius: 4px;
+			display: block;
+			margin: 8px auto;
+		}
+
+		/* ---- START Clean Card Preview Styling ---- */
+
+		.ql-snow-view {
+			line-height: 1.4;
+		}
+
+		/* Ensure images in card previews are contained */
+		.ql-snow-view img {
+			max-width: 100%;
+			max-height: 150px;
+			object-fit: cover;
+			border-radius: 4px;
+			display: block;
+			margin: 8px auto;
+		}
+
+		/* 1. Global List Reset - Updated to handle Quill's ol-only structure */
+		.ql-snow-view ul, .ql-snow-view ol {
+			padding-left: 1.2rem !important;
+			margin: 4px 0 !important;
+			list-style: none !important; 
+		}
+
+		.ql-snow-view li {
+			position: relative;
+			margin-bottom: 2px;
+		}
+
+		/* 2. Handle Quill Checkboxes */
+		.ql-snow-view li[data-list="unchecked"]::before,
+		.ql-snow-view li[data-list="checked"]::before {
+			position: absolute;
+			left: -1.2rem;
+			font-family: Arial, sans-serif;
+		}
+
+		.ql-snow-view li[data-list="unchecked"]::before {
+			content: "☐";
+			color: var(--muted);
+		}
+
+		.ql-snow-view li[data-list="checked"]::before {
+			content: "☑";
+			color: #28a745;
+		}
+
+		/* 3. Handle Standard Bullets - UPDATED: Quill uses ol for bullets too */
+		.ql-snow-view li[data-list="bullet"]::before {
+			content: "•";
+			position: absolute;
+			left: -1rem;
+			font-size: 1.2em;
+			color: var(--muted);
+		}
+
+		/* 4. Handle Real Numbers - UPDATED: Targets data-list="ordered" */
+		.ql-snow-view ol {
+			counter-reset: card-counter;
+		}
+
+		.ql-snow-view li[data-list="ordered"] {
+			counter-increment: card-counter;
+		}
+
+		.ql-snow-view li[data-list="ordered"]::before {
+			content: counter(card-counter) ".";
+			position: absolute;
+			left: -1.2rem;
+			color: var(--text);
+			font-size: 0.9em;
+		}
+
+		/* 5. Tighten Paragraphs */
+		.ql-snow-view p {
+			margin: 4px 0 !important;
+		}
+
+		/* ---- END Clean Card Preview Styling ---- */
+		
+		/* ---- START Resize text editor when the Edit Card modal is resized ---- */
+		
+		#formDlg {
+			display: flex;
+			flex-direction: column;
+			z-index: 10000 !important; /* Ensure it's above all lists and cards */
+		}
+		/* Ensure the background dimming works properly */
+		#formDlg::backdrop {
+			background: rgba(0, 0, 0, 0.5);
+			z-index: 9999;
+		}
+
+		#formDlg form {
+			display: flex;
+			flex-direction: column;
+			flex-grow: 1;
+			overflow: hidden; /* Keeps the dialog from growing infinitely */
+		}
+
+		/* Force flex only when open, and ensure it respects the browser's hidden state */
+		#formDlg[open] {
+			display: flex !important;
+			flex-direction: column;
+		}
+
+		/* This targets the Quill editor wrapper */
+		.ql-container.ql-snow {
+			flex-grow: 1;
+			display: flex;
+			flex-direction: column;
+			min-height: 200px; /* Minimum height when not maximized */
+			overflow-y: auto;
+		}
+
+		.ql-editor {
+			flex-grow: 1;
+			overflow-y: auto;
+		}
+
+		#formDlg.is-maximized {
+			width: 100vw !important;
+			height: 100vh !important;
+			max-width: 100vw !important;
+			max-height: 100vh !important;
+			top: 0 !important;
+			left: 0 !important;
+			margin: 0 !important;
+			border-radius: 0 !important;
+		}	
+
+		/* Add padding to the footer section so elements don't touch the edges */
+		#dep-section, 
+		#dates-section, 
+		#progress-section {
+			padding: 0 5px; /* Slight horizontal indentation */
+			margin-top: 15px; /* Space between the editor and these fields */
+		}
+
+		/* Ensure the very last element has a gap from the bottom buttons */
+		#progress-section {
+			margin-bottom: 20px;
+		}
+		
+		/* ---- END Resize text editor when the Edit Card modal is resized ---- */
+
+		/* ---- END Clean Card Preview Styling (No more Quill interference) ---- */
+
+		/* ---- START  Slider color coding ---- */
+		/* Color tiers for the percentage text */
+		.p-low { color: #dc3545; font-weight: bold; }    /* Red */
+		.p-med { color: #fd7e14; font-weight: bold; }    /* Orange */
+		.p-high { color: #ffc107; font-weight: bold; }   /* Yellow */
+		.p-done { color: #28a745; font-weight: bold; }   /* Green */
+
+		/* Optional: Style the slider track to look cleaner */
+		input[type=range] {
+			-webkit-appearance: none;
+			width: 100%;
+			height: 8px;
+			border-radius: 5px;
+			outline: none;
+		}
+
+		input[type=range]::-webkit-slider-thumb {
+			-webkit-appearance: none;
+			appearance: none;
+			width: 18px;
+			height: 18px;
+			border-radius: 50%;
+			background: #343a40;
+			cursor: pointer;
+			border: 2px solid white;
+		}
+
+		/* Color tiers for the percentage text in the slider */
+		.p-low { color: #dc3545; font-weight: bold; }    /* Red */
+		.p-med { color: #fd7e14; font-weight: bold; }    /* Orange */
+		.p-high { color: #ffc107; font-weight: bold; }   /* Yellow */
+		.p-done { color: #28a745; font-weight: bold; }   /* Green */
+
+		/* Color tiers for the percentage text in the card view inside a list */
+		.percentage-badge {
+			font-size: 0.75rem;
+			font-weight: bold;
+			padding: 2px 6px;
+			border-radius: 4px;
+			background: #f8f9fa;
+			border: 1px solid var(--border);
+			display: inline-flex;
+			align-items: center;
+		}
+
+		/* Style the slider track to be compatible with dynamic gradients */
+		#card-progress {
+			-webkit-appearance: none;
+			appearance: none;
+			width: 100%;
+			height: 8px;
+			border-radius: 5px;
+			background: #DEE2E6; /* Default gray for empty part */
+			outline: none;
+		}
+
+		/* Update the thumb to use a dynamic variable Chrome*/
+		#card-progress::-webkit-slider-thumb {
+			-webkit-appearance: none;
+			appearance: none;
+			width: 20px;
+			height: 20px;
+			border-radius: 50%;
+			/* This is the magic part: it defaults to dark grey if the variable isn't set */
+			background: var(--thumb-color, #343a40); 
+			cursor: pointer;
+			border: 2px solid white;
+			box-shadow: 0 0 3px rgba(0,0,0,0.3);
+			transition: background 0.2s ease; /* Smooth color transition */
+		}
+		/* Update the thumb to use a dynamic variable Mozilla*/
+		#card-progress::-moz-range-thumb {
+			width: 20px;
+			height: 20px;
+			border-radius: 50%;
+			background: var(--thumb-color, #343a40);
+			cursor: pointer;
+			border: 2px solid white;
+			box-shadow: 0 0 3px rgba(0,0,0,0.3);
+			transition: background 0.2s ease;
+		}
+		/* ---- END Slider color coding ---- */
+
+		/* ---- START Fix: Date fields overlaps in the Edit Card modal ---- */
+		/* Container for the date inputs */
+		.date-row {
+			display: flex;
+			gap: 12px;           /* Physical space between columns */
+			margin-bottom: 15px;
+			align-items: flex-end;
+			width: 100%;
+		}
+
+		.date-field {
+			display: flex;
+			flex-direction: column;
+			/* This allows fields to grow, but gives them enough base width to fit labels */
+			flex: 1 1 110px; 
+			min-width: 0;       /* Standard flexbox fix for overflow */
+		}
+
+		.date-field label {
+			font-size: 0.85rem;  /* Slightly smaller to prevent label overlap */
+			font-weight: 600;
+			margin-bottom: 4px;
+			white-space: nowrap; /* Keeps "Start Date" on one line */
+			overflow: hidden;
+			text-overflow: ellipsis;
+			color: var(--muted);
+		}
+
+		.date-field input {
+			width: 100%;
+			padding: 6px 8px;    /* Slightly tighter padding */
+			border: 1px solid var(--border);
+			border-radius: 4px;
+			font-size: 0.9rem;
+			box-sizing: border-box; /* CRITICAL: keeps padding inside the width */
+		}
+
+		/* Ensure the modal is wide enough to hold 4 columns */
+		#formDlg {
+			width: 850px;
+			max-width: 95vw;
+		}
+		/* ---- START Fix: Date fields overlaps in the Edit Card modal ---- */
+
+		/* ---- START: Make the Card Edit modal movable and resizable ---- */
+		/* Update the existing dialog style or add this */
+		#formDlg {
+			padding: 0; /* Remove default padding so header spans edge to edge */
+			border: 1px solid var(--border);
+			border-radius: 8px;
+			overflow: hidden; /* Contains the header and body */
+			resize: both;    /* Allows manual resizing in bottom-right corner */
+			min-width: 400px;
+			min-height: 300px;
+		}
+		#formDlg[open] {
+			display: flex;
+			flex-direction: column;
+		}
+		/* Header style to serve as a drag handle */
+		.modal-header {
+			background: var(--list);
+			padding: 10px 15px;
+			cursor: move; /* Indicates it can be dragged */
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+			user-select: none;
+		}
+
+		.modal-controls {
+			display: flex;
+			gap: 10px;
+		}
+
+		.control-btn {
+			cursor: pointer;
+			background: none;
+			border: none;
+			font-size: 1.2rem;
+			padding: 0 5px;
+		}		
+		/* ---- END: Make the Card Edit modal movable and resizable ---- */
+
+		/* ---- START Image viewer at the Card editor ---- */
+		#editor-container img {
+			cursor: zoom-in;
+			transition: opacity 0.2s;
+		}
+		#editor-container img:hover {
+			opacity: 0.9;
+		}
+		/* ---- START Image viewer at the Card editor ---- */
+
+		/* ---- START Tag Manager ---- */
+		.sortable-ghost {
+			opacity: 0.4;
+			background-color: #e2e6ea !important;
+			border: 2px dashed #adb5bd !important;
+		}
+
+		/* ---- START Ensure vilual dialog closure ---- */
+		/* This ensures the dialog disappears from the layout entirely when closed */
+		dialog:not([open]) {
+			display: none !important;
+		}
+
+		/* Optional: Smooth the transition when the dialog closes */
+		dialog {
+			transition: opacity 0.2s ease-out;
+		}
+		/* ---- END Ensure vilual dialog closure ---- */
+
+    </style>
+</head>
+<body>
+	<div class="header" style="display: flex; align-items: center; justify-content: space-between; padding: 12px 20px; background: white; border-bottom: 1px solid var(--border); gap: 20px;">
+		
+		<div style="display: flex; align-items: center; gap: 15px; flex-shrink: 0;">
+			<a href="/" style="text-decoration: none; color: var(--muted);" title="Dashboard">↩️</a>
+			
+			<span 
+				{% if board_meta.description %}title="{{ board_meta.description }}"{% endif %} 
+				style="margin: 0; font-size: 1.5em; font-weight: bold; cursor: default; white-space: nowrap;"
+			>
+				{{ board_name }}
+			</span>
+		</div>
+
+		<div style="display: flex; align-items: center; gap: 10px; flex-shrink: 0;">
+			<button onclick="openTagManager()" class="list-btn" style="background: var(--list); margin: 0;">🏷️ Manage Tags</button>
+			<button onclick="document.getElementById('boardSettingsDlg').showModal()" class="list-btn" title="Board Settings" style="margin: 0;">⚙️</button>
+			<button class="list-btn" onclick="openWorkstreamManager()" style="font-weight: bold; margin: 0;">💼 Workstreams</button>
+			<button class="list-btn" onclick="openMilestoneManager()" style="font-weight: bold; margin: 0;">🏁 Milestones</button>
+			
+			<button onclick="openRoadmapModal()" style="background: #28a745; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; font-weight: bold; display: flex; align-items: center; gap: 6px; white-space: nowrap;">
+				<svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16" style="flex-shrink: 0;"><path d="M0 2a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V2zm5.5 10a.5.5 0 0 0 .5.5h7a.5.5 0 0 0 0-1h-7a.5.5 0 0 0-.5.5zm0-4a.5.5 0 0 0 .5.5h7a.5.5 0 0 0 0-1h-7a.5.5 0 0 0-.5.5zm0-4a.5.5 0 0 0 .5.5h7a.5.5 0 0 0 0-1h-7a.5.5 0 0 0-.5.5zM2 4a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm0 4a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm0 4a1 1 0 1 0 0-2 1 1 0 0 0 0 2z"/></svg>
+				Roadmap View
+			</button>
+		</div>
+
+		<div style="display: flex; align-items: center; gap: 15px; flex-shrink: 0;">
+			<div style="width: 460px;">
+				<input type="text" id="cardSearch" placeholder="Search title or content..." 
+					   onkeyup="filterCards()" 
+					   style="width: 100%; padding: 8px 12px; border: 1px solid var(--border); border-radius: 20px; outline: none; font-size: 0.9em; box-sizing: border-box;">
+			</div>
+			<button onclick="location.reload()" style="padding: 8px 16px; border-radius: 4px; cursor: pointer; border: 1px solid var(--border); background: white; font-weight: bold; white-space: nowrap;">Refresh Links</button>
+		</div>
+
+	</div>
+
+	<div class="canvas" id="canvas">
+		<svg id="dependency-lines"></svg>
+		{% for l in lists %}
+		<div class="list {{ 'collapsed' if l.meta.collapsed }} {{ 'has-color' if l.meta.color }}" 
+			 style="--list-color: {{ l.meta.color or 'transparent' }}; background-color: {{ l.meta.color or 'var(--list-bg)' }};"
+			 data-order="{{ l.meta.order }}" 
+			 id="list-{{ l.dir }}">
+			<div class="list-h">
+				<div class="list-header-wrapper">
+					
+					<div class="expanded-header-content" style="display: {{ 'none' if l.meta.collapsed else 'flex' }}; justify-content: space-between; align-items: center; width: 100%;">
+						<div class="header-main-info" style="display: flex; align-items: center; gap: 5px; overflow: hidden;">
+							<span class="list-drag-handle" style="cursor: grab; color: var(--muted); font-weight: bold; user-select: none; padding-right: 5px;">⠿</span>
+							<span 
+								contenteditable="true" 
+								class="list-title-editable"
+								{% if l.meta.description %}title="{{ l.meta.description }}"{% endif %}
+								onblur="saveInlineRename(this, '{{ l.dir }}', '{{ l.name }}')"
+								onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}"
+								style="cursor: text; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: inline-block; min-width: 50px;"
+							>
+								{{ l.meta.title }}
+							</span>
+							<span class="card-count" style="font-size: 0.8em; color: var(--muted); font-weight: bold; margin-left: 5px; flex-shrink: 0; background: rgba(0,0,0,0.05); padding: 2px 6px; border-radius: 10px;">
+								{{ l.cards|length }}
+							</span>
+						</div>
+
+						<div class="header-actions" style="display: flex; gap: 5px; flex-shrink: 0;">
+							<button class="list-btn toggle-collapse-btn" onclick="toggleCollapse('{{ l.dir }}')" title="Toggle Collapse">
+								⇲
+							</button>
+							<button onclick="toggleMenu(event, '{{ l.dir }}')" class="list-btn menu-trigger-btn">•••</button>
+						</div>
+					</div>
+
+					<div class="collapsed-header-content" style="display: {{ 'flex' if l.meta.collapsed else 'none' }}; flex-direction: column; align-items: center; width: 100%;">
+						<button class="list-btn toggle-collapse-btn" onclick="toggleCollapse('{{ l.dir }}')" title="Expand list" style="margin-bottom: 10px;">
+							⇲
+						</button>
+						<span class="vertical-list-title" onclick="toggleCollapse('{{ l.dir }}')" style="writing-mode: vertical-rl; text-orientation: mixed; transform: rotate(180deg); font-weight: bold; cursor: pointer; white-space: nowrap;">
+							{{ l.meta.title }} ({{ l.cards|length }})
+						</span>
+					</div>
+
+					<div class="list-menu" id="menu-{{ l.dir }}">
+						<div style="font-size: 0.8em; font-weight: bold; margin-bottom: 8px; color: #5e6c84;">List Actions</div>
+						<button onclick="this.closest('.list').querySelector('.list-title-editable').focus()" style="width: 100%; text-align: left; background: none; border: none; padding: 5px 0; cursor: pointer; font-size: 0.9em;">Rename list...</button>
+						<hr style="margin: 10px 0;">
+						<div style="font-size: 0.75em; margin-bottom: 5px; color: var(--muted);">Theme Colors:</div>
+						<div class="color-grid">
+							{% for color in ['#ffffff', '#f4f5f7', '#b3d9ff', '#b3f2ff', '#ccffeb', '#b3ffb3', '#ffffb3', '#fbe7c6', '#ffd9b3', '#ffb3b3', '#e6ccff', '#d3d4d5'] %}
+							<div class="color-swatch" style="background: {{ color }};" onclick="setListColor('{{ l.dir }}', '{{ color }}')" title="{{ color }}"></div>
+							{% endfor %}
+						</div>
+						<div style="font-size: 0.75em; margin-bottom: 5px; color: var(--muted);">Standard Colors:</div>
+						<div class="color-grid">
+							{% for color in ['#0079bf', '#00c2e0', '#51e898', '#61bd4f', '#f2d600', '#ff9f1a', '#eb5a46', '#c377e0', '#ff78cb', '#344563'] %}
+							<div class="color-swatch" style="background: {{ color }};" onclick="setListColor('{{ l.dir }}', '{{ color }}')" title="{{ color }}"></div>
+							{% endfor %}
+						</div>
+						<div style="margin-top: 10px; display: flex; align-items: center; gap: 8px;">
+							<input type="color" id="custom-color-{{ l.dir }}" value="#e9ecef" style="width: 28px; height: 28px; padding: 0; border: 1px solid var(--border); border-radius: 4px; cursor: pointer;">
+							<button onclick="setListColor('{{ l.dir }}', document.getElementById('custom-color-{{ l.dir }}').value)" style="flex-grow: 1; border: 1px solid var(--border); background: var(--bg); padding: 4px; border-radius: 4px; cursor: pointer; font-size: 0.8em; color: var(--text);">Apply Custom Color</button>
+						</div>
+						<button onclick="setListColor('{{ l.dir }}', null)" style="width:100%; margin-top:15px; border:none; background:none; color:#eb5a46; cursor:pointer; text-align:left; font-size:0.85em;">✕ Remove color</button>
+						<hr style="margin: 10px 0;">
+						<button onclick="bulkListAction('archive_cards', '{{ l.dir }}')" style="width:100%; text-align:left; background:none; border:none; padding:5px 0; cursor:pointer; font-size:0.9em;">📦 Archive all cards</button>
+						<button onclick="bulkListAction('archive_list', '{{ l.dir }}')" style="width:100%; text-align:left; background:none; border:none; padding:5px 0; cursor:pointer; font-size:0.9em;">🗄️ Archive list & cards</button>
+						<button onclick="bulkListAction('delete_cards', '{{ l.dir }}')" style="width:100%; text-align:left; background:none; border:none; padding:5px 0; cursor:pointer; font-size:0.9em; color:#eb5a46;">🗑️ Delete all cards</button>
+						<button onclick="bulkListAction('delete_list', '{{ l.dir }}')" style="width:100%; text-align:left; background:none; border:none; padding:5px 0; cursor:pointer; font-size:0.9em; color:#eb5a46;">🔥 Delete list permanently</button>
+					</div>
+				</div>
+			</div>
+
+			<div class="list-content-wrapper" style="display: {{ 'none' if l.meta.collapsed else 'block' }};">
+				<div class="card-slot" data-list="{{ l.dir }}">
+					{% for c in l.cards %}
+					<div class="card" 
+						 id="card-{{ c.id }}" 
+						 data-file="{{ c.filename }}" 
+						 data-id="{{ c.id }}" 
+						 data-title="{{ c.title }}"
+						 data-labels="{{ c.meta.labels|join(',') if c.meta.labels else '' }}"
+						 data-deps="{{ c.meta.depends_on|join(',') if c.meta.depends_on else '' }}"
+						 data-start-date="{{ c.start_date or c.meta.start_date or '' }}"
+						 data-deadline="{{ c.deadline or c.meta.deadline or '' }}"
+						 data-duration="{{ c.duration or c.meta.duration or '0d' }}"
+						 data-progress="{{ c.progress or c.meta.progress or '0' }}"
+						 data-workstream-id="{{ c.workstream_id or c.meta.workstream_id or '0' }}"
+						 data-list-dir="{{ l.dir }}"
+						 ondragover="allowDrop(event)" 
+						 ondrop="dropLink(event)"
+						 onclick="editCard('{{ board_dir }}', '{{ l.dir }}', '{{ c.filename }}')">
+						 
+						<span class="card-id">#{{ c.id }}</span>
+
+						<div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
+							{% set p = (c.meta.progress or 0)|int %}
+							<!-- Handle for card drag & drop -->
+							<span class="drag-handle" style="cursor: grab; color: var(--muted); font-weight: bold; user-select: none;">⠿</span>
+							<span class="percentage-badge {% if p <= 25 %}p-low{% elif p <= 50 %}p-med{% elif p <= 75 %}p-high{% else %}p-done{% endif %}"  
+								  style="font-size: 0.7rem; font-weight: bold; padding: 1px 4px; border-radius: 3px; border: 1px solid var(--border); background: #f8f9fa; flex-shrink: 0;">
+								{{ p }}%
+							</span>
+							<strong style="font-size: 0.95em; line-height: 1.2;">{{ c.title }}</strong>
+						</div>
+
+						<div class="ql-snow-view card-content-snippet" style="font-size: 0.85em; color: var(--muted); pointer-events: none; margin-top:4px;">
+							{{ c.html|safe }}
+						</div>
+
+						<div class="card-labels-footer" style="display:flex; gap:5px; flex-wrap:wrap; margin-top:auto; position: absolute; bottom: 5px; align-items: center;">
+							{% if c.meta.deadline %}
+							<div class="badge" style="height: 16px; min-width: 30px; padding: 2px 8px; border-radius: 4px; background: #ababab; font-size: 10px; font-weight: bold; color: white; text-shadow: 0px 1px 1px rgba(0,0,0,0.3); white-space: nowrap;">📅 {{ c.meta.deadline }}</div>
+							{% endif %}
+							{% if c.labels %}
+								{% for tag_id in c.labels %}
+									<div class="tag-pill js-tag-pill" 
+										 data-tag-id="{{ tag_id }}" 
+										 style="height: 16px; min-width: 30px; padding: 2px 8px; border-radius: 4px; background: #eee; font-size: 10px; font-weight: bold; color: white; text-shadow: 0px 1px 1px rgba(0,0,0,0.3); white-space: nowrap;">
+									</div>
+								{% endfor %}
+							{% endif %}
+						</div>
+
+						<div class="link-anchor" draggable="true" ondragstart="startLinkDrag(event, '{{ c.id }}')">⚓</div>
+					</div>
+					{% endfor %}
+				</div>
+				<button class="add-card-btn" style="width:100%; padding:10px; border:none; cursor:pointer; background:transparent; color:var(--muted);" onclick="showForm('{{ l.dir }}')">+ New Card</button>
+			</div>
+		</div>
+		{% endfor %}
+		<div class="add-list-container" id="add-list-wrapper" style="min-width: 150px; margin: 0 10px; flex-shrink: 0;">
+			<button id="add-list-btn" onclick="showInlineAddList()" 
+					style="width: 80%; height: 50px; border: 2px dashed var(--accent); background: transparent; color: var(--muted); cursor: pointer; border-radius: 8px; font-weight: bold; font-size: 1rem;">
+				+ Add List
+			</button>
+			<button class="recover-list-btn" onclick="recoverArchivedCards()" 
+					style="width: 80%; height: 50px; border: 2px dashed var(--accent); background: transparent; color: var(--muted); cursor: pointer; border-radius: 8px; font-weight: bold; font-size: 1rem;" >
+				↺ Recover
+			</button>
+			<div id="add-list-input-container" style="display: none; background: var(--list); padding: 10px; border-radius: 8px; border: 1px solid var(--border);">
+				<input type="text" id="new-list-name-input" placeholder="Enter list title..." 
+					   style="width: 100%; padding: 8px; border: 1px solid var(--accent); border-radius: 4px; margin-bottom: 8px; box-sizing: border-box;">
+				<div style="display: flex; gap: 5px;">
+					<button onclick="submitInlineList()" style="background: #28a745; color: white; border: none; padding: 5px 12px; border-radius: 4px; cursor: pointer; font-weight: bold;">Add List</button>
+					<button onclick="hideInlineAddList()" style="background: transparent; color: var(--muted); border: none; padding: 5px 12px; cursor: pointer;">X</button>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<!-- Card Editor/Creation modal -->
+	<dialog id="formDlg" style="padding: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; min-width: 500px; min-height: 400px; max-width: 95vw; max-height: 95vh;">
+		<div id="modalHandle" style="background: #f1f3f5; padding: 10px 15px; cursor: move; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); user-select: none;">
+			<span id="cardModal";  style="font-weight: bold; font-size: 0.9em; color: var(--text);">Card Editor</span>
+			<div style="display: flex; gap: 10px;">
+				<button type="button" onclick="toggleMaximize()" style="background:none; border:none; cursor:pointer; font-size:1.1em;" title="Maximize/Restore">▢</button>
+				<button type="button" onclick="closeModal()" style="background:none; border:none; cursor:pointer; font-size:1.1em;" title="Close">✕</button>
+			</div>
+		</div>
+
+		<div id="modalBody" style="padding: 20px; display: flex; flex-direction: column; height: calc(100% - 45px); box-sizing: border-box;">
+			<form id="cardForm" method="POST" style="display: flex; flex-direction: column; flex-grow: 1; overflow: hidden;">
+				<input type="hidden" name="board_dir" value="{{ board_dir }}">
+				<input type="hidden" name="list_dir" id="list_dir">
+				<input type="hidden" name="filename" id="card_filename">
+				<input type="hidden" name="content" id="hidden_content">
+
+				<div style="display: flex; gap: 20px; align-items: flex-start; margin-bottom: 15px;">
+					<div style="flex: 1;">
+						<input type="text" name="title" id="card_title" placeholder="Card Title" required 
+							   style="width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 6px; box-sizing: border-box; font-weight: bold; font-size: 1em;">
+					</div>
+
+					<div style="flex: 1; position: relative; display: flex; align-items: center; justify-content: space-between; background: #f8f9fa; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border); min-height: 41px; box-sizing: border-box;">
+						<div id="active-labels-container" style="display: flex; gap: 5px; flex-wrap: wrap;"></div>
+						
+						<button type="button" onclick="toggleLabelPicker(event)" class="list-btn" title="Manage Labels" style="white-space: nowrap; margin-left: 10px;">
+							🏷️ Labels •••
+						</button>
+						
+						<div id="label-picker-menu" class="list-menu" style="display:none; position: absolute; right: 0; top: 40px; width: 240px; z-index: 3000;">
+							<div style="font-weight: bold; font-size: 0.85em; border-bottom: 1px solid #eee; padding-bottom: 5px; margin-bottom: 10px;">Select Labels</div>
+							<div id="label-selection-tree" style="max-height: 300px; overflow-y: auto;"></div>
+						</div>
+					</div>
+				</div>
+				<input type="hidden" name="labels" id="card_labels_input">
+
+				<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; padding-bottom: 10px; border-bottom: 1px solid var(--border);">
+					<div style="display: flex; align-items: center; gap: 15px; width: 100%;">
+						
+						<div style="display: flex; align-items: center; gap: 10px; flex-grow: 1;">
+							<label style="font-weight: bold; font-size: 0.9em; white-space: nowrap; margin: 0;">
+								Progress: <span id="progress-val" class="p-low">0</span>%
+							</label>
+							<input type="range" id="card-progress" min="0" max="100" step="5" value="0" 
+								   oninput="updateProgressUI(this.value)" 
+								   style="flex-grow: 1; cursor: pointer; height: 8px;">
+						</div>
+
+						<div style="display: flex; gap: 8px; flex-shrink: 0;">
+							<button type="button" id="archiveBtn" onclick="archiveCurrentCard()" style="background: #fff; color: white; border: 1px solid #dc3545; padding: 6px 6px; border-radius: 4px; cursor: pointer; font-size: 1em;">📦</button>
+							<button type="button" id="deleteBtn" onclick="deleteCurrentCard()" style="background: #fff; color: white; border: 1px solid #dc3545; padding: 6px 6px; border-radius: 4px; cursor: pointer; font-size: 1em;">❌</button>
+							<button type="button" onclick="closeModal()" style="background: #fff; color: white; border: 1px solid var(--border); padding: 6px 6px; border-radius: 4px; cursor: pointer; font-size: 1em;">↩️</button>
+							<button type="submit" style="background: #fff; color: white; border: 1px solid #00ff00; padding: 6px 6px; border-radius: 4px; cursor: pointer; font-size: 1em; font-weight: bold;">💾</button>
+						</div>
+					</div>
+				</div>
+				
+				<div id="toolbar-container">
+					<span class="ql-formats">
+						<select class="ql-font"></select>
+						<select class="ql-color"></select>
+						<select class="ql-background" title="Highlight Text"></select>
+						<select class="ql-header">
+							<option value="1">Heading 1</option>
+							<option value="2">Heading 2</option>
+							<option value="3">Heading 3</option>
+							<option selected>Normal</option>
+						</select>
+					</span>
+					<span class="ql-formats">
+						<button class="ql-bold"></button>
+						<button class="ql-italic"></button>
+						<button class="ql-underline"></button>
+						<button class="ql-clean"></button>
+					</span>
+					<span class="ql-formats">
+						<button class="ql-list" value="ordered"></button>
+						<button class="ql-list" value="bullet"></button>
+						<button class="ql-list" value="check"></button>
+					</span>
+					<span class="ql-formats">
+						<button class="ql-indent" value="-1"></button>
+						<button class="ql-indent" value="+1"></button>
+					</span>
+					<span class="ql-formats">
+						<button class="ql-link"></button>
+						<button class="ql-code-block"></button><button class="ql-image"></button>
+						<button type="button" id="file-upload-btn" class="custom-paste-btn" title="Upload File" style="vertical-align: middle;">📎</button> 
+					</span>
+				</div>
+
+				<div id="editor-container" style="flex-grow: 1; min-height: 150px; overflow-y: auto;"></div>
+				<div style="padding: 0 10px; margin-top: 10px;">
+					<div id="workstream-section" style="padding: 0 5px; margin-top: 5px;">
+						<strong style="font-size: 0.9em; min-width: 90px; display: inline-block;">Workstream:</strong>
+						<select id="card-workstream-picker" style="padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; font-size: 0.85em; max-width: 250px; background: white; cursor: pointer; margin-left: 5px;">
+							<option value="0">None</option>
+						</select>
+					</div>
+
+					<div id="dep-section">
+						<strong style="font-size: 0.9em; min-width: 90px; display: inline-block;">Dependencies:</strong>
+						<div id="dep-list" style="display: inline; margin-left: 5px; font-size: 0.85em; color: var(--muted);">None</div>
+					</div>
+					
+					<div id="date-validation-warning" style="display:none; background: #fff3cd; color: #856404; padding: 10px; border-radius: 4px; border: 1px solid #ffeeba; margin-top: 15px; font-size: 0.85em;">
+						⚠️ <strong>Action Required:</strong> Your Duration exceeds the Deadline. Please extend the Deadline to proceed.
+					</div>
+
+					<div style="display: flex; gap: 15px; margin-top: 20px; padding-top: 15px; border-top: 1px solid var(--border); align-items: flex-end; width: 100%; box-sizing: border-box;">
+						<div style="flex: 1; min-width: 0;">
+							<label style="font-weight: bold; font-size: 0.75em; display: block; margin-bottom: 5px;">Start Date</label>
+							<input type="date" id="start_date" name="start_date" oninput="validateDates()" style="width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 4px; box-sizing: border-box;">
+						</div>
+						<div style="flex: 1; min-width: 0;">
+							<label style="font-weight: bold; font-size: 0.75em; display: block; margin-bottom: 5px;">Duration</label>
+							<input type="text" id="duration" name="duration" placeholder="e.g. 5d" oninput="validateDates()" style="width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 4px; box-sizing: border-box;">
+						</div>
+						<div style="flex: 1; min-width: 0;">
+							<label style="font-weight: bold; font-size: 0.75em; display: block; margin-bottom: 5px;">Deadline</label>
+							<input type="date" id="deadline" name="deadline" onchange="validateDates()" style="width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 4px; box-sizing: border-box;">
+						</div>
+						<div id="delay-container" style="flex: 1; min-width: 0; display: none; opacity: 0.6;">
+							<label style="font-weight: bold; font-size: 0.75em; display: block; margin-bottom: 5px;">Delay</label>
+							<input type="text" id="delay" name="delay" readonly style="width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 4px; background: #eee; cursor: not-allowed; box-sizing: border-box;">
+							<input type="hidden" id="prev_deadline" value="">
+						</div>
+					</div>
+				</div>
+
+				<input type="hidden" name="progress" id="hidden_progress">
+			</form>
+		</div>
+
+		<!-- Image viewer for images within the Card modal -->
+		<!-- <div id="imageLightbox" onclick="this.style.display='none'" style="display: none; position: fixed; z-index: 9999; top: 0; left: 0; width: 100%; height: 100%; background: <div id="imageLightbox" onclick="this.style.display='none'" 
+		 style="display: none; position: fixed; z-index: 10000; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); cursor: zoom-out; align-items: center; justify-content: center;">
+		
+		<img id="lightboxImg" style="max-width: 90%; max-height: 90%; border: 3px solid white; border-radius: 4px; box-shadow: 0 0 30px rgba(0,0,0,0.5); object-fit: contain; background-color: #000;">
+		
+		<div style="position: absolute; top: 20px; right: 30px; color: white; font-size: 40px; font-weight: bold; cursor: pointer;">&times;</div> -->
+
+		<div id="imageLightbox" onclick="this.style.display='none'" 
+			 style="display: none; position: fixed; z-index: 10000; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); cursor: zoom-out; align-items: center; justify-content: center;">
+			<img id="lightboxImg" style="max-width: 90%; max-height: 90%; border: 3px solid white; border-radius: 4px; box-shadow: 0 0 30px rgba(0,0,0,0.5); object-fit: contain; background-color: #000;">
+			<div style="position: absolute; top: 20px; right: 30px; color: white; font-size: 40px; font-weight: bold; cursor: pointer;">&times;</div>
+		</div>
+
+
+	</dialog>
+
+
+	
+	<!-- Tag manager modal -->
+	<dialog id="tagMgmtDlg" style="width: 500px; border-radius: 8px; border: 1px solid var(--border); padding: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.2);">
+		<h3 style="margin-top:0">Global Tag Manager</h3>
+		
+		<div id="tag-categories-list" style="max-height: 400px; overflow-y: auto; border: 1px solid var(--border); padding: 10px; margin-bottom: 15px; background: #fdfdfd;"></div>
+		
+		<div style="display: flex; gap: 10px; padding-top: 10px; border-top: 1px solid var(--border);">
+			<input type="text" id="new-category-name" placeholder="Category Name (e.g. Priority)" 
+				   style="flex-grow: 1; padding: 8px; border: 1px solid var(--border); border-radius: 4px;">
+			
+			<button onclick="addCategory()" 
+					style="background: #28a745; color: white; border: none; padding: 8px 15px; border-radius: 4px; cursor: pointer; white-space: nowrap;">
+				+ Add Category
+			</button>
+		</div>
+
+		<div style="margin-top: 15px; display: flex; justify-content: flex-end;">
+			<button onclick="saveTagOrderAndClose()" 
+					style="padding: 8px 15px; cursor: pointer; border: 1px solid var(--border); border-radius: 4px; background: white; font-weight: bold;">
+				Close & Save Order
+			</button>
+		</div>
+	</dialog>
+
+	<!-- Settings modal -->
+	<dialog id="boardSettingsDlg" style="width: 320px; border-radius: 8px; border: 1px solid var(--border); padding: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.2);">
+		<h3 style="margin-top:0">Board Settings</h3>
+		<div style="margin-bottom: 20px;">
+			<label style="display:block; font-size: 0.9em; margin-bottom: 8px; font-weight: bold;">Max Preview Height (Pixels):</label>
+			<div style="display: flex; align-items: center; gap: 10px;">
+				<input type="number" id="line-limit-input" min="50" max="800" value="120" 
+					   style="width: 80px; padding: 6px; border: 1px solid var(--border); border-radius: 4px;">
+				<span style="font-size: 0.85em; color: var(--muted);">px</span>
+			</div>
+			<p style="font-size: 0.75em; color: var(--muted); margin-top: 8px;">Limits card height to keep lists tidy. Cuts through images and text.</p>
+		</div>
+		<div style="margin-bottom: 20px;">
+			<label style="display:block; font-size: 0.9em; margin-bottom: 8px; font-weight: bold;">Epic Cards Color:</label>
+			<div style="display: flex; align-items: center; gap: 10px;">
+				<input type="color" id="epic-color-input" value="#FFF9C4" 
+					   style="width: 50px; height: 30px; border: 1px solid var(--border); border-radius: 4px; cursor: pointer; padding: 0;">
+				<span style="font-size: 0.85em; color: var(--muted);">Choose background</span>
+			</div>
+		</div>
+		<div style="margin-bottom: 20px; border-top: 1px solid var(--border); padding-top: 15px;">
+			<div style="display: flex; align-items: flex-start; gap: 10px;">
+				<input type="checkbox" id="epic-auto-check" checked style="margin-top: 4px;">
+				<label for="epic-auto-check" style="font-size: 0.9em; font-weight: bold;">
+					Enable EPIC tag auto-assignment when 
+					<input type="number" id="epic-threshold-input" value="2" min="1" max="10" 
+						   style="width: 40px; padding: 2px; border: 1px solid var(--border); border-radius: 4px; text-align: center;"> 
+					or more dependencies are applied.
+				</label>
+			</div>
+		</div>
+		<div style="text-align: right; display: flex; justify-content: flex-end; gap: 10px;">
+			<button onclick="document.getElementById('boardSettingsDlg').close()" style="background: #eee; border: none; padding: 8px 15px; border-radius: 4px; cursor: pointer;">Cancel</button>
+			<button onclick="saveBoardSettings()" style="background: #28a745; color: white; border: none; padding: 8px 15px; border-radius: 4px; cursor: pointer; font-weight: bold;">Apply</button>
+		</div>
+	</dialog>
+
+	<!-- Recover Cards modal -->
+	<div id="recover-modal" class="modal" style="display:none; position:fixed; z-index:10001; left:0; top:0; width:100%; height:100%; background:rgba(0,0,0,0.5);">
+		<div class="modal-content" style="background:white; margin:10% auto; padding:20px; width:400px; border-radius:8px;">
+			<h3>Recover Archived Cards</h3>
+			<div id="archive-list-container" style="max-height:300px; overflow-y:auto; margin:15px 0; border:1px solid var(--border); padding:10px;">
+				</div>
+			<div style="text-align:right;">
+				<button onclick="closeRecoverModal()" style="padding:8px 15px; margin-right:10px;">Cancel</button>
+				<button id="confirm-recover-btn" onclick="submitRecovery()" style="padding:8px 15px; background:var(--accent); color:white; border:none; border-radius:4px; display:none;">Recover Selected</button>
+			</div>
+		</div>
+	</div>
+
+	<!-- Workstream management modal -->
+	<dialog id="workstreamMgmtDlg" style="width: 550px; border-radius: 8px; border: 1px solid var(--border); padding: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.2);">
+		<h3 style="margin-top:0">Project Workstreams Manager</h3>
+		
+		<div style="background: #f8f9fa; padding: 15px; border-radius: 6px; border: 1px solid var(--border); margin-bottom: 20px;">
+			<h4 style="margin: 0 0 10px 0;">Create New Workstream</h4>
+			<div style="display: flex; flex-direction: column; gap: 10px;">
+				<div style="display: flex; gap: 10px; align-items: stretch;">
+					<input type="text" id="new-stream-title" placeholder="Workstream Title (e.g. Design Sync)" style="flex-grow: 1; padding: 8px; border: 1px solid var(--border); border-radius: 4px; box-sizing: border-box;">
+					<input type="color" id="new-stream-color" value="#007bff" title="Choose workstream color" style="width: 45px; height: 37px; padding: 0; border: 1px solid var(--border); border-radius: 4px; cursor: pointer; background: transparent; box-sizing: border-box;">
+				</div>
+				<textarea id="new-stream-desc" placeholder="Workstream Description..." rows="2" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px; resize: vertical; font-family: inherit; box-sizing: border-box;"></textarea>
+				<button onclick="addWorkstream()" style="background: #28a745; color: white; border: none; padding: 8px 15px; border-radius: 4px; cursor: pointer; font-weight: bold; align-self: flex-end;">+ Add Workstream</button>
+			</div>
+		</div>
+
+		<h4 style="margin: 0 0 10px 0;">Existing Workstreams (Drag to Reorder)</h4>
+		<div id="workstreams-list-container" style="max-height: 300px; overflow-y: auto; border: 1px solid var(--border); padding: 10px; margin-bottom: 15px; background: #fdfdfd; border-radius: 4px;"></div>
+		
+		<div style="display: flex; justify-content: flex-end; gap: 10px;">
+			<button onclick="document.getElementById('workstreamMgmtDlg').close()" style="background: #eee; border: none; padding: 8px 15px; border-radius: 4px; cursor: pointer;">Cancel</button>
+			<button onclick="saveWorkstreamOrderAndClose()" style="background: #007bff; color: white; border: none; padding: 8px 15px; border-radius: 4px; cursor: pointer; font-weight: bold;">Save Order & Close</button>
+		</div>
+	</dialog>
+
+	<!-- Milestone management modal -->
+	<dialog id="milestoneMgmtDlg" style="width: 650px; max-width: 95vw; border: none; border-radius: 8px; box-shadow: 0 5px 25px rgba(0,0,0,0.3); padding: 25px; background: var(--bg);">
+		<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+			<h3 style="margin: 0; color: var(--text);">🏁 Project/Roadmap Milestones</h3>
+			<button type="button" class="control-btn" onclick="document.getElementById('milestoneMgmtDlg').close()" style="background: transparent; border: none; font-size: 1.2rem; cursor: pointer; color: var(--muted);">✕</button>
+		</div>
+		
+		<div id="milestone-warning-banner" style="display: none; background: #fff5f5; color: #cc0000; border: 1px solid #ffcccc; padding: 10px 12px; margin-bottom: 15px; border-radius: 4px; font-size: 0.88rem; font-weight: 500;"></div>
+
+		<div style="background: #ffffff; border: 1px solid var(--border); padding: 15px; border-radius: 6px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
+			<h4 id="milestone-form-title" style="margin: 0 0 12px 0; color: var(--text);">Create New Milestone</h4>
+			<input type="hidden" id="milestone-edit-id" value="">
+			
+			<div style="display: flex; flex-direction: column; gap: 10px;">
+				<div style="display: flex; gap: 10px;">
+					<input type="text" id="milestone-name" placeholder="Milestone Name *" style="flex: 2; padding: 8px; border: 1px solid var(--border); border-radius: 4px; background: #ffffff; color: var(--text);">
+					<input type="date" id="milestone-date" style="flex: 1; padding: 8px; border: 1px solid var(--border); border-radius: 4px; background: #ffffff; color: var(--text);">
+				</div>
+				
+				<div style="display: flex; flex-direction: column;">
+					<label for="milestone-workstream" style="font-size: 0.85rem; font-weight: 600; margin-bottom: 4px; color: var(--muted);">Assigned Project Workstream</label>
+					<select id="milestone-workstream" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px; background: white; width: 100%; color: var(--text);"></select>
+				</div>
+				
+				<textarea id="milestone-desc" placeholder="Milestone Description (objectives, scope, deliverables) *" rows="2" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px; resize: vertical; font-family: inherit; background: #ffffff; color: var(--text); box-sizing: border-box; width: 100%;"></textarea>
+				
+				<div style="display: flex; justify-content: flex-end; gap: 10px;">
+					<button type="button" id="milestone-cancel-btn" onclick="clearMilestoneForm()" style="padding: 8px 15px; border: 1px solid var(--border); border-radius: 4px; cursor: pointer; background: transparent; color: var(--text);">Cancel</button>
+					<button type="button" id="milestone-save-btn" onclick="saveMilestoneItem()" style="background: #28a745; color: white; border: none; padding: 8px 15px; border-radius: 4px; cursor: pointer; font-weight: bold;">Save Milestone</button>
+				</div>
+			</div>
+		</div>
+
+		<h4 style="margin: 0 0 10px 0; color: var(--text);">Configured Board Milestones (Auto-Sorted)</h4>
+		<div id="milestones-list-container" style="max-height: 250px; overflow-y: auto; border: 1px solid var(--border); padding: 10px; margin-bottom: 20px; background: #fdfdfd; border-radius: 4px;">
+			</div>
+		
+		<div style="display: flex; justify-content: flex-end;">
+			<button type="button" onclick="document.getElementById('milestoneMgmtDlg').close()" style="background: #6c757d; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer;">Close</button>
+		</div>
+	</dialog>
+
+	<!-- Roadmap view -->
+	<div id="roadmap-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0, 0, 0, 0.4); z-index: 9999; box-sizing: border-box; padding: 0; overflow: hidden;">
+
+		<div style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #ffffff; display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden; border-radius: 0;">
+			
+			<div style="background: #ffffff; padding: 12px 20px; border-bottom: 1px solid #dee2e6; display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 50px; box-sizing: border-box; width: 100%; flex-shrink: 0;">
+				
+				<h3 style="margin: 0; color: #343a40; white-space: nowrap;">Project Roadmap Timeline</h3>
+
+				<div id="gantt-instruction-banner" style="flex-grow: 1; max-width: 580px; background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 4px; padding: 8px 16px; font-size: 13px; font-weight: 500; color: #495057; display: flex; align-items: center; transition: all 0.2s ease; box-sizing: border-box;">
+					<span id="gantt-instruction-text">💡 Click and then drag cards to modify dates.</span>
+				</div>
+				
+				<div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+					<label style="font-weight: 600; font-size: 14px; color: #495057; white-space: nowrap;">Scale View:</label>
+					
+					<input type="number" id="roadmap-scale-multiplier" value="4" min="1" max="365" onchange="changeRoadmapScale()" style="width: 60px; padding: 6px; border-radius: 4px; border: 1px solid #ced4da; text-align: center; font-weight: bold;">
+					
+					<select id="roadmap-scale-unit" onchange="changeRoadmapScale()" style="padding: 6px 12px; border-radius: 4px; border: 1px solid #ced4da; font-weight: 500; background: white;">
+						<option value="months" selected>Months</option>
+						<option value="days">Days</option>
+						<option value="weeks">Weeks</option>
+						<option value="quarters">Quarters</option>
+						<option value="semesters">Semesters</option>
+						<option value="years">Years</option>
+					</select>
+
+					<div style="display: flex; align-items: center; gap: 5px; margin-left: 10px;">
+						<label for="roadmap-start-date" style="font-size: 12px; font-weight: bold; color: var(--muted);">From:</label>
+						<input type="date" id="roadmap-start-date" class="form-control form-control-sm" style="width: 135px; height: 31px; padding: 2px 8px;">
+					</div>
+
+					<div style="display: flex; align-items: center; gap: 15px; margin-left: auto;">
+						
+						<div id="roadmap-zoom-container" style="display: flex; align-items: center; gap: 8px;">
+							<label for="roadmap-zoom-slider" style="font-size: 12px; font-weight: 600; color: #495057;">Zoom:</label>
+							<input type="range" id="roadmap-zoom-slider" min="1" max="10" value="1" step="1" oninput="handleRoadmapZoomChange(this.value)" style="width: 100px; cursor: pointer;">
+							<span id="roadmap-zoom-label" style="font-size: 11px; color: #6c757d; width: 22px;">1x</span>
+						</div>
+
+						<button id="btn-roadmap-autofit" onclick="toggleRoadmapAutoFit()" style="padding: 5px 10px; font-size: 12px; border: 1px solid #ced4da; background: #ffffff; border-radius: 4px; cursor: pointer; display: flex; align-items: center; gap: 4px; font-weight: 500; transition: all 0.2s;">
+							<span style="display: inline-block; width: 8px; height: 8px; background: #28a745; border-radius: 50%;" id="autofit-indicator"></span>
+							Auto-Fit Screen
+						</button>
+
+
+					</div>
+
+					<button onclick="closeRoadmapModal()" style="background: #dc3545; color: white; border: none; padding: 6px 14px; border-radius: 4px; cursor: pointer; font-weight: bold; margin-left: 10px; white-space: nowrap;">Close</button>
+				</div>
+
+			</div> 
+
+			<div style="display: flex; flex-grow: 1; width: 100%; max-width: 100vw; height: calc(100% - 50px); overflow: hidden; box-sizing: border-box;">
+				<div id="roadmap-scroll-canvas" style="flex: 1; overflow: auto; background: #fdfdfd; position: relative;">
+					
+					<div id="roadmap-timeline-grid" style="position: relative; width: max-content; min-width: 100%; height: max-content; min-height: 100%;">
+						</div>
+					
+				</div>
+				<div style="width: 280px; background: #ffffff; border-left: 1px solid var(--border); display: flex; flex-direction: column; box-sizing: border-box; height: 100%; flex-shrink: 0;">
+					<div style="padding: 12px; background: #f1f3f5; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; flex-shrink: 0;">
+						<h5 style="margin:0; font-size:13px; font-weight:bold; color:#495057;">Unassigned Backlog</h5>
+						<span id="unassigned-counter" style="background:#6c757d; color:white; font-size:10px; font-weight:bold; padding:2px 6px; border-radius:10px;">0</span>
+					</div>
+					<div id="roadmap-unassigned-accordion" style="flex-grow: 1; overflow-y: auto; overflow-x: hidden; padding: 12px; box-sizing: border-box; background: #fdfdfd;">
+					</div>
+				</div>
+			</div>
+
+		</div>
+	</div>
+
+	<!-- Modal used to assign dates to cards that we drop into the roadmap view -->
+	<div id="roadmap-schedule-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.5); z-index: 10010; align-items: center; justify-content: center;">
+		<div style="background: white; padding: 20px; border-radius: 6px; width: 340px; box-shadow: 0 4px 15px rgba(0,0,0,0.2); font-family: sans-serif;">
+			<h4 style="margin: 0 0 15px 0; color: #343a40;">Confirm Roadmap Schedule</h4>
+			<input type="hidden" id="schedule-card-id">
+			<input type="hidden" id="schedule-stream-id">
+			<div style="margin-bottom: 12px;">
+				<label style="display: block; font-size: 13px; margin-bottom: 4px; font-weight: 600;">Start Date *</label>
+				<input type="date" id="schedule-start-date" required style="width: 100%; padding: 6px; border: 1px solid #ced4da; border-radius: 4px; box-sizing: border-box;">
+			</div>
+			<div style="margin-bottom: 20px;">
+				<label style="display: block; font-size: 13px; margin-bottom: 4px; font-weight: 600;">End Date (Deadline) *</label>
+				<input type="date" id="schedule-end-date" required style="width: 100%; padding: 6px; border: 1px solid #ced4da; border-radius: 4px; box-sizing: border-box;">
+			</div>
+			<div style="display: flex; justify-content: flex-end; gap: 10px;">
+				<button onclick="closeScheduleModal()" style="padding: 6px 12px; border: 1px solid #ced4da; background: none; border-radius: 4px; cursor: pointer;">Cancel</button>
+				<button onclick="saveScheduleModalValues()" style="padding: 6px 12px; background: #28a745; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold;">Confirm Placement</button>
+			</div>
+		</div>
+	</div>
+
+	<!-- External libraries -->
+	<script>
+		// Required to pass variables to external js libraries
+		window.APP_CONFIG = {
+			boardDir: "{{ board_dir }}",
+			boardName: "{{ board_name }}"
+		};
+	</script>
+	<script src="/static/js/cardEdition.js"></script>
+	<script src="/static/js/tagManagement.js"></script>
+	<script src="/static/js/listManagement.js"></script>
+	<script src="/static/js/settingsModal.js"></script>
+	<script src="/static/js/cardRecovery.js"></script>
+	<script src="/static/js/workstreamManager.js"></script>
+	<script src="/static/js/milestoneManager.js"></script>
+	<script src="/static/js/roadmap.js"></script>
+    <script src="/static/js/eventListeners.js"></script>
+</div>
+</body>
+</html>
