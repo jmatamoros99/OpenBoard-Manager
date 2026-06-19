@@ -186,36 +186,110 @@ function submitInlineList() {
 	.catch(err => console.error("Error:", err));
 }
 
-// Initialize Sortable for Lists (Horizontal reordering)
-const canvasEl = document.getElementById('canvas');
-new Sortable(canvasEl, {
-	group: 'board-lists',
-	animation: 150,
-	handle: '.list-drag-handle', // Drag from the handle only
-	draggable: '.list',         // Work only on class = "list"
-	filter: 'svg, .add-list-container', // Ignore the SVG and the + Add List button
-	direction: 'horizontal',
-	ghostClass: 'list-ghost',    // Visual style class while dragging the list
-	onEnd: function (evt) {
-		setTimeout(() => {
-			if (typeof drawDependencies === "function") {
-				drawDependencies();
+// Reusable function to initialize or re-initialize all board drag-and-drop and event listeners
+window.initBoardInteractivity = function() {
+	// Initialize Sortable for Lists (Horizontal reordering)
+	const canvasEl = document.getElementById('canvas');
+	if (canvasEl) {
+		// Destroy existing Sortable if it already exists to avoid leaks/multi-binding
+		if (typeof Sortable !== 'undefined' && Sortable.get(canvasEl)) {
+			Sortable.get(canvasEl).destroy();
+		}
+		
+		new Sortable(canvasEl, {
+			group: 'board-lists',
+			animation: 150,
+			handle: '.list-drag-handle', // Drag from the handle only
+			draggable: '.list',         // Work only on class = "list"
+			filter: 'svg, .add-list-container', // Ignore the SVG and the + Add List button
+			direction: 'horizontal',
+			ghostClass: 'list-ghost',    // Visual style class while dragging the list
+			onEnd: function (evt) {
+				setTimeout(() => {
+					if (typeof drawDependencies === "function") {
+						drawDependencies();
+					}
+				}, 160);
+				saveListsOrder();
 			}
-		}, 160);
-		// 2. Ejecute this when dropping the list
-		saveListsOrder();
+		});
 	}
+
+	// Initialize Sortable for card slots in the lists
+	document.querySelectorAll('.card-slot').forEach(el => {
+		if (typeof Sortable !== 'undefined' && Sortable.get(el)) {
+			Sortable.get(el).destroy();
+		}
+		
+		new Sortable(el, { 
+			group: 'cards', 
+			animation: 150, 
+			handle: '.drag-handle', // Restricts dragging to the handle
+			forceFallback: false,   // Set to true only if cursors behave inconsistently
+			onEnd: (evt) => {
+				const fromListEl = evt.from;
+				const fromCards = Array.from(fromListEl.querySelectorAll('.card')).map(card => card.dataset.file);
+
+				const toListEl = evt.to;
+				const toCards = Array.from(toListEl.querySelectorAll('.card')).map(card => card.dataset.file);
+
+				fetch('/api/move', {
+					method: 'POST', 
+					headers: {'Content-Type': 'application/json'},
+					body: JSON.stringify({ 
+						board_dir: window.APP_CONFIG.boardDir, 
+						file: evt.item.dataset.file, 
+						old_list: fromListEl.dataset.list, 
+						new_list: toListEl.dataset.list,
+						old_list_sequence: fromCards,
+						new_list_sequence: toCards
+					})
+				})
+				.then(res => res.json())
+				.then(data => {
+					if (data.status !== 'ok') {
+						console.error("Move failed on server:", data.message);
+					}
+				})
+				.catch(err => console.error("Network error during card move:", err));
+
+				colorizeCardPills();
+				setTimeout(drawDependencies, 160);
+				updateListCardCounters();
+			}
+		});
+	});
+
+	// Setup card edit click listeners (avoid double listeners using data-has-listener)
+	document.querySelectorAll('.card').forEach(card => {
+		if (!card.dataset.hasListener) {
+			card.dataset.hasListener = 'true';
+			card.addEventListener('click', (e) => {
+				if (!e.target.classList.contains('link-anchor')) {
+					const listDir = card.closest('.card-slot').dataset.list;
+					editCard(window.APP_CONFIG.boardDir, listDir, card.dataset.file);
+				}
+			});
+		}
+	});
+
+	// Re-run colorizer and dependencies drawing
+	if (typeof colorizeCardPills === 'function') colorizeCardPills();
+	if (typeof identifyAndColorEpicCards === 'function') identifyAndColorEpicCards();
+	if (typeof drawDependencies === 'function') drawDependencies();
+};
+
+// Initial invocation on page load
+document.addEventListener('DOMContentLoaded', () => {
+	window.initBoardInteractivity();
 });
 
 // Save list order
 function saveListsOrder() {
-	// 1. Get all list elements in their current visual order
 	const lists = document.querySelectorAll('.list');
 	const orderData = [];
 
 	lists.forEach((listEl, index) => {
-		// We use the 'id' we have (e.g., "list-folder_name") 
-		// to extract the directory name
 		const listDir = listEl.id.replace('list-', '');
 		orderData.push({
 			dir: listDir,
@@ -223,7 +297,6 @@ function saveListsOrder() {
 		});
 	});
 
-	// 2. Send the new order to the backend
 	fetch('/api/lists/reorder', {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
@@ -245,31 +318,26 @@ function saveListsOrder() {
 function saveInlineRename(el, oldDir, oldName) {
 	const newName = el.innerText.trim();
 
-	// Si el nombre no ha cambiado o está vacío, restauramos el original y salimos
 	if (newName === "" || newName === oldName) {
 		el.innerText = oldName;
 		return;
 	}
 
-	// Preparamos el objeto con los datos
 	const payload = {
 		board_dir: window.APP_CONFIG.boardDir,
 		old_dir: oldDir,
 		new_name: newName
 	};
 
-	// Hacemos la petición enviando JSON real
 	fetch('/api/list/rename', {
 		method: 'POST',
 		headers: {
-			'Content-Type': 'application/json' // Esto evita el error 415
+			'Content-Type': 'application/json'
 		},
 		body: JSON.stringify(payload)
 	})
 	.then(response => {
 		if (response.ok) {
-			// Como el nombre de la carpeta cambia (y con ello su ID en la URL/DOM),
-			// es necesario recargar la página para que todo siga funcionando.
 			window.location.reload();
 		} else {
 			alert("Error al renombrar la lista");
@@ -312,115 +380,18 @@ function bulkListAction(action, listDir) {
 	});
 }
 
-// ---------------------------------------
-// ---- END List management functions ----
-// -----------------------------------------
-
-// -------------------------------------------
-// ---- START In-List Card Slot functions ----
-// -------------------------------------------
-
-// ---- Filter cards in the Lists ----
-function filterCards() {
-	const query = document.getElementById('cardSearch').value.toLowerCase();
-	const cards = document.querySelectorAll('.card');
-
-	cards.forEach(card => {
-		// 1. Get the title (inside the strong tag)
-		const title = card.querySelector('strong') ? card.querySelector('strong').innerText.toLowerCase() : "";
-		
-		// 2. Get the card body/content (descriptions and tags)
-		// innerText retrieves all visible text inside the card
-		const content = card.innerText.toLowerCase();
-
-		// Check if the query exists in either the title or the overall content
-		if (title.includes(query) || content.includes(query)) {
-			card.style.display = ""; // Show the card
-		} else {
-			card.style.display = "none"; // Hide the card
-		}
-	});
-
-	// 3. Re-draw dependency lines
-	// We wrap this in a check to prevent errors if LeaderLine isn't active
-	if (typeof drawDependencies === "function") {
-		drawDependencies();
-	}
-}
-
-// Monitor Click event for editing cards from lists
-document.querySelectorAll('.card').forEach(card => {
-	card.addEventListener('click', (e) => {
-		if (!e.target.classList.contains('link-anchor')) {
-			const listDir = card.closest('.card-slot').dataset.list;
-			editCard(window.APP_CONFIG.boardDir, listDir, card.dataset.file);
-		}
-	});
-});
-
-// Initialize Sortable for card slots in the lists
-document.querySelectorAll('.card-slot').forEach(el => {
-	new Sortable(el, { 
-		group: 'cards', 
-		animation: 150, 
-		handle: '.drag-handle', // Restricts dragging to the handle
-		forceFallback: false,   // Set to true only if cursors behave inconsistently
-		onEnd: (evt) => {
-			// 1. Get the precise sequence of files in the list the card left
-			const fromListEl = evt.from;
-			const fromCards = Array.from(fromListEl.querySelectorAll('.card')).map(card => card.dataset.file);
-
-			// 2. Get the precise sequence of files in the list the card entered
-			const toListEl = evt.to;
-			const toCards = Array.from(toListEl.querySelectorAll('.card')).map(card => card.dataset.file);
-
-			// 3. Send the full state to the server
-			fetch('/api/move', {
-				method: 'POST', 
-				headers: {'Content-Type': 'application/json'},
-				body: JSON.stringify({ 
-					board_dir: window.APP_CONFIG.boardDir, 
-					file: evt.item.dataset.file, 
-					old_list: fromListEl.dataset.list, 
-					new_list: toListEl.dataset.list,
-					old_list_sequence: fromCards, // Sequential array of filenames
-					new_list_sequence: toCards    // Sequential array of filenames
-				})
-			})
-			.then(res => res.json())
-			.then(data => {
-				if (data.status !== 'ok') {
-					console.error("Move failed on server:", data.message);
-				}
-			})
-			.catch(err => console.error("Network error during card move:", err));
-
-			// Re-colorize pills immediately
-			colorizeCardPills();
-
-			// Re-draw lines after animation
-			setTimeout(drawDependencies, 160);
-			updateListCardCounters()
-		}
-	});
-});
-
 // Used to update card counter when a card is moved across lists
 function updateListCardCounters() {
     document.querySelectorAll('.list').forEach(listEl => {
-        // Count how many cards exist inside this specific list's slot container
         const cardCount = listEl.querySelectorAll('.card-slot .card').length;
         
-        // Update the expanded view counter
         const expandedCounter = listEl.querySelector('.expanded-header-content .card-count');
         if (expandedCounter) {
             expandedCounter.innerText = cardCount;
         }
         
-        // Update the collapsed view text indicator
         const collapsedTitle = listEl.querySelector('.collapsed-header-content .vertical-list-title');
         if (collapsedTitle) {
-            // Extracts the original title name text and strips previous counter numbers
             const baseTitle = collapsedTitle.innerText.replace(/\s\(\d+\)$/, '');
             collapsedTitle.innerText = `${baseTitle} (${cardCount})`;
         }
@@ -433,6 +404,27 @@ function getPercentageClass(val) {
 	if (val <= 50) return 'p-med';
 	if (val <= 75) return 'p-high';
 	return 'p-done';
+}
+
+// ---- Filter cards in the Lists ----
+function filterCards() {
+	const query = document.getElementById('cardSearch').value.toLowerCase();
+	const cards = document.querySelectorAll('.card');
+
+	cards.forEach(card => {
+		const title = card.querySelector('strong') ? card.querySelector('strong').innerText.toLowerCase() : "";
+		const content = card.innerText.toLowerCase();
+
+		if (title.includes(query) || content.includes(query)) {
+			card.style.display = ""; 
+		} else {
+			card.style.display = "none"; 
+		}
+	});
+
+	if (typeof drawDependencies === "function") {
+		drawDependencies();
+	}
 }
 
 // -----------------------------------------

@@ -3,6 +3,9 @@
 <head>
     <title>OpenBoard Dashboard</title>
 	<link rel="icon" type="image/png" href="{{ url_for('static', filename='favicon.png') }}">
+	<link rel="manifest" href="/manifest.json">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="theme-color" content="#343A40">
     <style>
         body { font-family: 'Segoe UI', sans-serif; background: #F8F9FA; padding: 50px; color: #343A40; }
         .container { max-width: 900px; margin: auto; }
@@ -23,7 +26,7 @@
             border: 1px solid #ddd; border-radius: 4px; width: 26px; height: 26px;
             cursor: pointer; display: flex; align-items: center; justify-content: center; z-index: 10;
         }
-
+ 
         /* The Dropdown Menu Box */
         .card-menu {
             display: none; position: absolute; top: 40px; right: 10px;
@@ -36,7 +39,7 @@
             background: none; border: none; font-size: 0.9em; cursor: pointer; color: #333;
         }
         .card-menu button:hover { background: #f1f3f5; }
-
+ 
         /* Existing styles... */
         .create-form { background: #E9ECEF; padding: 20px; border-radius: 8px; margin-bottom: 30px; border: 1px solid #DEE2E6; }
         input, select, .btn-primary { padding: 10px; border: 1px solid #DEE2E6; border-radius: 4px; }
@@ -49,10 +52,25 @@
         .preview-col { flex: 1; display: flex; flex-direction: column; }
         .preview-top { flex: 1; } .preview-bottom { flex: 1; }
     </style>
+	<script src="/static/js/offlineSync.js"></script>
+	<script>
+		if ('serviceWorker' in navigator) {
+			window.addEventListener('load', () => {
+				navigator.serviceWorker.register('/sw.js').then((reg) => {
+					console.log('ServiceWorker registration successful with scope: ', reg.scope);
+				}, (err) => {
+					console.log('ServiceWorker registration failed: ', err);
+				});
+			});
+		}
+	</script>
 </head>
 <body>
     <div class="container">
-        <h1>OpenBoard</h1>
+		<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+			<h1 style="margin: 0;">OpenBoard</h1>
+			<div id="pwa-sync-status-container"></div>
+		</div>
         <div class="create-form">
             <form action="/api/board/create" method="POST">
                 <input type="text" name="name" placeholder="Board Name" required>
@@ -295,6 +313,39 @@
 		}
 
 		// ---- END Board recovery functions
+
+		// Intercept new board form for offline-friendly fetch submission
+		document.addEventListener('DOMContentLoaded', () => {
+			const boardForm = document.querySelector('.create-form form');
+			if (boardForm) {
+				boardForm.addEventListener('submit', async (e) => {
+					e.preventDefault();
+					const formData = new FormData(boardForm);
+					const payload = {};
+					formData.forEach((value, key) => {
+						payload[key] = value;
+					});
+					
+					try {
+						const res = await fetch('/api/board/create', {
+							method: 'POST',
+							headers: {
+								'Content-Type': 'application/json',
+								'Accept': 'application/json'
+							},
+							body: JSON.stringify(payload)
+						});
+						if (res.ok) {
+							window.location.reload();
+						} else {
+							alert("Failed to create board.");
+						}
+					} catch (err) {
+						console.error("Board form submission error", err);
+					}
+				});
+			}
+		});
     </script>
 </body>
 </html>

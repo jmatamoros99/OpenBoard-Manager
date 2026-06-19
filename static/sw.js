@@ -1,0 +1,105 @@
+const CACHE_NAME = 'openboard-v7';
+const ASSETS_TO_CACHE = [
+  '/',
+  '/static/favicon.png',
+  '/static/manifest.json',
+  '/static/js/cardEdition.js',
+  '/static/js/tagManagement.js',
+  '/static/js/listManagement.js',
+  '/static/js/settingsModal.js',
+  '/static/js/cardRecovery.js',
+  '/static/js/workstreamManager.js',
+  '/static/js/milestoneManager.js',
+  '/static/js/roadmap.js',
+  '/static/js/eventListeners.js',
+  '/static/js/offlineSync.js',
+  'https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js',
+  'https://cdn.jsdelivr.net/npm/leader-line-new@1.1.9/leader-line.min.js',
+  'https://cdn.jsdelivr.net/npm/quill@2.0.2/dist/quill.snow.css',
+  'https://cdn.jsdelivr.net/npm/quill@2.0.2/dist/quill.js',
+  'https://cdn.jsdelivr.net/npm/dayjs@1.11.10/dayjs.min.js',
+  'https://cdn.jsdelivr.net/npm/dayjs@1.11.10/plugin/quarterOfYear.js',
+  'https://cdn.jsdelivr.net/npm/dayjs@1.11.10/plugin/weekOfYear.js',
+  'https://cdn.jsdelivr.net/npm/dayjs@1.11.10/plugin/isBetween.js'
+];
+
+// Install Event - Pre-cache shell assets resiliently
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => {
+      console.log('[Service Worker] Pre-caching static app shell');
+      return Promise.all(
+        ASSETS_TO_CACHE.map((url) => {
+          return cache.add(url).catch((err) => {
+            console.error(`[Service Worker] Failed to cache resource: ${url}`, err);
+          });
+        })
+      );
+    }).then(() => self.skipWaiting())
+  );
+});
+
+// Activate Event - Clean up old caches
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((cacheNames) => {
+      return Promise.all(
+        cacheNames.map((cache) => {
+          if (cache !== CACHE_NAME) {
+            console.log('[Service Worker] Clearing old cache', cache);
+            return caches.delete(cache);
+          }
+        })
+      );
+    }).then(() => self.clients.claim())
+  );
+});
+
+// Fetch Event - Caching strategy
+self.addEventListener('fetch', (event) => {
+  const requestUrl = new URL(event.request.url);
+
+  // Skip intercepting API calls so our custom fetch wrapper (offlineSync.js) can handle them.
+  if (requestUrl.pathname.startsWith('/api/')) {
+    return;
+  }
+
+  // Network-First strategy for the HTML pages (app root and boards) to keep them updated
+  if (event.request.mode === 'navigate' || requestUrl.pathname.startsWith('/board/')) {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          // Clone the response and cache it
+          const responseClone = response.clone();
+          caches.open(CACHE_NAME).then((cache) => {
+            cache.put(event.request, responseClone);
+          });
+          return response;
+        })
+        .catch(() => {
+          // If offline, return the cached page
+          return caches.match(event.request);
+        })
+    );
+    return;
+  }
+
+  // Cache-First strategy for static assets (images, scripts, CSS, CDN scripts)
+  event.respondWith(
+    caches.match(event.request).then((cachedResponse) => {
+      if (cachedResponse) {
+        return cachedResponse;
+      }
+      return fetch(event.request).then((response) => {
+        // Cache the newly fetched asset
+        if (response.status === 200) {
+          const responseClone = response.clone();
+          caches.open(CACHE_NAME).then((cache) => {
+            cache.put(event.request, responseClone);
+          });
+        }
+        return response;
+      });
+    })
+  );
+});

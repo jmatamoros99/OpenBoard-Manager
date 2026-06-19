@@ -14,8 +14,18 @@ let globalTags = { categories: [] };
 let currentCardLabels = []; // Array of Tag IDs
 
 async function loadGlobalTags() {
-	const res = await fetch('/api/tags/get');
-	globalTags = await res.json();
+	try {
+		const res = await fetch('/api/tags/get');
+		const data = await res.json();
+		if (data && data.categories) {
+			globalTags = data;
+		} else {
+			globalTags = { categories: [] };
+		}
+	} catch (e) {
+		console.warn("Failed to load global tags:", e);
+		globalTags = globalTags || { categories: [] };
+	}
 }
 
 // Opens the modal and triggers the render
@@ -395,6 +405,10 @@ function selectTag(catId, tagId) {
 
 function updateActiveLabelsDisplay() {
 	const container = document.getElementById('active-labels-container');
+	if (!globalTags || !globalTags.categories) {
+		if (container) container.innerHTML = '<span style="color:#999; font-size:0.8em;">No labels</span>';
+		return;
+	}
 	// Find tag objects from globalTags based on currentCardLabels IDs
 	let html = '';
 	currentCardLabels.forEach(id => {
@@ -407,6 +421,7 @@ function updateActiveLabelsDisplay() {
 }
 
 function colorizeCardPills() {
+	if (!globalTags || !globalTags.categories) return;
 	const pills = document.querySelectorAll('.js-tag-pill');
 	pills.forEach(pill => {
 		const tagId = pill.getAttribute('data-tag-id');
@@ -419,6 +434,7 @@ function colorizeCardPills() {
 				pill.style.background = tag.color;
 				pill.innerText = tag.name; // Injects the text (e.g., "High", "Bug")
 				pill.title = tag.name;     // Hover tooltip
+				pill.style.display = '';   // Restore visibility if hidden by a previous check
 				found = true;
 			}
 		});

@@ -321,6 +321,7 @@ async function showForm(dir) {
 	document.getElementById('cardForm').action = "/api/card/create";
 	document.getElementById('cardModal').innerText = "New Card";
 	document.getElementById('list_dir').value = dir;
+	document.getElementById('card_filename').value = "";
 	document.getElementById('card_title').value = "";
 	document.getElementById('card_title').disabled = false;
 	document.getElementById('deadline').value = "";
@@ -443,6 +444,8 @@ async function editCard(boardDir, listDir, filename) {
 
 // Submit changes in the Card New/Edit modal
 document.getElementById('cardForm').onsubmit = async function(e) {
+	e.preventDefault();
+
 	// 1. Sync Quill content
 	if (typeof quill !== 'undefined') {
 		document.getElementById('hidden_content').value = quill.root.innerHTML;
@@ -464,8 +467,37 @@ document.getElementById('cardForm').onsubmit = async function(e) {
 	}
 	wsHiddenInput.value = document.getElementById('card-workstream-picker').value;
 
-	// 4. Close dialog wrapper directly without wiping out form values prematurely
-	document.getElementById('formDlg').close(); 
+	// 4. Gather Payload
+	const formData = new FormData(this);
+	const payload = {};
+	formData.forEach((value, key) => {
+		payload[key] = value;
+	});
+
+	const action = this.getAttribute('action') || '/api/card/update';
+
+	try {
+		const res = await fetch(action, {
+			method: 'POST',
+			headers: {
+				'Content-Type': 'application/json',
+				'Accept': 'application/json'
+			},
+			body: JSON.stringify(payload)
+		});
+
+		if (res.ok) {
+			closeModal();
+			// Only reload if we are online. If offline, the optimistic DOM render was already fired in fetch interceptor.
+			if (navigator.onLine) {
+				window.location.reload();
+			}
+		} else {
+			alert("Error saving card details.");
+		}
+	} catch (err) {
+		console.error("Card form submit error:", err);
+	}
 };
 
 // ------------------------------
