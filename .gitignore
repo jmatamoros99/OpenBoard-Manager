@@ -9,3 +9,6 @@ app.spec
 credentials.json
 Design.txt
 token.json
+
+Backup/
+_BackupAndLaunchAppServer.cmd
