@@ -144,7 +144,10 @@ async function openRoadmapModal() {
 	// 1. Safe invoke plugin registration
 	initializeDayjsPlugins();
 
-	document.getElementById('roadmap-modal').style.display = 'block';
+	const modalEl = document.getElementById('roadmap-modal');
+	if (modalEl) {
+		modalEl.style.display = (window.APP_CONFIG && window.APP_CONFIG.isStandalone) ? 'flex' : 'block';
+	}
 	// FIX: Kill the main browser scrollbar while the modal is open 100% screen!
 	document.body.style.overflow = 'hidden';
 	
@@ -198,10 +201,39 @@ async function openRoadmapModal() {
 	const bDir = window.APP_CONFIG.boardDir;
 	
 	try {
-		const [resStreams, resMilestones] = await Promise.all([
+		const fetchPromises = [
 			fetch(`/api/workstreams/load/${bDir}`).then(r => r.json()),
 			fetch(`/api/milestones/load/${bDir}`).then(r => r.json())
-		]);
+		];
+
+		if (cachedCards.length === 0) {
+			fetchPromises.push(fetch(`/api/board/data/${bDir}`).then(r => r.json()));
+		}
+
+		const results = await Promise.all(fetchPromises);
+		const resStreams = results[0];
+		const resMilestones = results[1];
+		const resBoardData = results[2];
+
+		if (resBoardData && resBoardData.lists && cachedCards.length === 0) {
+			resBoardData.lists.forEach(l => {
+				(l.cards || []).forEach(c => {
+					const meta = c.meta || {};
+					const cleanVal = (val) => (!val || val === 'None' || val === 'none') ? '' : val;
+					cachedCards.push({
+						id: c.id,
+						filename: c.filename || '',
+						title: c.title || 'Untitled Card',
+						start_date: cleanVal(c.start_date || meta.start_date || meta.startDate),
+						deadline: cleanVal(c.deadline || meta.deadline),
+						duration: c.duration || meta.duration || '0d',
+						progress: c.progress || meta.progress || '0',
+						workstream_id: cleanVal(c.workstream_id || meta.workstream_id || meta.workstream || '0'),
+						listDir: l.dir
+					});
+				});
+			});
+		}
 		
 		cachedStreams = resStreams.streams || [];
 		cachedStreams.sort((a,b) => a.index - b.index);
@@ -216,7 +248,12 @@ async function openRoadmapModal() {
 
 // Close roadmap modal
 function closeRoadmapModal() {
-	document.getElementById('roadmap-modal').style.display = 'none';
+	if (window.APP_CONFIG && window.APP_CONFIG.isStandalone) {
+		window.location.href = `/board/${window.APP_CONFIG.boardDir}`;
+		return;
+	}
+	const modalEl = document.getElementById('roadmap-modal');
+	if (modalEl) modalEl.style.display = 'none';
 	// FIX: Restore the standard Kanban board scrollbar when exiting!
 	document.body.style.overflow = '';
 	
@@ -595,7 +632,8 @@ function attachCardInteractionListeners(cardEl, cardData) {
 		
 		cardEl.style.background = "#fff3cd";
 		cardEl.style.border = "2px solid #ffc107";
-		document.getElementById('roadmap-instruction-banner').style.display = 'block';
+		const bannerEl = document.getElementById('roadmap-instruction-banner') || document.getElementById('gantt-instruction-banner');
+		if (bannerEl) bannerEl.style.display = 'block';
 		window.addEventListener('keydown', handleRoadmapKeyboardEvents);
 	});
 
@@ -671,7 +709,8 @@ function resetActiveCardState() {
 	if (!activeTargetCard) return;
 	activeTargetCard.style.background = "#ffffff";
 	activeTargetCard.style.border = "1px solid #ced4da";
-	document.getElementById('roadmap-instruction-banner').style.display = 'none';
+	const bannerEl = document.getElementById('roadmap-instruction-banner') || document.getElementById('gantt-instruction-banner');
+	if (bannerEl) bannerEl.style.display = 'none';
 	window.removeEventListener('keydown', handleRoadmapKeyboardEvents);
 }
 
@@ -1056,7 +1095,8 @@ function resetActiveCardState() {
 	if (!activeTargetCard) return;
 	activeTargetCard.style.background = "#ffffff";
 	activeTargetCard.style.border = "1px solid #ced4da";
-	document.getElementById('roadmap-instruction-banner').style.display = 'none';
+	const bannerEl = document.getElementById('roadmap-instruction-banner') || document.getElementById('gantt-instruction-banner');
+	if (bannerEl) bannerEl.style.display = 'none';
 	window.removeEventListener('keydown', handleRoadmapKeyboardEvents);
 }
 

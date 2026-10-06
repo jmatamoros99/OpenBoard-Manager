@@ -302,11 +302,10 @@ def index():
 # -----------------------------
 # ---- START Board actions ----
 # -----------------------------
-@app.route('/board/<dir_name>')
-def board(dir_name):
+def get_board_context(dir_name):
     path = os.path.join(BASE_DIR, dir_name)
     if not os.path.exists(path): 
-        return redirect(url_for('index'))
+        return None
     
     lists = []
     # Folder names to ignore
@@ -387,14 +386,27 @@ def board(dir_name):
         except Exception as e:
             print(f"Error loading tags: {e}")
             
-    return render_template(
-        'board.html', 
-        board_name=dir_name.rsplit('-', 1)[0], 
-        board_dir=dir_name, 
-        lists=lists, 
-        board_meta=board_meta, 
-        global_tags=tags
-    )
+    return {
+        "board_name": dir_name.rsplit('-', 1)[0], 
+        "board_dir": dir_name, 
+        "lists": lists, 
+        "board_meta": board_meta, 
+        "global_tags": tags
+    }
+
+@app.route('/board/<dir_name>')
+def board(dir_name):
+    ctx = get_board_context(dir_name)
+    if not ctx: 
+        return redirect(url_for('index'))
+    return render_template('board.html', **ctx)
+
+@app.route('/roadmap/<dir_name>')
+def roadmap(dir_name):
+    ctx = get_board_context(dir_name)
+    if not ctx: 
+        return redirect(url_for('index'))
+    return render_template('roadmap.html', **ctx)
 
 @app.route('/api/board/create', methods=['POST'])
 def create_board():
