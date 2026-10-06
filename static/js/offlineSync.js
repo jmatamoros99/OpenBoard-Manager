@@ -322,7 +322,7 @@ class OfflineSyncManager {
                      data-list-dir="${list.dir}"
                      ondragover="allowDrop(event)" 
                      ondrop="dropLink(event)"
-                     onclick="editCard('${boardDir}', '${list.dir}', '${c.filename}')">
+                     onclick="editCard('${boardDir}', '${list.dir}', '${c.filename}', '${c.id}')">
                      
                     <span class="card-id">#${c.id}</span>
                     <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">

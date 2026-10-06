@@ -1,4 +1,4 @@
-const CACHE_NAME = 'openboard-v7';
+const CACHE_NAME = 'openboard-v8';
 const ASSETS_TO_CACHE = [
   '/',
   '/static/favicon.png',
@@ -64,20 +64,21 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-First strategy for the HTML pages (app root and boards) to keep them updated
-  if (event.request.mode === 'navigate' || requestUrl.pathname.startsWith('/board/')) {
+  // Network-First strategy for pages and local scripts to keep them updated
+  if (event.request.mode === 'navigate' || requestUrl.pathname.startsWith('/board/') || requestUrl.pathname.startsWith('/roadmap/') || requestUrl.pathname.startsWith('/static/js/')) {
     event.respondWith(
       fetch(event.request)
         .then((response) => {
-          // Clone the response and cache it
-          const responseClone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(event.request, responseClone);
-          });
+          if (response.status === 200) {
+            const responseClone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => {
+              cache.put(event.request, responseClone);
+            });
+          }
           return response;
         })
         .catch(() => {
-          // If offline, return the cached page
+          // If offline, return the cached version
           return caches.match(event.request);
         })
     );

@@ -401,6 +401,25 @@ def board(dir_name):
         return redirect(url_for('index'))
     return render_template('board.html', **ctx)
 
+@app.route('/board/<dir_name>/card/new', strict_slashes=False)
+def board_new_card(dir_name):
+    ctx = get_board_context(dir_name)
+    if not ctx: 
+        return redirect(url_for('index'))
+    list_dir = request.args.get('list')
+    if not list_dir and ctx['lists']:
+        list_dir = ctx['lists'][0]['dir']
+    return render_template('board.html', **ctx, initial_action='new', initial_list=list_dir)
+
+@app.route('/board/<dir_name>/card/<card_id>', strict_slashes=False)
+def board_card(dir_name, card_id):
+    if card_id == 'new':
+        return board_new_card(dir_name)
+    ctx = get_board_context(dir_name)
+    if not ctx: 
+        return redirect(url_for('index'))
+    return render_template('board.html', **ctx, initial_card_id=card_id)
+
 @app.route('/roadmap/<dir_name>')
 def roadmap(dir_name):
     ctx = get_board_context(dir_name)
@@ -559,7 +578,9 @@ def get_card(board_dir, list_dir, filename):
                     deps_display.append({"id": dep_id, "name": f.rsplit('-', 1)[0]})
     
     # "title": filename.rsplit('-', 1)[0],
+    card_id = post.metadata.get('id', filename.rsplit('-', 1)[-1].replace('.md', '') if '-' in filename else '')
     return jsonify({
+        "id":            card_id,
         "title":         post.metadata.get('title', filename.rsplit('-', 1)[0]), # Return start date
         "content":       markdown.markdown(post.content, extensions=['extra', 'sane_lists']),
         "deadline":      post.metadata.get('deadline', ''),

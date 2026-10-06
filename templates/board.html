@@ -901,7 +901,7 @@
 						 data-list-dir="{{ l.dir }}"
 						 ondragover="allowDrop(event)" 
 						 ondrop="dropLink(event)"
-						 onclick="editCard('{{ board_dir }}', '{{ l.dir }}', '{{ c.filename }}')">
+						 onclick="editCard('{{ board_dir }}', '{{ l.dir }}', '{{ c.filename }}', '{{ c.id }}')">
 						 
 						<span class="card-id">#{{ c.id }}</span>
 
@@ -965,10 +965,14 @@
 	<!-- Card Editor/Creation modal -->
 	<dialog id="formDlg" style="padding: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; min-width: 500px; min-height: 400px; max-width: 95vw; max-height: 95vh;">
 		<div id="modalHandle" style="background: #f1f3f5; padding: 10px 15px; cursor: move; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); user-select: none;">
-			<span id="cardModal";  style="font-weight: bold; font-size: 0.9em; color: var(--text);">Card Editor</span>
-			<div style="display: flex; gap: 10px;">
-				<button type="button" onclick="toggleMaximize()" style="background:none; border:none; cursor:pointer; font-size:1.1em;" title="Maximize/Restore">▢</button>
-				<button type="button" onclick="closeModal()" style="background:none; border:none; cursor:pointer; font-size:1.1em;" title="Close">✕</button>
+			<div style="display: flex; align-items: center; gap: 8px;">
+				<span id="cardModal" style="font-weight: bold; font-size: 0.9em; color: var(--text);">Card Editor</span>
+				<span id="cardIdBadge" style="display: none; font-size: 0.8em; color: var(--muted); background: #e9ecef; padding: 2px 6px; border-radius: 4px; font-family: monospace;"></span>
+			</div>
+			<div style="display: flex; gap: 8px; align-items: center;">
+				<button type="button" id="copyCardLinkBtn" onclick="copyCardLink()" style="background:none; border:none; cursor:pointer; font-size:1.05em; padding: 2px 4px;" title="Copy Card Link">🔗</button>
+				<button type="button" onclick="toggleMaximize()" style="background:none; border:none; cursor:pointer; font-size:1.1em; padding: 2px 4px;" title="Maximize/Restore">▢</button>
+				<button type="button" onclick="closeModal()" style="background:none; border:none; cursor:pointer; font-size:1.1em; padding: 2px 4px;" title="Close">✕</button>
 			</div>
 		</div>
 
@@ -1263,18 +1267,21 @@
 		// Required to pass variables to external js libraries
 		window.APP_CONFIG = {
 			boardDir: "{{ board_dir }}",
-			boardName: "{{ board_name }}"
+			boardName: "{{ board_name }}",
+			initialCardId: "{{ initial_card_id or '' }}",
+			initialAction: "{{ initial_action or '' }}",
+			initialList: "{{ initial_list or '' }}"
 		};
 	</script>
 	<script src="/static/js/offlineSync.js"></script>
-	<script src="/static/js/cardEdition.js"></script>
+	<script src="/static/js/cardEdition.js?v=2.2"></script>
 	<script src="/static/js/tagManagement.js"></script>
 	<script src="/static/js/listManagement.js"></script>
 	<script src="/static/js/settingsModal.js"></script>
 	<script src="/static/js/cardRecovery.js"></script>
 	<script src="/static/js/workstreamManager.js"></script>
 	<script src="/static/js/milestoneManager.js"></script>
-    <script src="/static/js/eventListeners.js"></script>
+    <script src="/static/js/eventListeners.js?v=2.2"></script>
 </div>
 </body>
 </html>

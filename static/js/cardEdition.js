@@ -7,26 +7,41 @@
 // `/api/upload-file/{{ board_dir }}`  ==>> `/api/upload-file/${window.APP_CONFIG.boardDir}`
 
 // --- Centralized Close Function ---
-function closeModal() {
+function closeModal(updateHistory = true) {
 	const dialog = document.getElementById('formDlg');
 	if (dialog && dialog.open) {
 		dialog.close();
 	}
 
-	// Reset styles for the "ghosting" fix
-	dialog.style.top = "";
-	dialog.style.left = "";
-	dialog.style.width = "";
-	dialog.style.height = "";
-	dialog.style.transform = "";
-	dialog.style.position = ""; 
-	// 2. Clear the "maximized" class so it's not huge next time it opens
-	dialog.classList.remove('is-maximized');
+	if (dialog) {
+		// Reset styles for the "ghosting" fix
+		dialog.style.top = "";
+		dialog.style.left = "";
+		dialog.style.width = "";
+		dialog.style.height = "";
+		dialog.style.transform = "";
+		dialog.style.position = ""; 
+		// 2. Clear the "maximized" class so it's not huge next time it opens
+		dialog.classList.remove('is-maximized');
+	}
+
+	// Reset header badge and copy link button
+	const badge = document.getElementById('cardIdBadge');
+	if (badge) badge.style.display = 'none';
+
+	// Revert URL to clean board URL if on a card deeplink
+	if (updateHistory && window.APP_CONFIG && window.APP_CONFIG.boardDir) {
+		const boardUrl = `/board/${encodeURIComponent(window.APP_CONFIG.boardDir)}`;
+		if (window.location.pathname !== boardUrl) {
+			history.pushState(null, '', boardUrl);
+		}
+	}
 
 	// Reset the form ONLY when explicitly closing/cancelling, 
 	// or wrap it in a timeout if you must have it here.
 	setTimeout(() => {
-		document.getElementById('cardForm').reset();
+		const cardForm = document.getElementById('cardForm');
+		if (cardForm) cardForm.reset();
 		if (typeof quill !== 'undefined') quill.setContents([]);
 	}, 100); 
 }
@@ -315,11 +330,18 @@ function openLightbox(src) {
 // --------------------------------
 
 // Show New Card modal
-async function showForm(dir) {
+async function showForm(dir, updateHistory = true) {
 	document.getElementById('archiveBtn').style.display = "none"; // Hide on new cards
 	document.getElementById('deleteBtn').style.display = "none"; // Hide on new cards
 	document.getElementById('cardForm').action = "/api/card/create";
 	document.getElementById('cardModal').innerText = "New Card";
+
+	const badge = document.getElementById('cardIdBadge');
+	if (badge) badge.style.display = 'none';
+
+	const copyBtn = document.getElementById('copyCardLinkBtn');
+	if (copyBtn) copyBtn.style.display = 'none';
+
 	document.getElementById('list_dir').value = dir;
 	document.getElementById('card_filename').value = "";
 	document.getElementById('card_title').value = "";
@@ -346,13 +368,21 @@ async function showForm(dir) {
 	// Dynamically load the workstreams list array into the selector
 	await populateCardWorkstreamPicker('card-workstream-picker');
 	document.getElementById('card-workstream-picker').value = "0";
+
+	// Update browser URL to deeplink
+	if (updateHistory && window.APP_CONFIG && window.APP_CONFIG.boardDir) {
+		const targetUrl = `/board/${encodeURIComponent(window.APP_CONFIG.boardDir)}/card/new` + (dir ? `?list=${encodeURIComponent(dir)}` : '');
+		if (window.location.pathname + window.location.search !== targetUrl) {
+			history.pushState({ action: 'new', list: dir }, '', targetUrl);
+		}
+	}
 	
 	document.getElementById('formDlg').showModal();
 	document.getElementById('card_title').focus();
 }
 
 // Show Edit Card modal
-async function editCard(boardDir, listDir, filename) {
+async function editCard(boardDir, listDir, filename, cardId = null, updateHistory = true) {
 	// UI resets for Edit mode
 	document.getElementById('archiveBtn').style.display = "inline-block"; 
 	document.getElementById('cardForm').action = "/api/card/update";
@@ -361,6 +391,30 @@ async function editCard(boardDir, listDir, filename) {
 	try {
 		const res = await fetch(`/api/card/get/${boardDir}/${listDir}/${filename}`);
 		const data = await res.json();
+
+		// Determine card ID
+		const resolvedId = cardId || data.id || (filename.includes('-') ? filename.split('-').pop().replace('.md', '') : '');
+
+		const badge = document.getElementById('cardIdBadge');
+		if (badge) {
+			if (resolvedId) {
+				badge.innerText = `#${resolvedId}`;
+				badge.style.display = 'inline-block';
+			} else {
+				badge.style.display = 'none';
+			}
+		}
+
+		const copyBtn = document.getElementById('copyCardLinkBtn');
+		if (copyBtn) copyBtn.style.display = 'inline-block';
+
+		// Update browser history/URL
+		if (updateHistory && resolvedId) {
+			const targetUrl = `/board/${encodeURIComponent(boardDir)}/card/${encodeURIComponent(resolvedId)}`;
+			if (window.location.pathname !== targetUrl) {
+				history.pushState({ cardId: resolvedId, listDir, filename }, '', targetUrl);
+			}
+		}
 
 		// 1. Populate hidden fields for the backend
 		document.getElementById('list_dir').value = listDir;
@@ -426,17 +480,32 @@ async function editCard(boardDir, listDir, filename) {
 		validateDates(); // Run initial check 
 		
 		// 6. Handle Quill Editor Content
-		quill.clipboard.dangerouslyPasteHTML(data.content || '');
+		if (typeof quill !== 'undefined' && quill.clipboard) {
+			quill.clipboard.dangerouslyPasteHTML(data.content || '');
+		}
 
 		// 7. Dynamically load the workstreams list array into the selector
-		await populateCardWorkstreamPicker('card-workstream-picker');
-		
-		// Bind current configuration field parameter or fallback default matching rules
-		document.getElementById('card-workstream-picker').value = data.workstream_id || "0";
+		try {
+			if (typeof populateCardWorkstreamPicker === 'function') {
+				await populateCardWorkstreamPicker('card-workstream-picker');
+			}
+			const wsPicker = document.getElementById('card-workstream-picker');
+			if (wsPicker) {
+				wsPicker.value = data.workstream_id || "0";
+			}
+		} catch (wsErr) {
+			console.warn("Could not populate workstream picker:", wsErr);
+		}
 
 		// 8. Show Modal
-		document.getElementById('formDlg').showModal();
-		document.getElementById('card_title').focus();
+		const formDlg = document.getElementById('formDlg');
+		if (formDlg && !formDlg.open) {
+			formDlg.showModal();
+		}
+		const titleEl = document.getElementById('card_title');
+		if (titleEl) {
+			titleEl.focus();
+		}
 	} catch (err) {
 		console.error("Error loading card:", err);
 	}
@@ -487,7 +556,10 @@ document.getElementById('cardForm').onsubmit = async function(e) {
 		});
 
 		if (res.ok) {
-			closeModal();
+			if (window.APP_CONFIG && window.APP_CONFIG.boardDir) {
+				history.replaceState(null, '', `/board/${encodeURIComponent(window.APP_CONFIG.boardDir)}`);
+			}
+			closeModal(false);
 			// Only reload if we are online. If offline, the optimistic DOM render was already fired in fetch interceptor.
 			if (navigator.onLine) {
 				window.location.reload();
@@ -599,7 +671,10 @@ function archiveCurrentCard() {
 		body: JSON.stringify({ board_dir: boardDir, list_dir: listDir, filename: filename })
 	}).then(res => {
 		if (res.ok) {
-			closeModal();
+			if (window.APP_CONFIG && window.APP_CONFIG.boardDir) {
+				history.replaceState(null, '', `/board/${encodeURIComponent(window.APP_CONFIG.boardDir)}`);
+			}
+			closeModal(false);
 			location.reload();
 		}
 	});
@@ -624,7 +699,10 @@ function deleteCurrentCard() {
 	.then(res => res.json())
 	.then(data => {
 		if (data.status === 'ok') {
-			closeModal();
+			if (window.APP_CONFIG && window.APP_CONFIG.boardDir) {
+				history.replaceState(null, '', `/board/${encodeURIComponent(window.APP_CONFIG.boardDir)}`);
+			}
+			closeModal(false);
 			location.reload();
 		} else {
 			alert("Error deleting card: " + data.message);
@@ -859,3 +937,160 @@ function lineBetweenElements(svg, startEl, endEl) {
 // -------------------------------
 // END ---- Card dependencies ----
 // -------------------------------
+
+// ----------------------------------------------
+// ---- START Card Deeplinks & URL Routing Engine ----
+// ----------------------------------------------
+
+// Copy current card deeplink to clipboard
+function copyCardLink() {
+	const url = window.location.href;
+	navigator.clipboard.writeText(url).then(() => {
+		const btn = document.getElementById('copyCardLinkBtn');
+		if (btn) {
+			const originalText = btn.innerText;
+			btn.innerText = '✓';
+			btn.title = 'Link copied to clipboard!';
+			setTimeout(() => {
+				btn.innerText = originalText;
+				btn.title = 'Copy Card Link';
+			}, 2000);
+		}
+	}).catch(() => {
+		prompt("Copy card link:", window.location.href);
+	});
+}
+
+// Open card by ID, expanding collapsed column if necessary
+function openCardById(cardId, updateHistory = true, retryCount = 0) {
+	if (!cardId) return false;
+	const cleanId = String(cardId).trim().replace(/^#/, '');
+	
+	// Resilient selector chain: direct ID, data-id exact/lowercase, element ID partial, or filename match
+	const cardEl = document.getElementById(`card-${cleanId}`)
+		|| document.querySelector(`.card[data-id="${cleanId}"]`)
+		|| document.querySelector(`.card[data-id="${cleanId.toLowerCase()}"]`)
+		|| document.querySelector(`.card[id*="${cleanId}"]`)
+		|| document.querySelector(`.card[data-file*="${cleanId}"]`);
+	
+	if (cardEl) {
+		// Expand column if currently collapsed
+		const listContainer = cardEl.closest('.list');
+		if (listContainer && listContainer.classList.contains('collapsed')) {
+			const listDir = listContainer.getAttribute('id')?.replace('list-', '') || cardEl.getAttribute('data-list-dir');
+			if (typeof toggleCollapse === 'function' && listDir) {
+				toggleCollapse(listDir);
+			} else {
+				listContainer.classList.remove('collapsed');
+				const ch = listContainer.querySelector('.collapsed-header-content');
+				const eh = listContainer.querySelector('.expanded-header-content');
+				const cw = listContainer.querySelector('.list-content-wrapper');
+				if (ch) ch.style.display = 'none';
+				if (eh) eh.style.display = 'flex';
+				if (cw) cw.style.display = 'block';
+			}
+		}
+
+		cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+		const boardDir = (window.APP_CONFIG && window.APP_CONFIG.boardDir) || '';
+		const listDir = cardEl.getAttribute('data-list-dir') 
+			|| cardEl.closest('.card-slot')?.getAttribute('data-list')
+			|| cardEl.closest('.list')?.getAttribute('id')?.replace('list-', '');
+		const filename = cardEl.getAttribute('data-file');
+		if (listDir && filename) {
+			editCard(boardDir, listDir, filename, cleanId, updateHistory);
+			return true;
+		}
+	} else if (retryCount < 20) {
+		// DOM might still be loading or rendered by offlineSync; retry
+		setTimeout(() => openCardById(cardId, updateHistory, retryCount + 1), 100);
+		return false;
+	} else {
+		console.warn(`Card #${cleanId} not found on this board after retries.`);
+	}
+	return false;
+}
+
+// Listen for browser Back / Forward history navigation
+window.addEventListener('popstate', () => {
+	const path = window.location.pathname;
+	const cardMatch = path.match(/\/board\/[^\/]+\/card\/([^\/]+)/);
+	if (cardMatch) {
+		const cardIdentifier = decodeURIComponent(cardMatch[1]);
+		if (cardIdentifier === 'new') {
+			const params = new URLSearchParams(window.location.search);
+			const listDir = params.get('list') || (document.querySelector('.card-slot')?.getAttribute('data-list') || '');
+			showForm(listDir, false);
+		} else {
+			openCardById(cardIdentifier, false);
+		}
+	} else {
+		const dialog = document.getElementById('formDlg');
+		if (dialog && dialog.open) {
+			closeModal(false);
+		}
+	}
+});
+
+// Auto-launch card modal if loaded via direct deeplink or initialCardId
+function initCardDeeplinks() {
+	const appConfig = window.APP_CONFIG || {};
+	let targetCardId = appConfig.initialCardId;
+	let isNewAction = appConfig.initialAction === 'new';
+	let targetList = appConfig.initialList;
+
+	// Fallback to URL path inspection
+	const path = window.location.pathname;
+	const cardMatch = path.match(/\/board\/[^\/]+\/card\/([^\/]+)/);
+	if (cardMatch) {
+		const cardIdentifier = decodeURIComponent(cardMatch[1]);
+		if (cardIdentifier === 'new') {
+			isNewAction = true;
+			const params = new URLSearchParams(window.location.search);
+			if (!targetList) targetList = params.get('list');
+		} else if (!targetCardId) {
+			targetCardId = cardIdentifier;
+		}
+	}
+
+	if (targetCardId) {
+		openCardById(targetCardId, false);
+	} else if (isNewAction) {
+		const listDir = targetList || (document.querySelector('.card-slot')?.getAttribute('data-list') || '');
+		if (listDir) {
+			setTimeout(() => showForm(listDir, false), 100);
+		}
+	}
+}
+
+function setupFormDialogListeners() {
+	const formDlgEl = document.getElementById('formDlg');
+	if (formDlgEl && !formDlgEl.dataset.cancelBound) {
+		formDlgEl.dataset.cancelBound = 'true';
+		formDlgEl.addEventListener('cancel', (e) => {
+			e.preventDefault();
+			closeModal(true);
+		});
+	}
+}
+
+// Support both DOMContentLoaded and already interactive/complete readyState
+if (document.readyState === 'loading') {
+	document.addEventListener('DOMContentLoaded', () => {
+		setupFormDialogListeners();
+		initCardDeeplinks();
+	});
+} else {
+	setupFormDialogListeners();
+	initCardDeeplinks();
+}
+
+// Additional safety net on window load
+window.addEventListener('load', () => {
+	setupFormDialogListeners();
+	const formDlg = document.getElementById('formDlg');
+	if ((!formDlg || !formDlg.open) && window.location.pathname.includes('/card/')) {
+		initCardDeeplinks();
+	}
+});

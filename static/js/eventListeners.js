@@ -50,7 +50,7 @@ document.addEventListener('DOMContentLoaded', () => {
 	identifyAndColorEpicCards();
 	
 	// ========================================================
-	// ADDED: ROADMAP TOOLBAR PERSISTENCE LISTENERS
+	// ADDED: ROADMAP TOOLBAR PERSISTENCE LISTENERS (Safeguarded)
 	// ========================================================
 	
 	// A. "From" Date Picker Listener
@@ -59,7 +59,7 @@ document.addEventListener('DOMContentLoaded', () => {
 		startDatePicker.addEventListener('change', function(e) {
 			if (e.target.value) {
 				localStorage.setItem('roadmap_custom_start_date', e.target.value);
-				renderRoadmapView();
+				if (typeof renderRoadmapView === 'function') renderRoadmapView();
 			}
 		});
 	}
@@ -70,8 +70,8 @@ document.addEventListener('DOMContentLoaded', () => {
 		scaleSelectInput.addEventListener('change', function(e) {
 			if (e.target.value) {
 				localStorage.setItem('roadmap_custom_scale', e.target.value);
-				scaleUnit = e.target.value; 
-				renderRoadmapView();
+				if (typeof scaleUnit !== 'undefined') scaleUnit = e.target.value; 
+				if (typeof renderRoadmapView === 'function') renderRoadmapView();
 			}
 		});
 	}
@@ -82,8 +82,8 @@ document.addEventListener('DOMContentLoaded', () => {
 		scaleMultiplierInput.addEventListener('change', function(e) {
 			if (e.target.value) {
 				localStorage.setItem('roadmap_custom_scale_multiplier', e.target.value);
-				scaleMultiplier = parseInt(e.target.value) || 4;
-				renderRoadmapView();
+				if (typeof scaleMultiplier !== 'undefined') scaleMultiplier = parseInt(e.target.value) || 4;
+				if (typeof renderRoadmapView === 'function') renderRoadmapView();
 			}
 		});
 	}
@@ -94,8 +94,8 @@ document.addEventListener('DOMContentLoaded', () => {
 		zoomSliderInput.addEventListener('change', function(e) {
 			if (e.target.value) {
 				localStorage.setItem('roadmap_custom_zoom', e.target.value);
-				roadmapZoomMultiplier = parseFloat(e.target.value);
-				renderRoadmapView();
+				if (typeof roadmapZoomMultiplier !== 'undefined') roadmapZoomMultiplier = parseFloat(e.target.value);
+				if (typeof renderRoadmapView === 'function') renderRoadmapView();
 			}
 		});
 	}
@@ -177,9 +177,11 @@ if (canvas) {
 	}, true); 
 }
 
-// --- 4. Functions to move cards in the roadmap view with keyboard and mouse
+// --- 4. Functions to move cards in the roadmap view with keyboard and mouse (Safeguarded)
 window.addEventListener('keydown', function(e) {
-	if (!selectedRoadmapCardElement || !activeTargetCard) return;
+	if (typeof selectedRoadmapCardElement === 'undefined' || !selectedRoadmapCardElement) return;
+	if (typeof activeTargetCard === 'undefined' || !activeTargetCard) return;
+	if (typeof dayjs === 'undefined') return;
 	
 	// Day calculation parameters
 	const currentStart = dayjs(activeTargetCard.start_date);
@@ -195,17 +197,21 @@ window.addEventListener('keydown', function(e) {
 		dayShiftAmount = 1; // shift forward 1 day
 	} else if (e.key === 'Enter') {
 		e.preventDefault();
-		saveRoadmapCardModifications(activeTargetCard);
-		resetRoadmapSelectionState();
+		if (typeof saveRoadmapCardModifications === 'function') {
+			saveRoadmapCardModifications(activeTargetCard);
+		}
+		if (typeof resetRoadmapSelectionState === 'function') {
+			resetRoadmapSelectionState();
+		}
 		return;
 	} else if (e.key === 'Escape') {
 		e.preventDefault();
-		if (originalCardBackup) {
+		if (typeof originalCardBackup !== 'undefined' && originalCardBackup) {
 			activeTargetCard.start_date = originalCardBackup.start_date;
 			activeTargetCard.deadline = originalCardBackup.deadline;
 		}
-		renderRoadmapView();
-		resetRoadmapSelectionState();
+		if (typeof renderRoadmapView === 'function') renderRoadmapView();
+		if (typeof resetRoadmapSelectionState === 'function') resetRoadmapSelectionState();
 		return;
 	}
 
@@ -219,16 +225,16 @@ window.addEventListener('keydown', function(e) {
 		
 		// Instantly recalculate visual positioning styles based on new days array parameters
 		const cellWidth = parseInt(document.getElementById('roadmap-scale-multiplier')?.getAttribute('data-cell-width')) || 160;
-		const totalDays = timelineEnd.diff(timelineStart, 'day') + 1;
-		const totalPixels = selectedRoadmapCardElement.parentElement.clientWidth || (totalDays * (cellWidth / 30));
-		
-		const startDiffDays = updatedStart.diff(timelineStart, 'day');
-		const endDiffDays = updatedEnd.diff(timelineStart, 'day');
-		
-		const newLeftX = (startDiffDays / totalDays) * totalPixels;
-		
-		// Re-adjust style offsets live on the DOM tree without forcing complete workspace redraws
-		selectedRoadmapCardElement.style.left = `${newLeftX}px`;
+		if (typeof timelineStart !== 'undefined' && typeof timelineEnd !== 'undefined' && timelineStart && timelineEnd) {
+			const totalDays = timelineEnd.diff(timelineStart, 'day') + 1;
+			const totalPixels = selectedRoadmapCardElement.parentElement?.clientWidth || (totalDays * (cellWidth / 30));
+			
+			const startDiffDays = updatedStart.diff(timelineStart, 'day');
+			const newLeftX = (startDiffDays / totalDays) * totalPixels;
+			
+			// Re-adjust style offsets live on the DOM tree without forcing complete workspace redraws
+			selectedRoadmapCardElement.style.left = `${newLeftX}px`;
+		}
 		
 		// Optional: Update the floating notification layout text inside banner if available
 		const text = document.getElementById('gantt-instruction-text');
@@ -240,9 +246,9 @@ window.addEventListener('keydown', function(e) {
 
 // Also clear focus if the user clicks anywhere else blank on the canvas
 document.addEventListener('click', function() {
-	if (selectedRoadmapCardElement) {
+	if (typeof selectedRoadmapCardElement !== 'undefined' && selectedRoadmapCardElement) {
 		// Redraw to cancel unsaved state coordinates
-		renderRoadmapView();
-		resetRoadmapSelectionState();
+		if (typeof renderRoadmapView === 'function') renderRoadmapView();
+		if (typeof resetRoadmapSelectionState === 'function') resetRoadmapSelectionState();
 	}
 });
