@@ -49,8 +49,188 @@
 			flex-direction: column;
 		}
 
+		/* ---- Header Architecture & Responsiveness ---- */
 		.header {
+			display: flex;
+			align-items: center;
+			justify-content: flex-start;
+			padding: 10px 18px;
+			background: white;
+			border-bottom: 1px solid var(--border);
+			gap: 12px;
 			flex-shrink: 0;
+			overflow-x: auto;
+			overflow-y: hidden;
+			scrollbar-width: thin;
+			scrollbar-color: rgba(0,0,0,0.18) transparent;
+			box-sizing: border-box;
+			width: 100%;
+		}
+
+		.header::-webkit-scrollbar {
+			height: 4px;
+		}
+
+		.header::-webkit-scrollbar-track {
+			background: transparent;
+		}
+
+		.header::-webkit-scrollbar-thumb {
+			background: rgba(0,0,0,0.18);
+			border-radius: 4px;
+		}
+
+		.header::-webkit-scrollbar-thumb:hover {
+			background: rgba(0,0,0,0.35);
+		}
+
+		.header-left {
+			display: flex;
+			align-items: center;
+			gap: 12px;
+			flex-shrink: 0;
+		}
+
+		.header-back-link {
+			text-decoration: none;
+			color: var(--muted);
+			font-size: 1.1em;
+			line-height: 1;
+		}
+
+		.header-title {
+			margin: 0;
+			font-size: 1.35em;
+			font-weight: bold;
+			cursor: default;
+			white-space: nowrap;
+		}
+
+		.header-actions {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			flex-shrink: 0;
+		}
+
+		.header-btn {
+			margin: 0;
+			white-space: nowrap;
+			display: inline-flex;
+			align-items: center;
+			gap: 5px;
+			padding: 5px 9px;
+			font-size: 12px;
+		}
+
+		.header-roadmap-btn {
+			background: #28a745;
+			color: white;
+			border: none;
+			padding: 6px 14px;
+			border-radius: 4px;
+			cursor: pointer;
+			font-weight: bold;
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			white-space: nowrap;
+			text-decoration: none;
+			font-size: 0.88em;
+			transition: background 0.15s ease;
+		}
+
+		.header-roadmap-btn:hover {
+			background: #218838;
+		}
+
+		.header-right {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			margin-left: auto;
+			flex-shrink: 0;
+			max-width: 440px;
+		}
+
+		.header-search-toggle {
+			display: none;
+			padding: 5px 8px;
+			font-size: 13px;
+			cursor: pointer;
+			background: white;
+			border: 1px solid var(--border);
+			border-radius: 4px;
+			align-items: center;
+			justify-content: center;
+			margin: 0;
+			white-space: nowrap;
+		}
+
+		.header-search-toggle:hover {
+			background: var(--list);
+		}
+
+		.header-search-box {
+			display: flex;
+			align-items: center;
+			position: relative;
+			flex: 1;
+			min-width: 100px;
+			width: 100%;
+		}
+
+		.header input#cardSearch {
+			width: 100%;
+			padding: 7px 28px 7px 12px;
+			border: 1px solid var(--border);
+			border-radius: 20px;
+			outline: none;
+			font-size: 0.88em;
+			box-sizing: border-box;
+			transition: border-color 0.15s;
+		}
+
+		.header input#cardSearch:focus {
+			border-color: #4285f4;
+		}
+
+		.search-clear-btn {
+			display: none;
+			position: absolute;
+			right: 8px;
+			top: 50%;
+			transform: translateY(-50%);
+			background: transparent;
+			border: none;
+			color: var(--muted);
+			cursor: pointer;
+			font-size: 11px;
+			padding: 2px 4px;
+			line-height: 1;
+		}
+
+		.search-clear-btn:hover {
+			color: var(--text);
+		}
+
+		.header-refresh-btn {
+			padding: 6px 12px;
+			border-radius: 4px;
+			cursor: pointer;
+			border: 1px solid var(--border);
+			background: white;
+			font-weight: bold;
+			font-size: 0.85em;
+			white-space: nowrap;
+			flex-shrink: 0;
+			display: inline-flex;
+			align-items: center;
+			gap: 4px;
+		}
+
+		.header-refresh-btn:hover {
+			background: #f8f9fa;
 		}
 
         .canvas {
@@ -648,31 +828,134 @@
 			border-radius: 0 !important;
 		}
 
+		/* ---- Header Responsive Breakpoints ---- */
+		@media (max-width: 1280px) {
+			.header {
+				padding: 8px 14px;
+				gap: 12px;
+			}
+			.header-right {
+				max-width: 320px;
+			}
+			.header-title {
+				font-size: 1.25em;
+			}
+			.header-roadmap-btn .roadmap-text-long {
+				display: none;
+			}
+			.header-roadmap-btn .roadmap-text-short {
+				display: inline !important;
+			}
+		}
+
+		/* Under 1080px (laptop window resizing, tablets): collapse all buttons including Roadmap and Search to icons! */
+		@media (max-width: 1080px) {
+			.header {
+				gap: 8px;
+				padding: 8px 12px;
+			}
+			/* Collapse action buttons text to icon-only */
+			.header-btn .btn-text {
+				display: none !important;
+			}
+			/* Collapse Roadmap button to icon-only */
+			.header-roadmap-btn .roadmap-text-long,
+			.header-roadmap-btn .roadmap-text-short {
+				display: none !important;
+			}
+			.header-roadmap-btn {
+				padding: 5px 8px !important;
+			}
+			/* Collapse Refresh button to icon-only */
+			.header-refresh-btn .refresh-text {
+				display: none !important;
+			}
+			.header-refresh-btn .refresh-icon {
+				display: inline !important;
+			}
+			.header-refresh-btn {
+				padding: 5px 8px !important;
+			}
+
+			/* Collapse search input into icon-only button */
+			.header-search-toggle {
+				display: inline-flex !important;
+			}
+			.header-search-box {
+				display: none !important;
+			}
+			.search-clear-btn {
+				display: inline-block;
+			}
+
+			/* When search is toggled active on reduced screen */
+			.header.search-active .header-actions {
+				display: none !important;
+			}
+			.header.search-active .header-search-toggle {
+				display: none !important;
+			}
+			.header.search-active .header-search-box {
+				display: flex !important;
+				flex: 1 1 auto !important;
+				max-width: none !important;
+				min-width: 120px !important;
+			}
+			.header.search-active .header-right {
+				flex: 1 1 auto !important;
+				max-width: none !important;
+			}
+		}
+
+		@media (max-width: 900px) {
+			.header {
+				gap: 6px;
+				padding: 6px 10px;
+			}
+			.header-title {
+				font-size: 1.15em;
+			}
+		}
+
 		/* Responsive styling for phones and narrow viewports */
 		@media (max-width: 768px) {
 			.header {
 				padding: 6px 10px !important;
-				gap: 8px !important;
+				gap: 6px !important;
 				flex-wrap: nowrap !important;
 				overflow-x: auto !important;
 				-webkit-overflow-scrolling: touch !important;
 				min-height: 44px !important;
 				scrollbar-width: none !important;
+				justify-content: flex-start !important;
 			}
 			.header::-webkit-scrollbar {
 				display: none !important;
 			}
-			.header > div {
+			.header-left {
 				gap: 6px !important;
+				flex-shrink: 0 !important;
 			}
-			.header input#cardSearch {
-				width: 130px !important;
-				padding: 4px 8px !important;
-				font-size: 0.8em !important;
+			.header-actions {
+				gap: 4px !important;
+				flex-shrink: 0 !important;
+			}
+			.header-right {
+				gap: 4px !important;
+				flex-shrink: 0 !important;
+				margin-left: auto !important;
+			}
+			.header-title {
+				font-size: 1.05em !important;
 			}
 			.header a, .header button {
-				padding: 4px 8px !important;
+				padding: 4px 6px !important;
 				font-size: 0.8em !important;
+				flex-shrink: 0 !important;
+			}
+			.header-roadmap-btn {
+				flex-shrink: 0 !important;
+				display: inline-flex !important;
 			}
 			#mobile-lane-nav.mobile-only-bar {
 				display: flex !important;
@@ -950,40 +1233,55 @@
     </style>
 </head>
 <body>
-	<div class="header" style="display: flex; align-items: center; justify-content: space-between; padding: 12px 20px; background: white; border-bottom: 1px solid var(--border); gap: 20px;">
+	<div class="header">
 		
-		<div style="display: flex; align-items: center; gap: 15px; flex-shrink: 0;">
-			<a href="/" style="text-decoration: none; color: var(--muted);" title="Dashboard">↩️</a>
+		<div class="header-left">
+			<a href="/" class="header-back-link" title="Dashboard">↩️</a>
 			
 			<span 
+				class="header-title"
 				{% if board_meta.description %}title="{{ board_meta.description }}"{% endif %} 
-				style="margin: 0; font-size: 1.5em; font-weight: bold; cursor: default; white-space: nowrap;"
 			>
 				{{ board_name }}
 			</span>
-		</div>
-		
-		<div id="pwa-sync-status-container"></div>
 
-		<div style="display: flex; align-items: center; gap: 10px; flex-shrink: 0;">
-			<button onclick="openTagManager()" class="list-btn" style="background: var(--list); margin: 0;">🏷️ Manage Tags</button>
-			<button onclick="document.getElementById('boardSettingsDlg').showModal()" class="list-btn" title="Board Settings" style="margin: 0;">⚙️</button>
-			<button class="list-btn" onclick="openWorkstreamManager()" style="font-weight: bold; margin: 0;">💼 Workstreams</button>
-			<button class="list-btn" onclick="openMilestoneManager()" style="font-weight: bold; margin: 0;">🏁 Milestones</button>
+			<div id="pwa-sync-status-container" style="display: flex; align-items: center; gap: 6px; font-size: 0.82em; font-weight: bold; flex-shrink: 0;"></div>
+		</div>
+
+		<div class="header-actions">
+			<button onclick="openTagManager()" class="list-btn header-btn" title="Manage Tags" style="background: var(--list);">
+				🏷️ <span class="btn-text">Manage Tags</span>
+			</button>
+			<button onclick="document.getElementById('boardSettingsDlg').showModal()" class="list-btn header-btn" title="Board Settings">⚙️</button>
+			<button class="list-btn header-btn" onclick="openWorkstreamManager()" title="Workstreams" style="font-weight: bold;">
+				💼 <span class="btn-text">Workstreams</span>
+			</button>
+			<button class="list-btn header-btn" onclick="openMilestoneManager()" title="Milestones" style="font-weight: bold;">
+				🏁 <span class="btn-text">Milestones</span>
+			</button>
 			
-			<a href="/roadmap/{{ board_dir }}" style="background: #28a745; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; font-weight: bold; display: flex; align-items: center; gap: 6px; white-space: nowrap; text-decoration: none;">
-				<svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16" style="flex-shrink: 0;"><path d="M0 2a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V2zm5.5 10a.5.5 0 0 0 .5.5h7a.5.5 0 0 0 0-1h-7a.5.5 0 0 0-.5.5zm0-4a.5.5 0 0 0 .5.5h7a.5.5 0 0 0 0-1h-7a.5.5 0 0 0-.5.5zm0-4a.5.5 0 0 0 .5.5h7a.5.5 0 0 0 0-1h-7a.5.5 0 0 0-.5.5zM2 4a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm0 4a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm0 4a1 1 0 1 0 0-2 1 1 0 0 0 0 2z"/></svg>
-				Roadmap View
+			<a href="/roadmap/{{ board_dir }}" class="header-roadmap-btn" title="Roadmap View">
+				<svg width="15" height="15" fill="currentColor" viewBox="0 0 16 16" style="flex-shrink: 0;"><path d="M0 2a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V2zm5.5 10a.5.5 0 0 0 .5.5h7a.5.5 0 0 0 0-1h-7a.5.5 0 0 0-.5.5zm0-4a.5.5 0 0 0 .5.5h7a.5.5 0 0 0 0-1h-7a.5.5 0 0 0-.5.5zm0-4a.5.5 0 0 0 .5.5h7a.5.5 0 0 0 0-1h-7a.5.5 0 0 0-.5.5zM2 4a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm0 4a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm0 4a1 1 0 1 0 0-2 1 1 0 0 0 0 2z"/></svg>
+				<span class="roadmap-text-long">Roadmap View</span>
+				<span class="roadmap-text-short" style="display: none;">Roadmap</span>
 			</a>
 		</div>
 
-		<div style="display: flex; align-items: center; gap: 15px; flex-shrink: 0;">
-			<div style="width: 460px;">
+		<div class="header-right">
+			<button type="button" id="headerSearchToggleBtn" class="list-btn header-btn header-search-toggle" onclick="toggleHeaderSearch(true)" title="Search Cards">
+				🔍
+			</button>
+
+			<div id="headerSearchBox" class="header-search-box">
 				<input type="text" id="cardSearch" placeholder="Search title or content..." 
-					   onkeyup="filterCards()" 
-					   style="width: 100%; padding: 8px 12px; border: 1px solid var(--border); border-radius: 20px; outline: none; font-size: 0.9em; box-sizing: border-box;">
+					   onkeyup="filterCards()" onkeydown="if(event.key==='Escape') toggleHeaderSearch(false);">
+				<button type="button" id="headerSearchCloseBtn" class="search-clear-btn" onclick="toggleHeaderSearch(false)" title="Close Search">✕</button>
 			</div>
-			<button onclick="location.reload()" style="padding: 8px 16px; border-radius: 4px; cursor: pointer; border: 1px solid var(--border); background: white; font-weight: bold; white-space: nowrap;">Refresh Links</button>
+
+			<button onclick="location.reload()" class="header-refresh-btn" title="Refresh Links">
+				<span class="refresh-text">Refresh Links</span>
+				<span class="refresh-icon" style="display: none;">🔄</span>
+			</button>
 		</div>
 
 	</div>
@@ -1478,6 +1776,40 @@
 			initialAction: "{{ initial_action or '' }}",
 			initialList: "{{ initial_list or '' }}"
 		};
+
+		function toggleHeaderSearch(open) {
+			const header = document.querySelector('.header');
+			const searchInput = document.getElementById('cardSearch');
+			const toggleBtn = document.getElementById('headerSearchToggleBtn');
+			if (!header) return;
+
+			if (open) {
+				header.classList.add('search-active');
+				if (searchInput) {
+					setTimeout(() => searchInput.focus(), 60);
+				}
+			} else {
+				header.classList.remove('search-active');
+				if (searchInput) {
+					searchInput.value = '';
+					if (typeof filterCards === 'function') filterCards();
+				}
+			}
+			if (toggleBtn && searchInput) {
+				toggleBtn.style.background = searchInput.value.trim() ? '#e8f0fe' : '';
+			}
+		}
+
+		document.addEventListener('click', (e) => {
+			const header = document.querySelector('.header');
+			if (header && header.classList.contains('search-active')) {
+				const isInsideSearch = e.target.closest('#headerSearchBox') || e.target.closest('#headerSearchToggleBtn');
+				const searchInput = document.getElementById('cardSearch');
+				if (!isInsideSearch && (!searchInput || !searchInput.value.trim())) {
+					toggleHeaderSearch(false);
+				}
+			}
+		});
 	</script>
 	<script src="/static/js/offlineSync.js"></script>
 	<script src="/static/js/cardEdition.js?v=2.7"></script>
@@ -1487,7 +1819,7 @@
 	<script src="/static/js/cardRecovery.js"></script>
 	<script src="/static/js/workstreamManager.js"></script>
 	<script src="/static/js/milestoneManager.js"></script>
-    <script src="/static/js/eventListeners.js?v=2.3"></script>
+    <script src="/static/js/eventListeners.js?v=2.4"></script>
 	<script src="/static/js/mobileNavigation.js?v=2.7"></script>
 </div>
 </body>

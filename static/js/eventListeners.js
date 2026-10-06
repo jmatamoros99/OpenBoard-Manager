@@ -2,6 +2,24 @@
 window.addEventListener('resize', drawDependencies);
 // If you have a 'drop' or 'save' function, call drawDependencies() at the end of it.
 
+// Enable horizontal mouse-wheel scrolling on .header when it overflows
+function setupHeaderWheelScroll() {
+	const headerEl = document.querySelector('.header');
+	if (headerEl) {
+		headerEl.addEventListener('wheel', (e) => {
+			if (e.deltaY !== 0 && headerEl.scrollWidth > headerEl.clientWidth) {
+				e.preventDefault();
+				headerEl.scrollLeft += e.deltaY;
+			}
+		}, { passive: false });
+	}
+}
+if (document.readyState === 'loading') {
+	document.addEventListener('DOMContentLoaded', setupHeaderWheelScroll);
+} else {
+	setupHeaderWheelScroll();
+}
+
 window.onload = async () => {
 	// 1. These are now safe because the DOM is fully loaded
 	const canvasEl = document.getElementById('canvas');
