@@ -363,10 +363,80 @@ async function saveInlineEdit(catIdx, tagIdx = null) {
 
 // Tags Logic for the Edit Card Window
 function toggleLabelPicker(e) {
-	e.stopPropagation();
+	if (e) e.stopPropagation();
 	const menu = document.getElementById('label-picker-menu');
-	menu.style.display = menu.style.display === 'none' ? 'block' : 'none';
+	if (!menu) return;
+
+	const isCurrentlyOpen = menu.style.display === 'block';
+	if (isCurrentlyOpen) {
+		menu.style.display = 'none';
+		return;
+	}
+
+	menu.style.display = 'block';
 	renderLabelPicker();
+	adjustLabelPickerPosition();
+}
+
+function adjustLabelPickerPosition() {
+	const menu = document.getElementById('label-picker-menu');
+	const section = document.getElementById('labels-section');
+	const tree = document.getElementById('label-selection-tree');
+	if (!menu || !section) return;
+
+	// Reset default styling
+	menu.style.top = 'auto';
+	menu.style.bottom = 'calc(100% + 8px)';
+	menu.style.left = 'auto';
+	menu.style.right = '0px';
+	if (tree) tree.style.maxHeight = '220px';
+
+	requestAnimationFrame(() => {
+		const menuRect = menu.getBoundingClientRect();
+		const sectionRect = section.getBoundingClientRect();
+		const viewportWidth = window.innerWidth;
+		const viewportHeight = window.innerHeight;
+
+		const formDlg = document.getElementById('formDlg');
+		const dlgRect = formDlg ? formDlg.getBoundingClientRect() : { top: 0, bottom: viewportHeight, left: 0, right: viewportWidth };
+
+		// 1. Horizontal bounds check (protect against overflowing mobile screens or dialog edge)
+		if (menuRect.right > viewportWidth - 8) {
+			const diff = menuRect.right - (viewportWidth - 8);
+			menu.style.right = `${diff}px`;
+		}
+		
+		const currentRect = menu.getBoundingClientRect();
+		const minLeft = Math.max(8, dlgRect.left + 8);
+		if (currentRect.left < minLeft) {
+			const shift = minLeft - sectionRect.left;
+			menu.style.left = `${shift}px`;
+			menu.style.right = 'auto';
+		}
+
+		// 2. Vertical bounds check
+		// Space available above section inside formDlg (keeping below the drag handle)
+		const spaceAbove = sectionRect.top - Math.max(dlgRect.top + 45, 8);
+		const spaceBelow = Math.min(dlgRect.bottom, viewportHeight) - sectionRect.bottom - 8;
+
+		if (spaceAbove < 160 && spaceBelow > spaceAbove) {
+			// Flip downward if space above is too cramped
+			menu.style.bottom = 'auto';
+			menu.style.top = 'calc(100% + 8px)';
+			if (tree) {
+				const availableTreeHeight = Math.max(90, spaceBelow - 60);
+				tree.style.maxHeight = `${availableTreeHeight}px`;
+			}
+		} else {
+			// Keep upward opening
+			menu.style.top = 'auto';
+			menu.style.bottom = 'calc(100% + 8px)';
+			if (tree && spaceAbove < 280) {
+				const availableTreeHeight = Math.max(90, spaceAbove - 60);
+				tree.style.maxHeight = `${availableTreeHeight}px`;
+			}
+		}
+	});
 }
 
 function renderLabelPicker() {

@@ -509,6 +509,36 @@
 			display: flex;
 			flex-direction: column;
 			z-index: 10000 !important; /* Ensure it's above all lists and cards */
+			padding: 0;
+			border: 1px solid var(--border);
+			border-radius: 8px;
+			overflow: hidden;
+			resize: both;    /* Allows manual resizing in bottom-right corner */
+			width: 850px;
+			height: 620px;
+			min-width: 360px;
+			min-height: 360px;
+			max-width: 95vw;
+			max-height: 92vh;
+			box-sizing: border-box;
+		}
+
+		#label-picker-menu {
+			display: none;
+			position: absolute;
+			top: auto !important;
+			bottom: calc(100% + 8px) !important;
+			right: 0 !important;
+			left: auto;
+			width: 250px;
+			max-width: min(280px, calc(100vw - 20px));
+			z-index: 3500;
+			background: white;
+			border: 1px solid var(--border);
+			border-radius: 6px;
+			box-shadow: 0 4px 20px rgba(0, 0, 0, 0.22);
+			padding: 10px;
+			box-sizing: border-box;
 		}
 		/* Ensure the background dimming works properly */
 		#formDlg::backdrop {
@@ -534,7 +564,7 @@
 			flex-grow: 1;
 			display: flex;
 			flex-direction: column;
-			min-height: 200px; /* Minimum height when not maximized */
+			min-height: 50px;
 			overflow-y: auto;
 		}
 
@@ -543,28 +573,96 @@
 			overflow-y: auto;
 		}
 
+		/* Modal header actions & buttons */
+		.card-action-btn {
+			background: #ffffff;
+			border: 1px solid var(--border);
+			border-radius: 4px;
+			padding: 3px 6px;
+			cursor: pointer;
+			font-size: 0.95em;
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			height: 28px;
+			min-width: 28px;
+			line-height: 1;
+			color: var(--text);
+			transition: all 0.15s ease;
+		}
+		.card-action-btn:hover {
+			background: #f1f3f5;
+			border-color: #ced4da;
+		}
+
+		#toolbar-container {
+			display: flex !important;
+			align-items: center !important;
+			justify-content: space-between !important;
+			flex-wrap: wrap !important;
+			padding: 6px 8px !important;
+		}
+		#toolbar-container .ql-formats {
+			margin-right: 10px;
+		}
+
 		#formDlg.is-maximized {
 			width: 100vw !important;
 			height: 100vh !important;
+			height: 100dvh !important;
 			max-width: 100vw !important;
-			max-height: 100vh !important;
+			max-height: 100dvh !important;
 			top: 0 !important;
 			left: 0 !important;
 			margin: 0 !important;
 			border-radius: 0 !important;
-		}	
-
-		/* Add padding to the footer section so elements don't touch the edges */
-		#dep-section, 
-		#dates-section, 
-		#progress-section {
-			padding: 0 5px; /* Slight horizontal indentation */
-			margin-top: 15px; /* Space between the editor and these fields */
 		}
 
-		/* Ensure the very last element has a gap from the bottom buttons */
-		#progress-section {
-			margin-bottom: 20px;
+		/* Responsive styling for phones and narrow viewports */
+		@media (max-width: 600px) {
+			#formDlg:not(.is-maximized) {
+				width: 96vw !important;
+				max-width: 96vw !important;
+				height: min(580px, 94dvh) !important;
+				max-height: 94dvh !important;
+				min-width: 300px !important;
+				min-height: 280px !important;
+			}
+			#modalHandle {
+				flex-direction: column !important;
+				align-items: stretch !important;
+				gap: 6px !important;
+				padding: 8px 10px !important;
+				min-height: auto !important;
+			}
+			#modalHandle .modal-title-wrap {
+				width: 100% !important;
+			}
+			#modalHandle .modal-actions-wrap {
+				width: 100% !important;
+				justify-content: flex-end !important;
+				display: flex !important;
+				gap: 6px !important;
+			}
+			#modalBody {
+				padding: 6px 10px !important;
+			}
+			#cardPropertiesArea {
+				padding: 6px 10px !important;
+				margin-top: 4px !important;
+			}
+			#toolbar-container {
+				padding: 3px 4px !important;
+			}
+			#toolbar-container .ql-formats {
+				margin-right: 4px !important;
+			}
+			.ql-container.ql-snow {
+				min-height: 50px !important;
+			}
+			#editor-container {
+				min-height: 50px !important;
+			}
 		}
 		
 		/* ---- END Resize text editor when the Edit Card modal is resized ---- */
@@ -691,24 +789,7 @@
 			box-sizing: border-box; /* CRITICAL: keeps padding inside the width */
 		}
 
-		/* Ensure the modal is wide enough to hold 4 columns */
-		#formDlg {
-			width: 850px;
-			max-width: 95vw;
-		}
 		/* ---- START Fix: Date fields overlaps in the Edit Card modal ---- */
-
-		/* ---- START: Make the Card Edit modal movable and resizable ---- */
-		/* Update the existing dialog style or add this */
-		#formDlg {
-			padding: 0; /* Remove default padding so header spans edge to edge */
-			border: 1px solid var(--border);
-			border-radius: 8px;
-			overflow: hidden; /* Contains the header and body */
-			resize: both;    /* Allows manual resizing in bottom-right corner */
-			min-width: 400px;
-			min-height: 300px;
-		}
 		#formDlg[open] {
 			display: flex;
 			flex-direction: column;
@@ -963,68 +1044,43 @@
 	</div>
 
 	<!-- Card Editor/Creation modal -->
-	<dialog id="formDlg" style="padding: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; min-width: 500px; min-height: 400px; max-width: 95vw; max-height: 95vh;">
-		<div id="modalHandle" style="background: #f1f3f5; padding: 10px 15px; cursor: move; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); user-select: none;">
-			<div style="display: flex; align-items: center; gap: 8px;">
-				<span id="cardModal" style="font-weight: bold; font-size: 0.9em; color: var(--text);">Card Editor</span>
-				<span id="cardIdBadge" style="display: none; font-size: 0.8em; color: var(--muted); background: #e9ecef; padding: 2px 6px; border-radius: 4px; font-family: monospace;"></span>
-			</div>
-			<div style="display: flex; gap: 8px; align-items: center;">
-				<button type="button" id="copyCardLinkBtn" onclick="copyCardLink()" style="background:none; border:none; cursor:pointer; font-size:1.05em; padding: 2px 4px;" title="Copy Card Link">🔗</button>
-				<button type="button" onclick="toggleMaximize()" style="background:none; border:none; cursor:pointer; font-size:1.1em; padding: 2px 4px;" title="Maximize/Restore">▢</button>
-				<button type="button" onclick="closeModal()" style="background:none; border:none; cursor:pointer; font-size:1.1em; padding: 2px 4px;" title="Close">✕</button>
-			</div>
-		</div>
+	<dialog id="formDlg" style="padding: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; width: 850px; height: 620px; min-width: 360px; min-height: 360px; max-width: 95vw; max-height: 92vh; box-sizing: border-box;">
+		<form id="cardForm" method="POST" style="display: flex; flex-direction: column; flex-grow: 1; height: 100%; width: 100%; overflow: hidden; margin: 0;">
+			<input type="hidden" name="board_dir" value="{{ board_dir }}">
+			<input type="hidden" name="list_dir" id="list_dir">
+			<input type="hidden" name="filename" id="card_filename">
+			<input type="hidden" name="content" id="hidden_content">
+			<input type="hidden" name="labels" id="card_labels_input">
+			<input type="hidden" name="progress" id="hidden_progress">
 
-		<div id="modalBody" style="padding: 20px; display: flex; flex-direction: column; height: calc(100% - 45px); box-sizing: border-box;">
-			<form id="cardForm" method="POST" style="display: flex; flex-direction: column; flex-grow: 1; overflow: hidden;">
-				<input type="hidden" name="board_dir" value="{{ board_dir }}">
-				<input type="hidden" name="list_dir" id="list_dir">
-				<input type="hidden" name="filename" id="card_filename">
-				<input type="hidden" name="content" id="hidden_content">
-
-				<div style="display: flex; gap: 20px; align-items: flex-start; margin-bottom: 15px;">
-					<div style="flex: 1;">
-						<input type="text" name="title" id="card_title" placeholder="Card Title" required 
-							   style="width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 6px; box-sizing: border-box; font-weight: bold; font-size: 1em;">
-					</div>
-
-					<div style="flex: 1; position: relative; display: flex; align-items: center; justify-content: space-between; background: #f8f9fa; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border); min-height: 41px; box-sizing: border-box;">
-						<div id="active-labels-container" style="display: flex; gap: 5px; flex-wrap: wrap;"></div>
-						
-						<button type="button" onclick="toggleLabelPicker(event)" class="list-btn" title="Manage Labels" style="white-space: nowrap; margin-left: 10px;">
-							🏷️ Labels •••
-						</button>
-						
-						<div id="label-picker-menu" class="list-menu" style="display:none; position: absolute; right: 0; top: 40px; width: 240px; z-index: 3000;">
-							<div style="font-weight: bold; font-size: 0.85em; border-bottom: 1px solid #eee; padding-bottom: 5px; margin-bottom: 10px;">Select Labels</div>
-							<div id="label-selection-tree" style="max-height: 300px; overflow-y: auto;"></div>
-						</div>
-					</div>
+			<!-- PART A: HEADER with Title, Card Actions, and Window Controls -->
+			<div id="modalHandle" style="background: #f1f3f5; padding: 6px 12px; cursor: move; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); user-select: none; gap: 10px; min-height: 44px; box-sizing: border-box;">
+				<!-- Left: Title and ID Badge -->
+				<div class="modal-title-wrap" style="display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0;">
+					<span id="cardModal" style="display: none;">Card Editor</span>
+					<span id="cardIdBadge" style="display: none !important;"></span>
+					<input type="text" name="title" id="card_title" placeholder="Card Title" required 
+						   style="flex: 1; min-width: 0; width: 100%; padding: 5px 10px; border: 1px solid var(--border); border-radius: 5px; font-weight: bold; font-size: 0.95em; color: var(--text); background: #ffffff; box-sizing: border-box; cursor: text;">
 				</div>
-				<input type="hidden" name="labels" id="card_labels_input">
 
-				<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; padding-bottom: 10px; border-bottom: 1px solid var(--border);">
-					<div style="display: flex; align-items: center; gap: 15px; width: 100%;">
-						
-						<div style="display: flex; align-items: center; gap: 10px; flex-grow: 1;">
-							<label style="font-weight: bold; font-size: 0.9em; white-space: nowrap; margin: 0;">
-								Progress: <span id="progress-val" class="p-low">0</span>%
-							</label>
-							<input type="range" id="card-progress" min="0" max="100" step="5" value="0" 
-								   oninput="updateProgressUI(this.value)" 
-								   style="flex-grow: 1; cursor: pointer; height: 8px;">
-						</div>
+				<!-- Right: Actions + Window controls -->
+				<div class="modal-actions-wrap" style="display: flex; gap: 6px; align-items: center; flex-shrink: 0;">
+					<button type="button" id="archiveBtn" onclick="archiveCurrentCard()" class="card-action-btn" title="Archive Card" style="display: none;">📦</button>
+					<button type="button" id="deleteBtn" onclick="deleteCurrentCard()" class="card-action-btn" title="Delete Card" style="display: none;">❌</button>
+					<button type="button" onclick="closeModal()" class="card-action-btn" title="Discard Changes">↩️</button>
+					<button type="submit" class="card-action-btn" title="Save Card">💾</button>
 
-						<div style="display: flex; gap: 8px; flex-shrink: 0;">
-							<button type="button" id="archiveBtn" onclick="archiveCurrentCard()" style="background: #fff; color: white; border: 1px solid #dc3545; padding: 6px 6px; border-radius: 4px; cursor: pointer; font-size: 1em;">📦</button>
-							<button type="button" id="deleteBtn" onclick="deleteCurrentCard()" style="background: #fff; color: white; border: 1px solid #dc3545; padding: 6px 6px; border-radius: 4px; cursor: pointer; font-size: 1em;">❌</button>
-							<button type="button" onclick="closeModal()" style="background: #fff; color: white; border: 1px solid var(--border); padding: 6px 6px; border-radius: 4px; cursor: pointer; font-size: 1em;">↩️</button>
-							<button type="submit" style="background: #fff; color: white; border: 1px solid #00ff00; padding: 6px 6px; border-radius: 4px; cursor: pointer; font-size: 1em; font-weight: bold;">💾</button>
-						</div>
-					</div>
+					<span style="color: var(--border); margin: 0 2px; font-weight: lighter;">|</span>
+
+					<button type="button" id="copyCardLinkBtn" onclick="copyCardLink()" class="card-action-btn" title="Copy Card Link" style="display: none;">🔗</button>
+					<button type="button" onclick="toggleMaximize()" class="card-action-btn" title="Maximize/Restore">▢</button>
+					<button type="button" onclick="closeModal()" class="card-action-btn" title="Close">✕</button>
 				</div>
-				
+			</div>
+
+			<!-- BODY: Text Editor + Properties Area -->
+			<div id="modalBody" style="padding: 10px 14px; display: flex; flex-direction: column; flex: 1; min-height: 0; box-sizing: border-box; overflow: hidden;">
+				<!-- PART B: TEXT EDITOR -->
 				<div id="toolbar-container">
 					<span class="ql-formats">
 						<select class="ql-font"></select>
@@ -1057,50 +1113,94 @@
 						<button class="ql-code-block"></button><button class="ql-image"></button>
 						<button type="button" id="file-upload-btn" class="custom-paste-btn" title="Upload File" style="vertical-align: middle;">📎</button> 
 					</span>
+					<!-- Pink circle area: Expand/Collapse Icon -->
+					<span class="ql-formats" style="margin-left: auto; margin-right: 0;">
+						<button type="button" id="togglePropertiesBtn" onclick="toggleCardPropertiesArea()" class="custom-toggle-btn" title="Expand editor (hide details panel)" style="vertical-align: middle; cursor: pointer; border: 1px solid var(--border); background: white; border-radius: 4px; padding: 1px 7px; font-size: 1.1em; display: inline-flex; align-items: center; justify-content: center; height: 26px; min-width: 28px; line-height: 1;">⤢</button>
+					</span>
 				</div>
 
-				<div id="editor-container" style="flex-grow: 1; min-height: 150px; overflow-y: auto;"></div>
-				<div style="padding: 0 10px; margin-top: 10px;">
-					<div id="workstream-section" style="padding: 0 5px; margin-top: 5px;">
-						<strong style="font-size: 0.9em; min-width: 90px; display: inline-block;">Workstream:</strong>
-						<select id="card-workstream-picker" style="padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; font-size: 0.85em; max-width: 250px; background: white; cursor: pointer; margin-left: 5px;">
-							<option value="0">None</option>
-						</select>
+				<div id="editor-container" style="flex: 1; min-height: 50px; overflow-y: auto;"></div>
+
+				<!-- Slim Indicator when Properties are collapsed -->
+				<div id="collapsedPropertiesIndicator" onclick="toggleCardPropertiesArea(false)" 
+					 style="display: none; text-align: center; padding: 4px; background: #f8f9fa; border: 1px solid var(--border); border-radius: 4px; margin-top: 6px; cursor: pointer; font-size: 0.78em; font-weight: 600; color: var(--muted); user-select: none;"
+					 title="Click to show properties panel">
+					<span>⌃ Show Details (Workstream, Progress, Dependencies, Labels, Dates)</span>
+				</div>
+
+				<!-- PART C: BLUE AREA (Properties: Workstream, Progress, Dependencies, Labels, Dates) -->
+				<div id="cardPropertiesArea" style="background: #f8f9fa; border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; margin-top: 6px; flex-shrink: 0; box-sizing: border-box; transition: all 0.2s ease;">
+					<!-- Row 1: Workstream and Progress -->
+					<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+						<div id="workstream-section" style="display: flex; align-items: center; gap: 6px; flex: 1; min-width: 140px;">
+							<strong style="font-size: 0.82em; color: var(--text); white-space: nowrap;">Workstream:</strong>
+							<select id="card-workstream-picker" style="padding: 3px 6px; border: 1px solid var(--border); border-radius: 4px; font-size: 0.82em; flex: 1; min-width: 90px; max-width: 220px; background: white; cursor: pointer;">
+								<option value="0">None</option>
+							</select>
+						</div>
+
+						<div id="progress-section" style="display: flex; align-items: center; gap: 8px; flex: 1; min-width: 140px; max-width: 320px;">
+							<label style="font-weight: bold; font-size: 0.82em; white-space: nowrap; color: var(--text); margin: 0;">
+								Progress: <span id="progress-val" class="p-low">0</span>%
+							</label>
+							<input type="range" id="card-progress" min="0" max="100" step="5" value="0" 
+								   oninput="updateProgressUI(this.value)" 
+								   style="flex-grow: 1; cursor: pointer; height: 6px;">
+						</div>
 					</div>
 
-					<div id="dep-section">
-						<strong style="font-size: 0.9em; min-width: 90px; display: inline-block;">Dependencies:</strong>
-						<div id="dep-list" style="display: inline; margin-left: 5px; font-size: 0.85em; color: var(--muted);">None</div>
+					<!-- Row 2: Dependencies & Labels -->
+					<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 5px; flex-wrap: wrap;">
+						<div id="dep-section" style="display: flex; align-items: center; gap: 6px; flex: 1; min-width: 140px;">
+							<strong style="font-size: 0.82em; color: var(--text); white-space: nowrap;">Dependencies:</strong>
+							<div id="dep-list" style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.82em; color: var(--muted); flex-wrap: wrap;">None</div>
+						</div>
+
+						<div id="labels-section" style="position: relative; display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+							<strong style="font-size: 0.82em; color: var(--text); white-space: nowrap;">Labels:</strong>
+							<div id="active-labels-container" style="display: flex; gap: 4px; flex-wrap: wrap; align-items: center;"></div>
+							
+							<button type="button" onclick="toggleLabelPicker(event)" class="list-btn" title="Manage Labels" style="white-space: nowrap; font-size: 0.78em; padding: 2px 6px; border: 1px solid var(--border); border-radius: 4px; background: white; cursor: pointer;">
+								🏷️ Labels •••
+							</button>
+							
+							<div id="label-picker-menu" class="list-menu" style="display:none;" onclick="event.stopPropagation()">
+								<div style="font-weight: bold; font-size: 0.85em; border-bottom: 1px solid #eee; padding-bottom: 5px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center;">
+									<span>Select Labels</span>
+									<span onclick="document.getElementById('label-picker-menu').style.display='none'" style="cursor: pointer; color: var(--muted); font-size: 1.1em; line-height: 1; padding: 0 4px;" title="Close">✕</span>
+								</div>
+								<div id="label-selection-tree" style="max-height: 220px; overflow-y: auto;"></div>
+							</div>
+						</div>
 					</div>
 					
-					<div id="date-validation-warning" style="display:none; background: #fff3cd; color: #856404; padding: 10px; border-radius: 4px; border: 1px solid #ffeeba; margin-top: 15px; font-size: 0.85em;">
+					<div id="date-validation-warning" style="display:none; background: #fff3cd; color: #856404; padding: 4px 8px; border-radius: 4px; border: 1px solid #ffeeba; margin-top: 5px; font-size: 0.78em;">
 						⚠️ <strong>Action Required:</strong> Your Duration exceeds the Deadline. Please extend the Deadline to proceed.
 					</div>
 
-					<div style="display: flex; gap: 15px; margin-top: 20px; padding-top: 15px; border-top: 1px solid var(--border); align-items: flex-end; width: 100%; box-sizing: border-box;">
+					<!-- Row 3: Dates -->
+					<div style="display: flex; gap: 8px; margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--border); align-items: flex-end; width: 100%; box-sizing: border-box;">
 						<div style="flex: 1; min-width: 0;">
-							<label style="font-weight: bold; font-size: 0.75em; display: block; margin-bottom: 5px;">Start Date</label>
-							<input type="date" id="start_date" name="start_date" oninput="validateDates()" style="width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 4px; box-sizing: border-box;">
+							<label style="font-weight: bold; font-size: 0.72em; display: block; margin-bottom: 2px; color: var(--muted);">Start Date</label>
+							<input type="date" id="start_date" name="start_date" oninput="validateDates()" style="width: 100%; padding: 4px 6px; border: 1px solid var(--border); border-radius: 4px; box-sizing: border-box; font-size: 0.8em;">
 						</div>
 						<div style="flex: 1; min-width: 0;">
-							<label style="font-weight: bold; font-size: 0.75em; display: block; margin-bottom: 5px;">Duration</label>
-							<input type="text" id="duration" name="duration" placeholder="e.g. 5d" oninput="validateDates()" style="width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 4px; box-sizing: border-box;">
+							<label style="font-weight: bold; font-size: 0.72em; display: block; margin-bottom: 2px; color: var(--muted);">Duration</label>
+							<input type="text" id="duration" name="duration" placeholder="e.g. 5d" oninput="validateDates()" style="width: 100%; padding: 4px 6px; border: 1px solid var(--border); border-radius: 4px; box-sizing: border-box; font-size: 0.8em;">
 						</div>
 						<div style="flex: 1; min-width: 0;">
-							<label style="font-weight: bold; font-size: 0.75em; display: block; margin-bottom: 5px;">Deadline</label>
-							<input type="date" id="deadline" name="deadline" onchange="validateDates()" style="width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 4px; box-sizing: border-box;">
+							<label style="font-weight: bold; font-size: 0.72em; display: block; margin-bottom: 2px; color: var(--muted);">Deadline</label>
+							<input type="date" id="deadline" name="deadline" onchange="validateDates()" style="width: 100%; padding: 4px 6px; border: 1px solid var(--border); border-radius: 4px; box-sizing: border-box; font-size: 0.8em;">
 						</div>
 						<div id="delay-container" style="flex: 1; min-width: 0; display: none; opacity: 0.6;">
-							<label style="font-weight: bold; font-size: 0.75em; display: block; margin-bottom: 5px;">Delay</label>
-							<input type="text" id="delay" name="delay" readonly style="width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 4px; background: #eee; cursor: not-allowed; box-sizing: border-box;">
+							<label style="font-weight: bold; font-size: 0.72em; display: block; margin-bottom: 2px; color: var(--muted);">Delay</label>
+							<input type="text" id="delay" name="delay" readonly style="width: 100%; padding: 4px 6px; border: 1px solid var(--border); border-radius: 4px; background: #eee; cursor: not-allowed; box-sizing: border-box; font-size: 0.8em;">
 							<input type="hidden" id="prev_deadline" value="">
 						</div>
 					</div>
 				</div>
-
-				<input type="hidden" name="progress" id="hidden_progress">
-			</form>
-		</div>
+			</div>
+		</form>
 
 		<!-- Image viewer for images within the Card modal -->
 		<!-- <div id="imageLightbox" onclick="this.style.display='none'" style="display: none; position: fixed; z-index: 9999; top: 0; left: 0; width: 100%; height: 100%; background: <div id="imageLightbox" onclick="this.style.display='none'" 
@@ -1274,14 +1374,14 @@
 		};
 	</script>
 	<script src="/static/js/offlineSync.js"></script>
-	<script src="/static/js/cardEdition.js?v=2.2"></script>
-	<script src="/static/js/tagManagement.js"></script>
+	<script src="/static/js/cardEdition.js?v=2.6"></script>
+	<script src="/static/js/tagManagement.js?v=2.4"></script>
 	<script src="/static/js/listManagement.js"></script>
 	<script src="/static/js/settingsModal.js"></script>
 	<script src="/static/js/cardRecovery.js"></script>
 	<script src="/static/js/workstreamManager.js"></script>
 	<script src="/static/js/milestoneManager.js"></script>
-    <script src="/static/js/eventListeners.js?v=2.2"></script>
+    <script src="/static/js/eventListeners.js?v=2.3"></script>
 </div>
 </body>
 </html>

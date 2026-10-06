@@ -20,9 +20,9 @@ function closeModal(updateHistory = true) {
 		dialog.style.width = "";
 		dialog.style.height = "";
 		dialog.style.transform = "";
-		dialog.style.position = ""; 
-		// 2. Clear the "maximized" class so it's not huge next time it opens
+		// 2. Clear the "maximized" class and flag so it's not huge next time it opens
 		dialog.classList.remove('is-maximized');
+		isMaximized = false;
 	}
 
 	// Reset header badge and copy link button
@@ -331,10 +331,13 @@ function openLightbox(src) {
 
 // Show New Card modal
 async function showForm(dir, updateHistory = true) {
-	document.getElementById('archiveBtn').style.display = "none"; // Hide on new cards
-	document.getElementById('deleteBtn').style.display = "none"; // Hide on new cards
+	const archiveBtn = document.getElementById('archiveBtn');
+	if (archiveBtn) archiveBtn.style.display = "none";
+	const deleteBtn = document.getElementById('deleteBtn');
+	if (deleteBtn) deleteBtn.style.display = "none";
 	document.getElementById('cardForm').action = "/api/card/create";
-	document.getElementById('cardModal').innerText = "New Card";
+	const cardModalSpan = document.getElementById('cardModal');
+	if (cardModalSpan) cardModalSpan.innerText = "New Card";
 
 	const badge = document.getElementById('cardIdBadge');
 	if (badge) badge.style.display = 'none';
@@ -369,6 +372,10 @@ async function showForm(dir, updateHistory = true) {
 	await populateCardWorkstreamPicker('card-workstream-picker');
 	document.getElementById('card-workstream-picker').value = "0";
 
+	// Restore properties collapse state preference
+	const isCollapsedPref = localStorage.getItem('card_properties_collapsed') === 'true';
+	toggleCardPropertiesArea(isCollapsedPref);
+
 	// Update browser URL to deeplink
 	if (updateHistory && window.APP_CONFIG && window.APP_CONFIG.boardDir) {
 		const targetUrl = `/board/${encodeURIComponent(window.APP_CONFIG.boardDir)}/card/new` + (dir ? `?list=${encodeURIComponent(dir)}` : '');
@@ -384,9 +391,13 @@ async function showForm(dir, updateHistory = true) {
 // Show Edit Card modal
 async function editCard(boardDir, listDir, filename, cardId = null, updateHistory = true) {
 	// UI resets for Edit mode
-	document.getElementById('archiveBtn').style.display = "inline-block"; 
+	const archiveBtn = document.getElementById('archiveBtn');
+	if (archiveBtn) archiveBtn.style.display = "inline-flex"; 
+	const deleteBtn = document.getElementById('deleteBtn');
+	if (deleteBtn) deleteBtn.style.display = "inline-flex"; 
 	document.getElementById('cardForm').action = "/api/card/update";
-	document.getElementById('cardModal').innerText = "Edit Card";
+	const cardModalSpan = document.getElementById('cardModal');
+	if (cardModalSpan) cardModalSpan.innerText = "Edit Card";
 	
 	try {
 		const res = await fetch(`/api/card/get/${boardDir}/${listDir}/${filename}`);
@@ -396,17 +407,14 @@ async function editCard(boardDir, listDir, filename, cardId = null, updateHistor
 		const resolvedId = cardId || data.id || (filename.includes('-') ? filename.split('-').pop().replace('.md', '') : '');
 
 		const badge = document.getElementById('cardIdBadge');
-		if (badge) {
-			if (resolvedId) {
-				badge.innerText = `#${resolvedId}`;
-				badge.style.display = 'inline-block';
-			} else {
-				badge.style.display = 'none';
-			}
-		}
+		if (badge) badge.style.display = 'none';
 
 		const copyBtn = document.getElementById('copyCardLinkBtn');
-		if (copyBtn) copyBtn.style.display = 'inline-block';
+		if (copyBtn) copyBtn.style.display = 'inline-flex';
+
+		// Restore properties collapse state preference
+		const isCollapsedPref = localStorage.getItem('card_properties_collapsed') === 'true';
+		toggleCardPropertiesArea(isCollapsedPref);
 
 		// Update browser history/URL
 		if (updateHistory && resolvedId) {
@@ -585,15 +593,23 @@ const modalHandle = document.getElementById('modalHandle');
 let isMaximized = false;
 let savedRect = null;
 
-// Reset position when showing modal if it's the first time
+// Reset position and initialize size when showing modal if it's the first time
 const observer = new MutationObserver((mutations) => {
 	mutations.forEach((mutation) => {
 		if (mutation.attributeName === 'open' && formDlg.open) {
 			if (!formDlg.style.top) {
 				// Initial centering if no position saved
-				formDlg.style.top = '50px';
-				formDlg.style.left = (window.innerWidth / 2 - formDlg.offsetWidth / 2) + 'px';
+				const isMobile = window.innerWidth <= 600;
+				formDlg.style.top = isMobile ? '8px' : '50px';
+				formDlg.style.left = Math.max(4, Math.round(window.innerWidth / 2 - formDlg.offsetWidth / 2)) + 'px';
 				formDlg.style.margin = "0";
+			}
+			// Initialize explicit height to current rendered height so subsequent toggles preserve size
+			if (!formDlg.classList.contains('is-maximized') && (!formDlg.style.height || formDlg.style.height === 'auto')) {
+				const renderedHeight = formDlg.offsetHeight;
+				if (renderedHeight > 0) {
+					formDlg.style.height = renderedHeight + 'px';
+				}
 			}
 		}
 	});
@@ -602,10 +618,10 @@ observer.observe(formDlg, { attributes: true });
 
 // 1. DRAGGING LOGIC ---
 modalHandle.onmousedown = function(e) {
-	if (isMaximized) return;
+	if (isMaximized || formDlg.classList.contains('is-maximized')) return;
 	
-	// Prevent dragging if clicking buttons
-	if (e.target.tagName === 'BUTTON') return;
+	// Prevent dragging if clicking buttons, inputs, selects, or editable fields
+	if (e.target.closest('button, input, select, textarea, [contenteditable="true"]')) return;
 
 	let shiftX = e.clientX - formDlg.getBoundingClientRect().left;
 	let shiftY = e.clientY - formDlg.getBoundingClientRect().top;
@@ -635,18 +651,72 @@ modalHandle.onmousedown = function(e) {
 // 2. MAXIMIZE LOGIC ---
 function toggleMaximize() {
 	const dlg = document.getElementById('formDlg');
-	dlg.classList.toggle('is-maximized');
+	if (!dlg) return;
+	const willBeMaximized = !dlg.classList.contains('is-maximized');
+	dlg.classList.toggle('is-maximized', willBeMaximized);
+	isMaximized = willBeMaximized;
 	
 	// Force Quill to recalculate its bounds if necessary
-	if (typeof quill !== 'undefined') {
-		quill.update();
+	if (typeof quill !== 'undefined' && quill.update) {
+		setTimeout(() => quill.update(), 50);
 	}
 }
 
-// 3. Resize text editor upon modal resize
-function toggleMaximize() {
-	const dlg = document.getElementById('formDlg');
-	dlg.classList.toggle('is-maximized');
+// 3. TOGGLE PROPERTIES (BLUE) AREA TO MAXIMIZE TEXT EDITOR ---
+function toggleCardPropertiesArea(forceState = null) {
+	const area = document.getElementById('cardPropertiesArea');
+	const toggleBtn = document.getElementById('togglePropertiesBtn');
+	const indicator = document.getElementById('collapsedPropertiesIndicator');
+	const formDlg = document.getElementById('formDlg');
+	if (!area || !formDlg) return;
+
+	const isCurrentlyCollapsed = area.style.display === 'none';
+	const shouldCollapse = forceState !== null ? forceState : !isCurrentlyCollapsed;
+
+	// PRESERVE MODAL HEIGHT:
+	// If the modal is currently open and not maximized, lock its outer height
+	// so that collapsing or expanding the properties panel NEVER shrinks the modal window!
+	if (!formDlg.classList.contains('is-maximized')) {
+		const currentHeight = formDlg.offsetHeight;
+		if (currentHeight > 0) {
+			formDlg.style.height = `${currentHeight}px`;
+		} else if (!formDlg.style.height) {
+			formDlg.style.height = window.innerWidth <= 600 ? 'min(580px, 94dvh)' : '620px';
+		}
+	}
+
+	if (shouldCollapse) {
+		area.style.display = 'none';
+		if (indicator) indicator.style.display = 'block';
+		if (toggleBtn) {
+			toggleBtn.innerHTML = '⤡';
+			toggleBtn.title = 'Restore details panel';
+			toggleBtn.style.color = '#007bff';
+			toggleBtn.style.borderColor = '#007bff';
+			toggleBtn.style.background = '#e7f1ff';
+		}
+		localStorage.setItem('card_properties_collapsed', 'true');
+	} else {
+		// When restoring, ensure dialog has adequate height for both editor and properties panel
+		const minRestoreHeight = window.innerWidth <= 600 ? 380 : 480;
+		if (!formDlg.classList.contains('is-maximized') && formDlg.offsetHeight > 0 && formDlg.offsetHeight < minRestoreHeight) {
+			formDlg.style.height = window.innerWidth <= 600 ? 'min(580px, 94dvh)' : '620px';
+		}
+		area.style.display = 'block';
+		if (indicator) indicator.style.display = 'none';
+		if (toggleBtn) {
+			toggleBtn.innerHTML = '⤢';
+			toggleBtn.title = 'Expand editor (hide details panel)';
+			toggleBtn.style.color = 'var(--muted)';
+			toggleBtn.style.borderColor = 'var(--border)';
+			toggleBtn.style.background = 'white';
+		}
+		localStorage.setItem('card_properties_collapsed', 'false');
+	}
+
+	if (typeof quill !== 'undefined' && quill.update) {
+		setTimeout(() => quill.update(), 50);
+	}
 }
 
 // ------------------------------------
