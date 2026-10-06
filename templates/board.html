@@ -1274,7 +1274,7 @@
 
 			<div id="headerSearchBox" class="header-search-box">
 				<input type="text" id="cardSearch" placeholder="Search title or content..." 
-					   onkeyup="filterCards()" onkeydown="if(event.key==='Escape') toggleHeaderSearch(false);">
+					   oninput="filterCards()" onkeyup="filterCards()" onkeydown="if(event.key==='Escape') toggleHeaderSearch(false);">
 				<button type="button" id="headerSearchCloseBtn" class="search-clear-btn" onclick="toggleHeaderSearch(false)" title="Close Search">✕</button>
 			</div>
 
@@ -1333,7 +1333,7 @@
 						<button class="list-btn toggle-collapse-btn" onclick="toggleCollapse('{{ l.dir }}')" title="Expand list" style="margin-bottom: 10px;">
 							⇲
 						</button>
-						<span class="vertical-list-title" onclick="toggleCollapse('{{ l.dir }}')" style="writing-mode: vertical-rl; text-orientation: mixed; transform: rotate(180deg); font-weight: bold; cursor: pointer; white-space: nowrap;">
+						<span class="vertical-list-title" onclick="toggleCollapse('{{ l.dir }}')" data-base-title="{{ l.meta.title }}" style="writing-mode: vertical-rl; text-orientation: mixed; transform: rotate(180deg); font-weight: bold; cursor: pointer; white-space: nowrap;">
 							{{ l.meta.title }} ({{ l.cards|length }})
 						</span>
 					</div>
@@ -1814,7 +1814,7 @@
 	<script src="/static/js/offlineSync.js"></script>
 	<script src="/static/js/cardEdition.js?v=2.7"></script>
 	<script src="/static/js/tagManagement.js?v=2.4"></script>
-	<script src="/static/js/listManagement.js"></script>
+	<script src="/static/js/listManagement.js?v=2.1"></script>
 	<script src="/static/js/settingsModal.js"></script>
 	<script src="/static/js/cardRecovery.js"></script>
 	<script src="/static/js/workstreamManager.js"></script>

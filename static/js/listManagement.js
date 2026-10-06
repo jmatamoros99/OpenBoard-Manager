@@ -30,7 +30,7 @@ function toggleCollapse(listDir) {
 	} else {
 		if (expanded) expanded.style.display = 'flex';
 		if (collapsed) collapsed.style.display = 'none';
-		if (content) content.style.display = 'block';
+		if (content) content.style.display = 'flex';
 	}
 
 	// 2. DEPENDENCY LINES LOGIC
@@ -380,22 +380,29 @@ function bulkListAction(action, listDir) {
 	});
 }
 
-// Used to update card counter when a card is moved across lists
+// Used to update card counter when a card is moved across lists or filtered
 function updateListCardCounters() {
     document.querySelectorAll('.list').forEach(listEl => {
-        const cardCount = listEl.querySelectorAll('.card-slot .card').length;
+        const totalCards = listEl.querySelectorAll('.card-slot .card');
+        const visibleCount = Array.from(totalCards).filter(c => c.style.display !== 'none').length;
         
         const expandedCounter = listEl.querySelector('.expanded-header-content .card-count');
         if (expandedCounter) {
-            expandedCounter.innerText = cardCount;
+            expandedCounter.innerText = visibleCount;
         }
         
         const collapsedTitle = listEl.querySelector('.collapsed-header-content .vertical-list-title');
         if (collapsedTitle) {
-            const baseTitle = collapsedTitle.innerText.replace(/\s\(\d+\)$/, '');
-            collapsedTitle.innerText = `${baseTitle} (${cardCount})`;
+            if (!collapsedTitle.dataset.baseTitle) {
+                collapsedTitle.dataset.baseTitle = collapsedTitle.innerText.replace(/\s*\(\d+\)\s*$/, '').trim();
+            }
+            collapsedTitle.innerText = `${collapsedTitle.dataset.baseTitle} (${visibleCount})`;
         }
     });
+
+    if (window.mobileLaneNav && typeof window.mobileLaneNav.updateIndicator === 'function') {
+        window.mobileLaneNav.updateIndicator();
+    }
 }
 
 // Calculate percentage for showing completion in the card slot
@@ -408,19 +415,22 @@ function getPercentageClass(val) {
 
 // ---- Filter cards in the Lists ----
 function filterCards() {
-	const query = document.getElementById('cardSearch').value.toLowerCase();
+	const searchEl = document.getElementById('cardSearch');
+	const query = searchEl ? searchEl.value.toLowerCase().trim() : '';
 	const cards = document.querySelectorAll('.card');
 
 	cards.forEach(card => {
 		const title = card.querySelector('strong') ? card.querySelector('strong').innerText.toLowerCase() : "";
 		const content = card.innerText.toLowerCase();
 
-		if (title.includes(query) || content.includes(query)) {
+		if (!query || title.includes(query) || content.includes(query)) {
 			card.style.display = ""; 
 		} else {
 			card.style.display = "none"; 
 		}
 	});
+
+	updateListCardCounters();
 
 	if (typeof drawDependencies === "function") {
 		drawDependencies();
