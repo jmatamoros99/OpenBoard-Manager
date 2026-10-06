@@ -37,12 +37,25 @@ function closeModal(updateHistory = true) {
 		}
 	}
 
+	// Remove any open dependency context menu
+	const existingDepMenu = document.querySelector('.dep-context-menu');
+	if (existingDepMenu) existingDepMenu.remove();
+
 	// Reset the form ONLY when explicitly closing/cancelling, 
 	// or wrap it in a timeout if you must have it here.
 	setTimeout(() => {
 		const cardForm = document.getElementById('cardForm');
 		if (cardForm) cardForm.reset();
 		if (typeof quill !== 'undefined') quill.setContents([]);
+		const depList = document.getElementById('dep-list');
+		if (depList) depList.innerHTML = '<span style="color: var(--muted)">None</span>';
+		const warning = document.getElementById('date-validation-warning');
+		if (warning) warning.style.display = 'none';
+		const saveBtn = document.querySelector('button[type="submit"]');
+		if (saveBtn) {
+			saveBtn.disabled = false;
+			saveBtn.style.opacity = '1';
+		}
 	}, 100); 
 }
 
@@ -355,13 +368,30 @@ async function showForm(dir, updateHistory = true) {
 	document.getElementById('start_date').style.backgroundColor = "";
 	
 	document.getElementById('duration').value = "";
+	document.getElementById('duration').readOnly = false;
+	document.getElementById('duration').style.backgroundColor = "";
 	document.getElementById('delay').value = "0d";
 	document.getElementById('prev_deadline').value = '';
+
+	const warning = document.getElementById('date-validation-warning');
+	if (warning) warning.style.display = 'none';
+	const saveBtn = document.querySelector('button[type="submit"]');
+	if (saveBtn) {
+		saveBtn.disabled = false;
+		saveBtn.style.opacity = '1';
+	}
 	
 	// --- TAG RESET LOGIC ---
 	currentCardLabels = []; 
 	document.getElementById('card_labels_input').value = JSON.stringify([]);
 	updateActiveLabelsDisplay(); 
+
+	// --- DEPENDENCY RESET LOGIC ---
+	const depList = document.getElementById('dep-list');
+	if (depList) depList.innerHTML = '<span style="color: var(--muted)">None</span>';
+
+	const existingDepMenu = document.querySelector('.dep-context-menu');
+	if (existingDepMenu) existingDepMenu.remove();
 
 	// Reset progress for new cards
 	updateProgressUI(0);
