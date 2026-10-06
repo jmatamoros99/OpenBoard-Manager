@@ -41,57 +41,64 @@
 			padding: 0;
 			width: 100%;
 			height: 100%;
+			height: 100dvh;
 			overflow: hidden; /* Prevents the master vertical window scroll */
 			font-family: Arial, sans-serif;
 			background-color: #ffffff;
+			display: flex;
+			flex-direction: column;
 		}
 
-        /* #board-container { position: relative; } */
-
-		#board-container {
-			position: relative;
-			display: flex;        /* Aligns your columns horizontally */
-			gap: 1.5rem;          /* Puts clean spacing between columns */
-			padding: 1.5rem;      /* Keeps the columns from touching the edges */
-			overflow-x: auto;     /* Allows horizontal scrolling when columns overflow */
-			overflow-y: hidden;   /* Kills the vertical scrollbar completely */
-			height: calc(100vh - 120px); /* Forces the board to fit perfectly inside the viewport */
-			box-sizing: border-box;
+		.header {
+			flex-shrink: 0;
 		}
 
         .canvas {
             display: flex;
-            padding: 20px;
-            gap: 30px;
-            align-items: flex-start;
-            height: calc(100vh - 80px);
+            padding: 16px 20px;
+            gap: 24px;
+            align-items: stretch; /* Stretches columns to full height of canvas */
+            flex: 1;
+            min-height: 0;
+            height: auto;
+            max-height: 100%;
             overflow-x: auto;
+            overflow-y: hidden;
             position: relative;
+            box-sizing: border-box;
         }
         
         /* 1. Base List Properties with Smooth Transitions */
         .list { 
             background: var(--list); 
             border-radius: 8px; 
-            // min-width: 300px; 
-			
-			/* --- EXACT WIDTH ENFORCEMENT --- */
-			width: 320px;         /* Defines your standard baseline width */
-			min-width: 320px;     /* Prevents compression if the browser is resized tightly */
-			max-width: 320px;     /* Strictly forbids structural expansion from content items */
-			max-height: 100%;     /* Keeps the column from growing taller than the wrapper */
-			flex: 0 0 320px;      /* Tells Flexbox: "Do not grow, do not shrink, lock base at 320px" */
-	
+			width: 320px;
+			min-width: 320px;
+			max-width: 320px;
+			height: 100%;
+			max-height: 100%;
+			flex: 0 0 320px;
             border: 1px solid var(--border); 
             box-shadow: 0 2px 5px rgba(0,0,0,0.05);
             transition: min-width 0.3s ease, width 0.3s ease, padding 0.3s ease, background-color 0.3s ease;
-            /* Change overflow to hidden ONLY during the transition 
-			   or keep it hidden if you don't have tooltips popping out */
-			overflow: visible !important;
-			/* overflow: hidden; */
+			overflow: hidden !important;
             display: flex;
             flex-direction: column;
             position: relative;
+            box-sizing: border-box;
+        }
+
+        .list-content-wrapper {
+            display: flex !important;
+            flex-direction: column !important;
+            flex: 1 !important;
+            min-height: 0 !important;
+            height: auto !important;
+            overflow: hidden !important;
+        }
+
+        .list.collapsed .list-content-wrapper {
+            display: none !important;
         }
 
         /* Full Background Color Override */
@@ -236,9 +243,32 @@
 
         /* 5. Card Styling */
         .card-slot {
-            overflow-y: auto;
-            max-height: 75vh;
+            flex: 1 !important;
+            min-height: 0 !important;
+            max-height: none !important;
+            overflow-y: auto !important;
             padding: 5px;
+            -webkit-overflow-scrolling: touch;
+            box-sizing: border-box;
+        }
+
+        .add-card-btn {
+            flex-shrink: 0 !important;
+            width: 100%;
+            padding: 10px;
+            border: none;
+            cursor: pointer;
+            background: rgba(255,255,255,0.4);
+            border-top: 1px solid rgba(0,0,0,0.06);
+            color: var(--muted);
+            font-weight: bold;
+            font-size: 0.9em;
+            transition: background 0.15s ease;
+            box-sizing: border-box;
+        }
+        .add-card-btn:hover {
+            background: rgba(255,255,255,0.85);
+            color: var(--text);
         }
         
         .card { 
@@ -619,7 +649,76 @@
 		}
 
 		/* Responsive styling for phones and narrow viewports */
-		@media (max-width: 600px) {
+		@media (max-width: 768px) {
+			.header {
+				padding: 6px 10px !important;
+				gap: 8px !important;
+				flex-wrap: nowrap !important;
+				overflow-x: auto !important;
+				-webkit-overflow-scrolling: touch !important;
+				min-height: 44px !important;
+				scrollbar-width: none !important;
+			}
+			.header::-webkit-scrollbar {
+				display: none !important;
+			}
+			.header > div {
+				gap: 6px !important;
+			}
+			.header input#cardSearch {
+				width: 130px !important;
+				padding: 4px 8px !important;
+				font-size: 0.8em !important;
+			}
+			.header a, .header button {
+				padding: 4px 8px !important;
+				font-size: 0.8em !important;
+			}
+			#mobile-lane-nav.mobile-only-bar {
+				display: flex !important;
+			}
+			.canvas {
+				padding: 8px 12px !important;
+				gap: 14px !important;
+				scroll-snap-type: x mandatory !important;
+				scroll-behavior: smooth !important;
+				-webkit-overflow-scrolling: touch !important;
+				overscroll-behavior-x: contain !important;
+			}
+			.list:not(.collapsed) {
+				width: 86vw !important;
+				min-width: 86vw !important;
+				max-width: 86vw !important;
+				flex: 0 0 86vw !important;
+				height: 100% !important;
+				max-height: 100% !important;
+				scroll-snap-align: center !important;
+				scroll-snap-stop: always !important;
+			}
+			.list.collapsed {
+				width: 45px !important;
+				min-width: 45px !important;
+				max-width: 45px !important;
+				flex: 0 0 45px !important;
+				height: 100% !important;
+				max-height: 100% !important;
+				scroll-snap-align: center !important;
+			}
+			#add-list-wrapper {
+				scroll-snap-align: center !important;
+				min-width: 140px !important;
+			}
+			.card-slot {
+				padding: 4px !important;
+			}
+			.card {
+				padding: 12px 10px !important;
+				margin: 8px 4px !important;
+			}
+			.add-card-btn {
+				padding: 12px 10px !important;
+				font-size: 0.95em !important;
+			}
 			#formDlg:not(.is-maximized) {
 				width: 96vw !important;
 				max-width: 96vw !important;
@@ -889,6 +988,13 @@
 
 	</div>
 
+	<!-- Mobile Lane Indicator & Quick Navigation Bar (shown only on mobile screens <= 768px) -->
+	<div id="mobile-lane-nav" class="mobile-only-bar" style="display: none; align-items: center; justify-content: space-between; background: #f1f3f5; border-bottom: 1px solid var(--border); padding: 5px 12px; font-size: 0.82em; font-weight: bold; color: var(--text); user-select: none; flex-shrink: 0;">
+		<button id="mobile-lane-prev" onclick="window.mobileLaneNav && window.mobileLaneNav.prev()" class="list-btn" title="Previous Lane" style="padding: 3px 10px; font-size: 1.1em; line-height: 1; border-radius: 4px; font-weight: bold;">‹</button>
+		<span id="mobile-lane-label" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 8px; color: var(--text);">Loading lanes...</span>
+		<button id="mobile-lane-next" onclick="window.mobileLaneNav && window.mobileLaneNav.next()" class="list-btn" title="Next Lane" style="padding: 3px 10px; font-size: 1.1em; line-height: 1; border-radius: 4px; font-weight: bold;">›</button>
+	</div>
+
 	<div class="canvas" id="canvas">
 		<svg id="dependency-lines"></svg>
 		{% for l in lists %}
@@ -964,7 +1070,7 @@
 				</div>
 			</div>
 
-			<div class="list-content-wrapper" style="display: {{ 'none' if l.meta.collapsed else 'block' }};">
+			<div class="list-content-wrapper" style="display: {{ 'none' if l.meta.collapsed else 'flex' }};">
 				<div class="card-slot" data-list="{{ l.dir }}">
 					{% for c in l.cards %}
 					<div class="card" 
@@ -1382,6 +1488,7 @@
 	<script src="/static/js/workstreamManager.js"></script>
 	<script src="/static/js/milestoneManager.js"></script>
     <script src="/static/js/eventListeners.js?v=2.3"></script>
+	<script src="/static/js/mobileNavigation.js?v=2.7"></script>
 </div>
 </body>
 </html>

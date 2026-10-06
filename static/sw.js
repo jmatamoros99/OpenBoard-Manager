@@ -1,4 +1,4 @@
-const CACHE_NAME = 'openboard-v12';
+const CACHE_NAME = 'openboard-v13';
 const ASSETS_TO_CACHE = [
   '/',
   '/static/favicon.png',
@@ -12,6 +12,7 @@ const ASSETS_TO_CACHE = [
   '/static/js/milestoneManager.js',
   '/static/js/roadmap.js',
   '/static/js/eventListeners.js',
+  '/static/js/mobileNavigation.js',
   '/static/js/offlineSync.js',
   'https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js',
   'https://cdn.jsdelivr.net/npm/leader-line-new@1.1.9/leader-line.min.js',

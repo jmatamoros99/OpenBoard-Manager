@@ -407,7 +407,7 @@ class OfflineSyncManager {
                         </div>
                     </div>
                 </div>
-                <div class="list-content-wrapper" style="display: ${isCollapsed ? 'none' : 'block'};">
+                <div class="list-content-wrapper" style="display: ${isCollapsed ? 'none' : 'flex'}; flex-direction: column; flex: 1; min-height: 0;">
                     <div class="card-slot" data-list="${list.dir}">
                         ${cardListHtml}
                     </div>
