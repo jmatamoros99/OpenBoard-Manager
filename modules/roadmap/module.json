@@ -1,0 +1,69 @@
+{
+  "id": "roadmap",
+  "name": "Roadmap & Timeline",
+  "description": "Interactive quarterly Gantt view, milestone tracking, and cross-list dependency visualization for OpenBoard.",
+  "icon": "icon-roadmap.svg",
+  "button_text": "Open Roadmap Hub",
+  "target_url": "/modules/roadmap/module.html",
+  "version": "1.0.0",
+  "author": "OpenBoard Team",
+  "min_ob_version": "1.0.0",
+  "scope": "board_and_global",
+  "ui_extensions": {
+    "scripts": [
+      "/modules/roadmap/static/workstreamManager.js",
+      "/modules/roadmap/static/milestoneManager.js"
+    ],
+    "styles": [
+      "/modules/roadmap/static/roadmap.css"
+    ],
+    "modals": [
+      "roadmap/templates/modals.html"
+    ],
+    "card_properties": [
+      "roadmap/templates/card_property.html"
+    ],
+    "buttons": [
+      {
+        "id": "btn_workstreams",
+        "slot": "board_header_actions",
+        "label": "Workstreams",
+        "icon": "💼",
+        "action_type": "modal",
+        "onclick": "openWorkstreamManager()",
+        "target_modal_id": "workstreamMgmtDlg",
+        "order": 10
+      },
+      {
+        "id": "btn_milestones",
+        "slot": "board_header_actions",
+        "label": "Milestones",
+        "icon": "🏁",
+        "action_type": "modal",
+        "onclick": "openMilestoneManager()",
+        "target_modal_id": "milestoneMgmtDlg",
+        "order": 20
+      },
+      {
+        "id": "btn_roadmap_view",
+        "slot": "board_header_actions",
+        "label": "Roadmap View",
+        "icon": "🗺️",
+        "action_type": "link",
+        "url_template": "/modules/roadmap/board/{board_dir}",
+        "class": "header-roadmap-btn",
+        "order": 30
+      },
+      {
+        "id": "menu_roadmap_link",
+        "slot": "board_menu",
+        "label": "Roadmap View",
+        "icon": "🗺️",
+        "action_type": "link",
+        "url_template": "/modules/roadmap/board/{board_dir}",
+        "order": 10
+      }
+    ]
+  },
+  "dependencies": []
+}

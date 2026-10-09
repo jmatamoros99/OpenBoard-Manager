@@ -1,0 +1,81 @@
+/* Roadmap & Timeline Module Stylesheet */
+
+/* Header action button for Roadmap View */
+.header-roadmap-btn {
+    background: #28a745;
+    color: white;
+    border: none;
+    padding: 6px 14px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-weight: bold;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    text-decoration: none;
+    font-size: 0.88em;
+    transition: background 0.15s ease;
+}
+
+.header-roadmap-btn:hover {
+    background: #218838;
+    color: white;
+}
+
+/* Responsive collapse for header roadmap button */
+@media (max-width: 1280px) {
+    .header-roadmap-btn .roadmap-text-long {
+        display: none;
+    }
+    .header-roadmap-btn .roadmap-text-short {
+        display: inline !important;
+    }
+}
+
+@media (max-width: 1080px) {
+    .header-roadmap-btn .roadmap-text-long,
+    .header-roadmap-btn .roadmap-text-short {
+        display: none !important;
+    }
+    .header-roadmap-btn {
+        padding: 5px 8px !important;
+    }
+}
+
+@media (max-width: 768px) {
+    .header-roadmap-btn {
+        flex-shrink: 0 !important;
+        display: inline-flex !important;
+    }
+}
+
+/* Workstream dialog item styling */
+.workstream-item-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    background: #ffffff;
+    border: 1px solid var(--border, #dee2e6);
+    border-radius: 4px;
+    margin-bottom: 8px;
+    cursor: grab;
+    transition: box-shadow 0.15s ease;
+}
+
+.workstream-item-card:hover {
+    box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+}
+
+/* Milestone dialog item styling */
+.milestone-item-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    background: #ffffff;
+    border: 1px solid var(--border, #dee2e6);
+    border-radius: 4px;
+    margin-bottom: 8px;
+}

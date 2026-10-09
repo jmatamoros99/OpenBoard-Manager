@@ -1,0 +1,1218 @@
+// ------------------------------------------------------
+// ---- START Roadmap View UI Layout & Render Engine ----
+// ------------------------------------------------------
+
+// Code embeded into HTML file uses "{{ board_dir }}"
+// Code in external library uses window.APP_CONFIG.boardDir
+
+let roadmapActive = false;
+let scaleMultiplier = 90;
+let scaleUnit = 'days';
+let timelineStart = null;
+let timelineEnd = null;
+let cachedStreams = [];
+let cachedMilestones = [];
+let cachedCards = [];
+let activeTargetCard = null;
+let originalCardBackup = null;
+let roadmapZoomMultiplier = 1; // Tracks custom manual slider width multipliers
+let isRoadmapAutoFitActive = true; // Tracks whether auto-fit scaling is handling the layout calculations
+
+const baseUnitWidths = {
+	'days': 50,
+	'weeks': 120,
+	'months': 160,
+	'quarters': 200,
+	'semesters': 260,
+	'years': 320
+};
+
+// Robust Plugin Loader: Safeguards against race conditions on load
+function initializeDayjsPlugins() {
+	if (window.dayjs_plugin_quarterOfYear && typeof dayjs.extend === 'function') {
+		dayjs.extend(window.dayjs_plugin_quarterOfYear);
+		dayjs.extend(window.dayjs_plugin_weekOfYear);
+		dayjs.extend(window.dayjs_plugin_isBetween);
+	} else {
+		console.warn("Day.js plugin load delayed. Retrying core attachment...");
+	}
+}
+
+// Calculate timeline bounds upon time scale or zoom change
+function calculateTimelineBounds() {
+	// 1. Target references for your UI components
+	const customStartInput = document.getElementById('roadmap-start-date');
+	const scaleUnitInput = document.getElementById('roadmap-scale-unit');
+	const scaleMultiplierInput = document.getElementById('roadmap-scale-multiplier');
+
+	// 2. Determine Scale Unit (Check DOM first, then localStorage, then default)
+	if (scaleUnitInput) {
+		scaleUnit = scaleUnitInput.value;
+	} else {
+		scaleUnit = localStorage.getItem('roadmap_custom_scale') || 'days';
+	}
+
+	// Determine Scale Multiplier (Check DOM first, then localStorage fallback, then default to 4)
+	if (scaleMultiplierInput) {
+		scaleMultiplier = parseInt(scaleMultiplierInput.value) || 4;
+	} else {
+		scaleMultiplier = parseInt(localStorage.getItem('roadmap_custom_scale_multiplier')) || 4;
+	}
+
+	// Extra safety layer: Sync the zoom multiplier backup parameter from local storage if available
+	const fallbackZoom = localStorage.getItem('roadmap_custom_zoom');
+	if (fallbackZoom) {
+		roadmapZoomMultiplier = parseFloat(fallbackZoom);
+	}
+
+	// 3. Determine Base Timeline Start Anchor Date
+	let baseStartDate = dayjs(); // Default fallback anchor is Today
+	let chosenDateStr = null;
+
+	if (customStartInput && customStartInput.value) {
+		chosenDateStr = customStartInput.value;
+	} else {
+		chosenDateStr = localStorage.getItem('roadmap_custom_start_date');
+	}
+
+	if (chosenDateStr) {
+		baseStartDate = dayjs(chosenDateStr);
+	}
+
+	// 4. Calculate Timeline Bounds dynamically based on the chosen From date anchor
+	switch(scaleUnit) {
+		case 'days':
+			timelineStart = baseStartDate.startOf('day');
+			timelineEnd = timelineStart.add(scaleMultiplier - 1, 'day').endOf('day');
+			break;
+		case 'weeks':
+			timelineStart = baseStartDate.startOf('week');
+			timelineEnd = timelineStart.add(scaleMultiplier - 1, 'week').endOf('week');
+			break;
+		case 'months':
+			timelineStart = baseStartDate.startOf('month');
+			timelineEnd = timelineStart.add(scaleMultiplier - 1, 'month').endOf('month');
+			break;
+		case 'quarters':
+			timelineStart = baseStartDate.startOf('quarter');
+			timelineEnd = timelineStart.add(scaleMultiplier - 1, 'quarter').endOf('quarter');
+			break;
+		case 'semesters':
+			timelineStart = baseStartDate.month() < 6 ? baseStartDate.month(0).startOf('month') : baseStartDate.month(6).startOf('month');
+			timelineEnd = timelineStart.add((scaleMultiplier * 6) - 1, 'month').endOf('month');
+			break;
+		case 'years':
+			timelineStart = baseStartDate.startOf('year');
+			timelineEnd = timelineStart.add(scaleMultiplier - 1, 'year').endOf('year');
+			break;
+	}
+}
+
+// Clean Scraper: Sanitizes data structures against literal string values like "None"
+// and aligns perfectly with camelCase DOM elements on the board view.
+function scrapeCardsFromDOM() {
+	cachedCards = [];
+	document.querySelectorAll('.card').forEach(el => {
+		const cId = el.getAttribute('data-id');
+		if (!cId) return;
+		
+		// Helper to normalize string values from raw data fields
+		const cleanAttr = (attr) => {
+			const val = el.getAttribute(attr);
+			return (val === null || val === undefined || val === 'None' || val === 'none' || val === '') ? '' : val;
+		};
+
+		cachedCards.push({
+			id: cId,
+			filename: el.getAttribute('data-file') || '',
+			title: el.getAttribute('data-title') || 'Untitled Card',
+			
+			// ADJUSTED HERE: Mapping directly to your exact layout attributes
+			start_date: cleanAttr('data-start-date') || cleanAttr('data-startDate'), 
+			deadline: cleanAttr('data-deadline'),
+			duration: el.getAttribute('data-duration') || '0d',
+			progress: el.getAttribute('data-progress') || '0',
+			workstream_id: cleanAttr('data-workstream-id') || cleanAttr('data-workstream') || '0',
+			
+			listDir: el.getAttribute('data-list-dir') || ''
+		});
+	});
+}
+
+// Open roadmap modal and load data
+async function openRoadmapModal() {
+	// 1. Safe invoke plugin registration
+	initializeDayjsPlugins();
+
+	const modalEl = document.getElementById('roadmap-modal');
+	if (modalEl) {
+		modalEl.style.display = (window.APP_CONFIG && window.APP_CONFIG.isStandalone) ? 'flex' : 'block';
+	}
+	// FIX: Kill the main browser scrollbar while the modal is open 100% screen!
+	document.body.style.overflow = 'hidden';
+	
+	roadmapActive = true;
+	
+	// 2. Read context attributes safely
+	scrapeCardsFromDOM();
+
+	// ========================================================
+	// HYDRATE TOOLBAR FIELDS FROM LOCALSTORAGE (PERSISTENCE)
+	// ========================================================
+	const startDateInput = document.getElementById('roadmap-start-date');
+	const scaleSelectInput = document.getElementById('roadmap-scale-unit');
+	const scaleMultiplierInput = document.getElementById('roadmap-scale-multiplier');
+	const zoomSliderInput = document.getElementById('roadmap-zoom-slider');
+
+	// A. Sync Start Date Picker
+	if (startDateInput) {
+		const savedDate = localStorage.getItem('roadmap_custom_start_date');
+		startDateInput.value = savedDate ? savedDate : dayjs().format('YYYY-MM-DD');
+	}
+
+	// B. Sync Scale View Dropdown Selection (FIXED)
+	if (scaleSelectInput) {
+		const savedScale = localStorage.getItem('roadmap_custom_scale');
+		if (savedScale) {
+			scaleSelectInput.value = savedScale;
+			scaleUnit = savedScale; 
+		}
+	}
+
+	// B2. Sync Scale Multiplier Number Input (NEW)
+	if (scaleMultiplierInput) {
+		const savedMultiplier = localStorage.getItem('roadmap_custom_scale_multiplier');
+		if (savedMultiplier) {
+			scaleMultiplierInput.value = savedMultiplier;
+			scaleMultiplier = parseInt(savedMultiplier) || 4;
+		}
+	}
+
+	// C. Sync Zoom Slider
+	if (zoomSliderInput) {
+		const savedZoom = localStorage.getItem('roadmap_custom_zoom');
+		if (savedZoom) {
+			zoomSliderInput.value = savedZoom;
+			roadmapZoomMultiplier = parseFloat(savedZoom);
+		}
+	}
+	// ========================================================
+	
+	const bDir = window.APP_CONFIG.boardDir;
+	
+	try {
+		const fetchPromises = [
+			fetch(`/api/workstreams/load/${bDir}`).then(r => r.json()),
+			fetch(`/api/milestones/load/${bDir}`).then(r => r.json())
+		];
+
+		if (cachedCards.length === 0) {
+			fetchPromises.push(fetch(`/api/board/data/${bDir}`).then(r => r.json()));
+		}
+
+		const results = await Promise.all(fetchPromises);
+		const resStreams = results[0];
+		const resMilestones = results[1];
+		const resBoardData = results[2];
+
+		if (resBoardData && resBoardData.lists && cachedCards.length === 0) {
+			resBoardData.lists.forEach(l => {
+				(l.cards || []).forEach(c => {
+					const meta = c.meta || {};
+					const cleanVal = (val) => (!val || val === 'None' || val === 'none') ? '' : val;
+					cachedCards.push({
+						id: c.id,
+						filename: c.filename || '',
+						title: c.title || 'Untitled Card',
+						start_date: cleanVal(c.start_date || meta.start_date || meta.startDate),
+						deadline: cleanVal(c.deadline || meta.deadline),
+						duration: c.duration || meta.duration || '0d',
+						progress: c.progress || meta.progress || '0',
+						workstream_id: cleanVal(c.workstream_id || meta.workstream_id || meta.workstream || '0'),
+						listDir: l.dir
+					});
+				});
+			});
+		}
+		
+		cachedStreams = resStreams.streams || [];
+		cachedStreams.sort((a,b) => a.index - b.index);
+		cachedMilestones = resMilestones.milestones || [];
+		
+		// This will now parse the newly initialized states securely!
+		renderRoadmapView();
+	} catch(err) {
+		console.error("Failed loading configuration attributes:", err);
+	}
+}
+
+// Close roadmap modal
+function closeRoadmapModal() {
+	if (window.APP_CONFIG && window.APP_CONFIG.isStandalone) {
+		window.location.href = `/board/${window.APP_CONFIG.boardDir}`;
+		return;
+	}
+	const modalEl = document.getElementById('roadmap-modal');
+	if (modalEl) modalEl.style.display = 'none';
+	// FIX: Restore the standard Kanban board scrollbar when exiting!
+	document.body.style.overflow = '';
+	
+	roadmapActive = false;
+	if (activeTargetCard) resetActiveCardState();
+}
+
+// Refresh modal upon time scale change
+function changeRoadmapScale() {
+	if (roadmapActive) renderRoadmapView();
+}
+
+// Render roadmap view
+function renderRoadmapView() {
+	calculateTimelineBounds();
+	
+	const gridCanvas = document.getElementById('roadmap-timeline-grid');
+	if (!gridCanvas) return;
+	gridCanvas.innerHTML = '';
+	
+	const columnsArray = generateTimelineColumns();
+	const totalColsCount = columnsArray.length;
+
+	// --- NEW MULTIPLIER AND AUTO-FIT MATHEMATICAL SIZING ENGINE ---
+	let cellWidth = baseUnitWidths[scaleUnit] || 100;
+
+	if (isRoadmapAutoFitActive) {
+		// Find out exactly how many horizontal pixels are left on the screen workspace surface area container bounds
+		const scrollCanvasEl = document.getElementById('roadmap-scroll-canvas');
+		if (scrollCanvasEl) {
+			const viewportAvailableWidth = scrollCanvasEl.clientWidth;
+			// Subtract the 250px sticky left column title strip channel size margin framework footprint constraints
+			const usableTimelineWidth = Math.max(100, viewportAvailableWidth - 250);
+			
+			// Generate equal pixel chunks across total generated column lists counts elements
+			cellWidth = Math.floor(usableTimelineWidth / totalColsCount);
+			
+			// Enforce safe structural fallback width boundaries so cells never clip or distort text tracking layouts
+			const minAllowedWidths = { days: 60, weeks: 80, months: 100, quarters: 120, semesters: 140, years: 160 };
+			const minimumLimit = minAllowedWidths[scaleUnit] || 80;
+			if (cellWidth < minimumLimit) {
+				cellWidth = minimumLimit;
+			}
+		}
+	} else {
+		// Apply slider step width multiplier transformations directly to standard baseline sizes variables definitions
+		cellWidth = cellWidth * roadmapZoomMultiplier;
+	}
+	// --- END DYNAMIC LAYOUT CALCULATION ENGINE ---
+
+	// Lock canvas explicit pixel lengths footprint calculations safely
+	const totalWidth = (totalColsCount * cellWidth) + 250;
+	gridCanvas.style.width = `${totalWidth}px`;
+	
+	// The rest of your function remains exactly identical!
+	renderCalendarHeader(columnsArray, cellWidth, gridCanvas);
+	
+	renderMilestoneLane("Global Milestones", "0", "#e9ecef", columnsArray, cellWidth, gridCanvas, false);
+	
+	cachedStreams.forEach(stream => {
+		renderMilestoneLane(`${stream.title} (Milestones)`, stream.id, stream.color, columnsArray, cellWidth, gridCanvas, true);
+		renderWorkstreamCardLane(stream, columnsArray, cellWidth, gridCanvas);
+	});
+	
+	renderUnassignedSidebar();
+}
+
+// Generate roadmap columns
+function generateTimelineColumns() {
+	let cols = [];
+	let current = dayjs(timelineStart);
+	
+	while(current.isBefore(timelineEnd) || current.isSame(timelineEnd, 'day')) {
+		if (scaleUnit === 'days') {
+			cols.push({ label: current.format('DD'), subtitle: current.format('MMM'), start: current.startOf('day'), end: current.endOf('day') });
+			current = current.add(1, 'day');
+		} else if (scaleUnit === 'weeks') {
+			// NATIVE WEEK CALCULATION: Bypasses dayjs plugin dependencies entirely
+			const tempDate = new Date(current.valueOf());
+			tempDate.setHours(0, 0, 0, 0);
+			// Thursday in current week decides the year.
+			tempDate.setDate(tempDate.getDate() + 3 - (tempDate.getDay() + 6) % 7);
+			// January 4 is always in week 1.
+			const week1 = new Date(tempDate.getFullYear(), 0, 4);
+			// Adjust to Thursday in week 1 and calculate number of weeks from ceils
+			const weekNum = 1 + Math.round(((tempDate.getTime() - week1.getTime()) / 86400000 - 3 + (week1.getDay() + 6) % 7) / 7);
+			
+			cols.push({ 
+				label: `W${weekNum}`, 
+				subtitle: current.format('MMM YY'), 
+				start: current.startOf('week'), 
+				end: current.endOf('week') 
+			});
+			current = current.add(1, 'week');
+		} else if (scaleUnit === 'months') {
+			cols.push({ label: current.format('MMMM'), subtitle: current.format('YYYY'), start: current.startOf('month'), end: current.endOf('month') });
+			current = current.add(1, 'month');
+		} else if (scaleUnit === 'quarters') {
+			cols.push({ label: `Q${current.quarter()}`, subtitle: current.format('YYYY'), start: current.startOf('quarter'), end: current.endOf('quarter') });
+			current = current.add(1, 'quarter');
+		} else if (scaleUnit === 'semesters') {
+			const sem = current.month() < 6 ? 'S1' : 'S2';
+			cols.push({ label: sem, subtitle: current.format('YYYY'), start: current.month() < 6 ? current.month(0).startOf('month') : current.month(6).startOf('month'), end: current.month() < 6 ? current.month(5).endOf('month') : current.month(11).endOf('month') });
+			current = current.add(6, 'month');
+		} else if (scaleUnit === 'years') {
+			cols.push({ label: current.format('YYYY'), subtitle: 'Year', start: current.startOf('year'), end: current.endOf('year') });
+			current = current.add(1, 'year');
+		}
+	}
+	return cols;
+}
+
+// Render calendar header
+function renderCalendarHeader(cols, cellWidth, canvas) {
+	const headerRow = document.createElement('div');
+	headerRow.style = "position: relative; width: 100%; height: 45px; border-bottom: 1px solid #dee2e6; background: #f8f9fa; z-index: 30;";
+
+	const cornerBlock = document.createElement('div');
+	cornerBlock.style = "position: sticky; left: 0; width: 250px; min-width: 250px; height: 100%; padding: 12px; background: #f8f9fa; border-right: 1px solid #dee2e6; font-weight: bold; font-size: 15px; color: #495057; box-sizing: border-box; z-index: 40; display: flex; align-items: center;";
+	cornerBlock.innerText = "Workstream Channels";
+	headerRow.appendChild(cornerBlock);
+
+	const datesContainer = document.createElement('div');
+	datesContainer.style = "position: absolute; left: 250px; top: 0; right: 0; height: 100%;";
+
+	cols.forEach((c, idx) => {
+		const colHeader = document.createElement('div');
+		colHeader.style = `position: absolute; left: ${idx * cellWidth}px; width: ${cellWidth}px; padding: 6px 0; text-align: center; font-size: 11px; border-right: 1px solid #dee2e6; box-sizing: border-box; height: 100%;`;
+		colHeader.innerHTML = `
+			<div style="font-weight:bold; color:#343a40; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${c.label}</div>
+			<div style="font-size:9px; color:#6c757d; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${c.subtitle || ''}</div>
+		`;
+		datesContainer.appendChild(colHeader);
+	});
+
+	headerRow.appendChild(datesContainer);
+	canvas.appendChild(headerRow);
+}
+
+// Milestones Sub-Engine: Displays name directly right of the icon pin
+function renderMilestoneLane(title, streamId, color, cols, cellWidth, canvas, isSubMilestone) {
+	// 1. Filter lane milestones cleanly
+	const laneMilestones = cachedMilestones.filter(m => {
+		if (String(streamId) === "0") {
+			return !m.workstream_ID || m.workstream_ID === "0" || m.workstream_ID.toLowerCase() === 'none';
+		} else {
+			return String(m.workstream_ID) === String(streamId);
+		}
+	});
+
+	// Sort left to right chronologically
+	laneMilestones.sort((a, b) => dayjs(a.target_date).unix() - dayjs(b.target_date).unix());
+
+	// 2. Base track row wrapper element (ADDED display: flex to prevent collapse)
+	const rowWrapper = document.createElement('div');
+	rowWrapper.style = `display: flex; position: relative; width: 100%; border-bottom: 1px solid #dee2e6; background: #fafafa; box-sizing: border-box;`;
+
+	// --- FIX APPLIED HERE ---
+	// Removed absolute positioning, left position: sticky active, and enforced strict z-index clipping bounds
+	const labelBlock = document.createElement('div');
+	labelBlock.style = `position: sticky; left: 0; width: 250px; min-width: 250px; padding: 0 12px; background: #fafafa; border-right: 1px solid #dee2e6; font-size: 14px; font-style: italic; color: #6c757d; display: flex; align-items: center; border-left: 5px solid ${color || '#dee2e6'}; box-sizing: border-box; z-index: 20; height: 100%;`;
+	labelBlock.innerText = isSubMilestone ? `  ↳ Milestones` : title;
+	rowWrapper.appendChild(labelBlock);
+
+	// Right track canvas element (CHANGED position from absolute to relative + flex layout compatibility)
+	const track = document.createElement('div');
+	track.style = `position: relative; flex-grow: 1; height: 100%; box-sizing: border-box; overflow: visible;`;
+
+	// Render background column grids guides
+	cols.forEach((c, idx) => {
+		const bgGuide = document.createElement('div');
+		bgGuide.style = `position: absolute; left: ${idx * cellWidth}px; width: ${cellWidth}px; top: 0; bottom: 0; border-right: 1px solid #e9ecef; box-sizing: border-box; pointer-events: none; z-index: 1;`;
+		track.appendChild(bgGuide);
+	});
+
+	// 3. TRACK AND STACK COLLIDING ELEMENTS PLACEMENTS
+	const milestoneSlots = []; 
+	let maxSlotUsed = 0;
+
+	laneMilestones.forEach(milestone => {
+		// Enforce parsing standard time formats directly
+		const mDate = dayjs(milestone.target_date);
+		if (mDate.isBefore(timelineStart) || mDate.isAfter(timelineEnd)) return;
+
+		// HARMONIZED POSITIONING CORRECTION:
+		const midDayTime = mDate.hour(12).minute(0).second(0);
+		const milesX = calculateHorizontalOffset(midDayTime, cols, cellWidth);
+
+		// Anti-overlap dimensional spacing footprint checking rules
+		const estimatedWidth = 120; 
+		const leftEdgePixel = milesX - 10;
+		const rightEdgePixel = milesX + estimatedWidth;
+
+		let assignedSlot = 0;
+		while (true) {
+			if (milestoneSlots[assignedSlot] === undefined || milestoneSlots[assignedSlot] < leftEdgePixel) {
+				milestoneSlots[assignedSlot] = rightEdgePixel;
+				break;
+			}
+			assignedSlot++;
+		}
+		if (assignedSlot > maxSlotUsed) maxSlotUsed = assignedSlot;
+
+		// Create milestone anchor nodes
+		const milestoneEl = document.createElement('div');
+		const topYPosition = 18 + (assignedSlot * 24);
+		
+		milestoneEl.style = `position: absolute; left: ${milesX}px; top: ${topYPosition}px; transform: translateY(-50%); display: flex; align-items: center; gap: 6px; z-index: 15; cursor: pointer; white-space: nowrap;`;
+		milestoneEl.title = `${milestone.milestone_name || 'Milestone'}\nDate: ${mDate.format('YYYY-MM-DD')}`;
+
+		const diamond = document.createElement('div');
+		diamond.style = "width: 12px; height: 12px; background: #ffc107; border: 1px solid #d39e00; transform: translateX(-6px) rotate(45deg); flex-shrink: 0; box-shadow: 0 1px 3px rgba(0,0,0,0.1);";
+
+		const textLabel = document.createElement('span');
+		textLabel.style = "font-size: 11px; font-weight: 600; color: #495057; background: rgba(255,255,255,0.9); padding: 1px 4px; border-radius: 3px; border: 1px solid #ced4da; box-shadow: 0 1px 2px rgba(0,0,0,0.05); margin-left: -3px;";
+		textLabel.innerText = milestone.milestone_name || 'Untitled';
+
+		milestoneEl.appendChild(diamond);
+		milestoneEl.appendChild(textLabel);
+		
+		if (typeof attachMilestoneInteractionListeners === 'function') {
+			attachMilestoneInteractionListeners(milestoneEl, milestone);
+		}
+
+		track.appendChild(milestoneEl);
+	});
+
+	// Expand lane vertically depending on how many stacked collision lanes are active
+	const totalLaneHeightNeeded = 36 + (maxSlotUsed * 24);
+	rowWrapper.style.height = `${totalLaneHeightNeeded}px`;
+
+	rowWrapper.appendChild(track);
+	canvas.appendChild(rowWrapper);
+}
+
+// Calculate card horizontal offset when time scale is not Days
+function calculateHorizontalOffset(targetDate, cols, cellWidth) {
+	const totalCols = cols.length;
+	if (targetDate.isBefore(cols[0].start)) return 0;
+	if (targetDate.isAfter(cols[totalCols - 1].end)) return totalCols * cellWidth;
+	
+	for (let i = 0; i < totalCols; i++) {
+		const col = cols[i];
+		if ((targetDate.isAfter(col.start) || targetDate.isSame(col.start, 'day')) && 
+			(targetDate.isBefore(col.end) || targetDate.isSame(col.end, 'day'))) {
+			
+			const totalDays = col.end.diff(col.start, 'day') + 1;
+			const currentOffsetDays = targetDate.diff(col.start, 'day');
+			const ratio = totalDays > 1 ? (currentOffsetDays / totalDays) : 0;
+			
+			return (i * cellWidth) + (ratio * cellWidth);
+		}
+	}
+	return 0;
+}
+
+// Calculate date from horizontal offset in a lane
+function calculateDateFromOffset(offsetPx, cols, cellWidth) {
+	const totalCols = cols.length;
+	let colIndex = Math.floor(offsetPx / cellWidth);
+	
+	if (colIndex < 0) colIndex = 0;
+	if (colIndex >= totalCols) colIndex = totalCols - 1;
+	
+	const col = cols[colIndex];
+	const remainderPx = offsetPx % cellWidth;
+	const ratio = Math.max(0, Math.min(1, remainderPx / cellWidth));
+	const totalDays = col.end.diff(col.start, 'day') + 1;
+	const addedDays = Math.floor(ratio * totalDays);
+	
+	return col.start.add(addedDays, 'day').format('YYYY-MM-DD');
+}
+
+// Sidebar Accordion Engine: Looks at your actual .list column nodes and extracts titles from input values
+function renderUnassignedSidebar() {
+	const accordion = document.getElementById('roadmap-unassigned-accordion');
+	accordion.innerHTML = '';
+	
+	const backlogCards = cachedCards.filter(c => {
+		const hasValidWorkstream = c.workstream_id && c.workstream_id !== "0" && c.workstream_id.toLowerCase() !== 'none';
+		const hasDates = c.start_date && c.start_date !== 'None' && c.deadline && c.deadline !== 'None';
+		return !(hasValidWorkstream && hasDates);
+	});
+	
+	document.getElementById('unassigned-counter').innerText = backlogCards.length;
+	
+	const listElements = document.querySelectorAll('.list');
+	const listsMap = {};
+	
+	listElements.forEach(container => {
+		const dir = container.getAttribute('data-dir');
+		if (!dir) return;
+		const titleInput = container.querySelector('.list-title');
+		const titleText = titleInput ? titleInput.value : 'Board List';
+		listsMap[dir] = { name: titleText, cards: [] };
+	});
+	
+	backlogCards.forEach(card => {
+		if (listsMap[card.listDir]) {
+			listsMap[card.listDir].cards.push(card);
+		}
+	});
+	
+	Object.keys(listsMap).forEach(key => {
+		const group = listsMap[key];
+		if (group.cards.length === 0) return;
+		
+		const details = document.createElement('details');
+		details.style = "margin-bottom: 6px; background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 4px; overflow: hidden;";
+		details.open = true;
+		
+		const summary = document.createElement('summary');
+		summary.style = "padding: 8px 12px; font-size: 12px; font-weight: bold; color: #495057; cursor: pointer; background: #e9ecef; user-select: none;";
+		summary.innerText = `${group.name} (${group.cards.length})`;
+		details.appendChild(summary);
+		
+		const cardBox = document.createElement('div');
+		cardBox.style = "padding: 8px; display: flex; flex-direction: column; gap: 6px; background: #ffffff;";
+		
+		group.cards.forEach(card => {
+			const el = document.createElement('div');
+			el.className = "roadmap-sidebar-draggable-item";
+			el.setAttribute('data-card-id', card.id);
+			el.style = "padding: 8px; background: #ffffff; border: 1px solid #ced4da; border-radius: 4px; font-size: 11px; cursor: grab; box-shadow: 0 1px 3px rgba(0,0,0,0.05); font-weight: 500; color: #212529;";
+			el.innerText = card.title;
+			
+			el.draggable = true;
+			el.addEventListener('dragstart', (e) => {
+				e.dataTransfer.setData('text/plain', card.id);
+				e.dataTransfer.effectAllowed = "move";
+				el.style.opacity = '0.4';
+			});
+			
+			el.addEventListener('dragend', () => { el.style.opacity = '1'; });
+			cardBox.appendChild(el);
+		});
+		
+		details.appendChild(cardBox);
+		accordion.appendChild(details);
+	});
+	
+	attachTimelineDragOverTargets();
+}
+
+// Attach timeline drag over targets
+function attachTimelineDragOverTargets() {
+	document.querySelectorAll('.roadmap-drop-lane').forEach(lane => {
+		lane.addEventListener('dragover', (e) => {
+			e.preventDefault();
+			lane.style.background = "rgba(40, 167, 69, 0.05)";
+		});
+		lane.addEventListener('dragleave', () => { lane.style.background = "transparent"; });
+		lane.addEventListener('drop', (e) => {
+			e.preventDefault();
+			lane.style.background = "transparent";
+			const cardId = e.dataTransfer.getData('text/plain');
+			const streamId = lane.getAttribute('data-stream-id');
+			if (cardId && streamId) openScheduleModal(cardId, streamId);
+		});
+	});
+}
+
+// Attach card interaction listeners
+function attachCardInteractionListeners(cardEl, cardData) {
+	cardEl.addEventListener('click', function(e) {
+		e.stopPropagation();
+		if (activeTargetCard && activeTargetCard !== cardEl) resetActiveCardState();
+		
+		activeTargetCard = cardEl;
+		originalCardBackup = {
+			start_date: cardData.start_date,
+			deadline: cardData.deadline,
+			left: cardEl.style.left,
+			width: cardEl.style.width
+		};
+		
+		cardEl.style.background = "#fff3cd";
+		cardEl.style.border = "2px solid #ffc107";
+		const bannerEl = document.getElementById('roadmap-instruction-banner') || document.getElementById('gantt-instruction-banner');
+		if (bannerEl) bannerEl.style.display = 'block';
+		window.addEventListener('keydown', handleRoadmapKeyboardEvents);
+	});
+
+	let isDragging = false;
+	let clickStartX = 0;
+	let initialOffsetLeft = 0;
+
+	cardEl.addEventListener('mousedown', function(e) {
+		if (!activeTargetCard || activeTargetCard !== cardEl) return;
+		isDragging = true;
+		clickStartX = e.clientX;
+		initialOffsetLeft = parseInt(cardEl.style.left) || 0;
+		e.preventDefault();
+	});
+
+	window.addEventListener('mousemove', function(e) {
+		if (!isDragging || !activeTargetCard) return;
+		const deltaX = e.clientX - clickStartX;
+		const targetLeftPx = initialOffsetLeft + deltaX;
+		activeTargetCard.style.left = `${targetLeftPx}px`;
+		
+		const cols = generateTimelineColumns();
+		const cellWidth = baseUnitWidths[scaleUnit] || 100;
+		const elWidth = parseInt(activeTargetCard.style.width) || 0;
+		
+		cardData.start_date = calculateDateFromOffset(targetLeftPx, cols, cellWidth);
+		cardData.deadline = calculateDateFromOffset(targetLeftPx + elWidth, cols, cellWidth);
+		activeTargetCard.querySelector('.card-title-text').innerText = `(${cardData.start_date} -> ${cardData.deadline})`;
+	});
+
+	window.addEventListener('mouseup', () => { if (isDragging) isDragging = false; });
+}
+
+// Handle roadmap keyboard events
+function DUPLICATED_handleRoadmapKeyboardEvents(e) {
+	if (!activeTargetCard) return;
+	const cellWidth = baseUnitWidths[scaleUnit] || 100;
+	const currentLeft = parseInt(activeTargetCard.style.left) || 0;
+	const cardId = activeTargetCard.getAttribute('data-card-id');
+	const cardObj = cachedCards.find(c => c.id === cardId);
+	const offsetShift = scaleUnit === 'days' ? cellWidth : 12;
+
+	if (e.key === "ArrowLeft") {
+		e.preventDefault();
+		activeTargetCard.style.left = `${currentLeft - offsetShift}px`;
+		syncCardKeyboardDates(cardObj);
+	} else if (e.key === "ArrowRight") {
+		e.preventDefault();
+		activeTargetCard.style.left = `${currentLeft + offsetShift}px`;
+		syncCardKeyboardDates(cardObj);
+	} else if (e.key === "Escape") {
+		e.preventDefault();
+		cancelRoadmapCardModifications(cardObj);
+	} else if (e.key === "Enter") {
+		e.preventDefault();
+		saveRoadmapCardModifications(cardObj);
+	}
+}
+
+// Synchronize card dates when moving with beyboard
+function syncCardKeyboardDates(cardObj) {
+	const cols = generateTimelineColumns();
+	const cellWidth = baseUnitWidths[scaleUnit] || 100;
+	const currentLeft = parseInt(activeTargetCard.style.left) || 0;
+	const elWidth = parseInt(activeTargetCard.style.width) || 0;
+	cardObj.start_date = calculateDateFromOffset(currentLeft, cols, cellWidth);
+	cardObj.deadline = calculateDateFromOffset(currentLeft + elWidth, cols, cellWidth);
+	activeTargetCard.querySelector('.card-title-text').innerText = `(${cardObj.start_date} -> ${cardObj.deadline})`;
+}
+
+// Reset active card state when move canceled
+function resetActiveCardState() {
+	if (!activeTargetCard) return;
+	activeTargetCard.style.background = "#ffffff";
+	activeTargetCard.style.border = "1px solid #ced4da";
+	const bannerEl = document.getElementById('roadmap-instruction-banner') || document.getElementById('gantt-instruction-banner');
+	if (bannerEl) bannerEl.style.display = 'none';
+	window.removeEventListener('keydown', handleRoadmapKeyboardEvents);
+}
+
+// Cancel card move (dates)
+function cancelRoadmapCardModifications(cardObj) {
+	if (!activeTargetCard || !originalCardBackup) return;
+	cardObj.start_date = originalCardBackup.start_date;
+	cardObj.deadline = originalCardBackup.deadline;
+	resetActiveCardState();
+	activeTargetCard = null;
+	renderRoadmapView();
+}
+
+// Save card move (dates)
+async function saveRoadmapCardModifications(cardObj) {
+	if (!activeTargetCard) return;
+	const boardDir = window.APP_CONFIG.boardDir;
+	
+	try {
+		const res = await fetch(`/api/card/update_roadmap/${boardDir}/${cardObj.listDir}/${cardObj.id}`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ start_date: cardObj.start_date, deadline: cardObj.deadline })
+		}).then(r => r.json());
+		
+		if (res.status === "success") {
+			const mainDomNode = document.getElementById(`card-${cardObj.id}`);
+			if (mainDomNode) {
+				mainDomNode.setAttribute('data-start-date', cardObj.start_date);
+				mainDomNode.setAttribute('data-deadline', cardObj.deadline);
+			}
+			resetActiveCardState();
+			activeTargetCard = null;
+			renderRoadmapView();
+		} else {
+			alert("Error syncing data attributes: " + res.message);
+		}
+	} catch(err) { console.error(err); }
+}
+
+// Open the dates modal when a card is dropped into the timeline
+function openScheduleModal(cardId, streamId) {
+	document.getElementById('schedule-card-id').value = cardId;
+	document.getElementById('schedule-stream-id').value = streamId;
+	document.getElementById('schedule-start-date').value = dayjs().format('YYYY-MM-DD');
+	document.getElementById('schedule-end-date').value = dayjs().add(7, 'day').format('YYYY-MM-DD');
+	document.getElementById('roadmap-schedule-modal').style.display = 'flex';
+}
+
+// Close the dates modal
+function closeScheduleModal() { document.getElementById('roadmap-schedule-modal').style.display = 'none'; }
+
+// Save the dates modal values
+async function saveScheduleModalValues() {
+	const cardId = document.getElementById('schedule-card-id').value;
+	const streamId = document.getElementById('schedule-stream-id').value;
+	const startDate = document.getElementById('schedule-start-date').value;
+	const endDate = document.getElementById('schedule-end-date').value;
+	
+	if (!startDate || !endDate) { alert("Start and end dates are required."); return; }
+	
+	const cardObj = cachedCards.find(c => c.id === cardId);
+	const boardDir = window.APP_CONFIG.boardDir;
+	
+	try {
+		const res = await fetch(`/api/card/update_roadmap/${boardDir}/${cardObj.listDir}/${cardId}`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ workstream_id: streamId, start_date: startDate, deadline: endDate })
+		}).then(r => r.json());
+		
+		if (res.status === "success") {
+			cardObj.workstream_id = streamId;
+			cardObj.start_date = startDate;
+			cardObj.deadline = endDate;
+			
+			const rootNode = document.getElementById(`card-${cardId}`);
+			if (rootNode) {
+				rootNode.setAttribute('data-workstream-id', streamId);
+				rootNode.setAttribute('data-start-date', startDate);
+				rootNode.setAttribute('data-deadline', endDate);
+			}
+			closeScheduleModal();
+			renderRoadmapView();
+		} else { alert("Error saving properties: " + res.message); }
+	} catch(err) { console.error(err); }
+}
+
+// ----------------------------------------------------
+// ---- END Roadmap View UI Layout & Render Engine ----
+// ----------------------------------------------------
+
+// ----------------------------------------------
+// ---- START Roadmap View Interaction Layer ----
+// ----------------------------------------------
+
+/**
+ * Scroll-Safe Sidebar Engine:
+ * Forces lists to boot collapsed, prevents layout compression clipping,
+ * and enables native independent scrolling tracking.
+ */
+function renderUnassignedSidebar() {
+	const accordion = document.getElementById('roadmap-unassigned-accordion');
+	if (!accordion) return;
+	accordion.innerHTML = '';
+	
+	// 1. Filter out unassigned cards accurately
+	const backlogCards = cachedCards.filter(c => {
+		const hasValidWorkstream = c.workstream_id && c.workstream_id !== "0" && c.workstream_id.toLowerCase() !== 'none';
+		const hasDates = c.start_date && c.deadline;
+		return !(hasValidWorkstream && hasDates);
+	});
+	
+	document.getElementById('unassigned-counter').innerText = backlogCards.length;
+	
+	// 2. Read live board column containers
+	const listsMap = {};
+	const listElements = document.querySelectorAll('.list');
+	
+	listElements.forEach(container => {
+		const dir = container.getAttribute('data-dir');
+		if (!dir) return;
+		const titleInput = container.querySelector('.list-title');
+		const titleText = titleInput ? titleInput.value.trim() : dir;
+		listsMap[dir.trim()] = { name: titleText, cards: [] };
+	});
+	
+	// 3. Populate cards into list buckets with automatic category fallback recovery
+	backlogCards.forEach(card => {
+		if (!card.listDir) return;
+		const targetKey = card.listDir.trim();
+		
+		if (!listsMap[targetKey]) {
+			const cleanListName = targetKey.split('-')[0] || "Unassigned Backlog";
+			listsMap[targetKey] = { name: cleanListName, cards: [] };
+		}
+		
+		listsMap[targetKey].cards.push(card);
+	});
+	
+	// 4. Generate clean HTML structures
+	Object.keys(listsMap).forEach(key => {
+		const group = listsMap[key];
+		if (group.cards.length === 0) return; // Ignore columns with 0 backlog cards
+		
+		const details = document.createElement('details');
+		details.style = "margin-bottom: 8px; background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 4px; overflow: hidden; display: block; width: 100%;";
+		
+		// FIX #1: Force collapsed status on bootup!
+		details.open = false; 
+		
+		const summary = document.createElement('summary');
+		// FIX #2 & #3: Using block padding rules and explicit list-item configuration to keep marker arrows alive
+		summary.style = "padding: 8px 12px; font-size: 12px; font-weight: bold; color: #495057; cursor: pointer; background: #e9ecef; user-select: none; display: list-item; list-style: reset; box-sizing: border-box; width: 100%; outline: none;";
+		summary.innerText = `${group.name} (${group.cards.length})`;
+		details.appendChild(summary);
+		
+		const cardBox = document.createElement('div');
+		cardBox.style = "padding: 8px; display: flex; flex-direction: column; gap: 6px; background: #ffffff; box-sizing: border-box; width: 100%;";
+		
+		group.cards.forEach(card => {
+			const el = document.createElement('div');
+			el.className = "roadmap-sidebar-draggable-item";
+			el.setAttribute('data-card-id', card.id);
+			el.style = "padding: 8px; background: #ffffff; border: 1px solid #ced4da; border-radius: 4px; font-size: 11px; cursor: grab; box-shadow: 0 1px 3px rgba(0,0,0,0.05); font-weight: 500; color: #212529; user-select: none; word-wrap: break-word; overflow-wrap: break-word;";
+			el.innerText = card.title;
+			
+			el.draggable = true;
+			el.addEventListener('dragstart', (e) => {
+				e.dataTransfer.setData('text/plain', card.id);
+				e.dataTransfer.effectAllowed = "move";
+				el.style.opacity = '0.4';
+			});
+			
+			el.addEventListener('dragend', () => { el.style.opacity = '1'; });
+			cardBox.appendChild(el);
+		});
+		
+		details.appendChild(cardBox);
+		accordion.appendChild(details);
+	});
+	
+	// Bind drag over listeners safely
+	attachTimelineDragOverTargets();
+}
+
+function attachTimelineDragOverTargets() {
+	document.querySelectorAll('.roadmap-drop-lane').forEach(lane => {
+		lane.addEventListener('dragover', (e) => {
+			e.preventDefault();
+			lane.style.background = "rgba(40, 167, 69, 0.05)";
+		});
+		lane.addEventListener('dragleave', () => { lane.style.background = "transparent"; });
+		lane.addEventListener('drop', (e) => {
+			e.preventDefault();
+			lane.style.background = "transparent";
+			const cardId = e.dataTransfer.getData('text/plain');
+			const streamId = lane.getAttribute('data-stream-id');
+			if (cardId && streamId) openScheduleModal(cardId, streamId);
+		});
+	});
+}
+
+// Add a global tracker at your script level if not already present
+let selectedRoadmapCardElement = null; 
+
+function attachCardInteractionListeners(cardEl, card) {
+	cardEl.addEventListener('click', function(e) {
+		e.stopPropagation();
+		
+		if (selectedRoadmapCardElement === cardEl) return;
+		
+		if (selectedRoadmapCardElement) {
+			resetRoadmapSelectionState();
+		}
+		
+		selectedRoadmapCardElement = cardEl;
+		activeTargetCard = card;
+		originalCardBackup = { ...card };
+		
+		// Keep selection ring high-profile
+		cardEl.style.boxShadow = "0 0 0 3px #007bff";
+		cardEl.style.zIndex = "1000";
+		
+		// UPDATE BANNER STATE: Switch to high-visibility warning color structure
+		const banner = document.getElementById('gantt-instruction-banner');
+		const text = document.getElementById('gantt-instruction-text');
+		if (banner && text) {
+			banner.style.background = "#fff3cd"; // Warning alert yellow
+			banner.style.borderColor = "#ffeba2";
+			text.innerHTML = "⚠️ <strong>Move the card along the lane and press Enter to save, or Escape to cancel</strong>";
+			text.style.color = "#856404";
+		}
+	});
+
+	cardEl.addEventListener('mousedown', function(e) {
+		if (selectedRoadmapCardElement !== cardEl) return;
+		
+		e.preventDefault();
+		e.stopPropagation();
+		
+		const startMouseX = e.clientX;
+		const initialLeft = parseInt(cardEl.style.left) || 0;
+		const currentWidth = parseInt(cardEl.style.width) || 0;
+		
+		// VISUAL POLISH: Make the active card pop while actively sliding
+		cardEl.style.zIndex = "1005";
+		cardEl.style.boxShadow = "0 0 0 3px #007bff, 0 6px 15px rgba(0,0,0,0.15)";
+		
+		let floatingHUD = document.createElement('div');
+		floatingHUD.className = "gantt-floating-date-hud";
+		floatingHUD.style = `
+			position: absolute;
+			left: ${initialLeft}px;
+			top: -26px;
+			width: ${Math.max(180, currentWidth)}px;
+			background: #212529;
+			color: #ffffff;
+			font-size: 13px;
+			font-weight: bold;
+			font-family: monospace;
+			padding: 4px 8px;
+			border-radius: 4px;
+			box-shadow: 0 4px 10px rgba(0,0,0,0.15);
+			text-align: center;
+			z-index: 10000;
+			pointer-events: none;
+			white-space: nowrap;
+		`;
+		
+		floatingHUD.innerText = `${dayjs(card.start_date).format('YYYY-MM-DD')} ➔ ${dayjs(card.deadline).format('YYYY-MM-DD')}`;
+		cardEl.parentElement.appendChild(floatingHUD);
+
+		function onMouseMove(moveEvent) {
+			const deltaX = moveEvent.clientX - startMouseX;
+			let newLeft = initialLeft + deltaX;
+			if (newLeft < 0) newLeft = 0;
+			
+			cardEl.style.left = `${newLeft}px`;
+			floatingHUD.style.left = `${newLeft}px`;
+			
+			// Calculate new timeline positions
+			const cellWidth = parseInt(document.getElementById('roadmap-scale-multiplier')?.getAttribute('data-cell-width')) || 160;
+			const totalDays = timelineEnd.diff(timelineStart, 'day') + 1;
+			const totalPixels = cardEl.parentElement.clientWidth || (totalDays * (cellWidth / 30));
+			
+			const startRatio = newLeft / totalPixels;
+			const endRatio = (newLeft + currentWidth) / totalPixels;
+			
+			const liveStart = timelineStart.add(Math.round(startRatio * totalDays), 'day');
+			const liveEnd = timelineStart.add(Math.round(endRatio * totalDays), 'day');
+			
+			floatingHUD.innerText = `${liveStart.format('YYYY-MM-DD')} ➔ ${liveEnd.format('YYYY-MM-DD')}`;
+			
+			card.start_date = liveStart.format('YYYY-MM-DD');
+			card.deadline = liveEnd.format('YYYY-MM-DD');
+		}
+
+		function onMouseUp() {
+			document.removeEventListener('mousemove', onMouseMove);
+			document.removeEventListener('mouseup', onMouseUp);
+			
+			if (floatingHUD && floatingHUD.parentNode) {
+				floatingHUD.parentNode.removeChild(floatingHUD);
+			}
+			
+			// VISUAL POLISH: Gracefully revert z-index to standard selection stack depth
+			cardEl.style.zIndex = "1000";
+			cardEl.style.boxShadow = "0 0 0 3px #007bff";
+		}
+
+		document.addEventListener('mousemove', onMouseMove);
+		document.addEventListener('mouseup', onMouseUp);
+	});
+}
+
+// Global cancellation and cleanup state helper function
+function OLD_resetRoadmapSelectionState() {
+	if (selectedRoadmapCardElement) {
+		selectedRoadmapCardElement.style.boxShadow = "";
+		selectedRoadmapCardElement.style.zIndex = "10";
+	}
+	selectedRoadmapCardElement = null;
+	activeTargetCard = null;
+}
+
+function resetRoadmapSelectionState() {
+	if (selectedRoadmapCardElement) {
+		selectedRoadmapCardElement.style.boxShadow = "";
+		selectedRoadmapCardElement.style.zIndex = "10";
+	}
+	selectedRoadmapCardElement = null;
+	activeTargetCard = null;
+
+	// RESET BANNER: Bring look back to original guidance text format
+	const banner = document.getElementById('gantt-instruction-banner');
+	const text = document.getElementById('gantt-instruction-text');
+	if (banner && text) {
+		banner.style.background = "#f8f9fa"; 
+		banner.style.borderColor = "#dee2e6";
+		text.innerHTML = "💡 Click and then drag cards to modify dates.";
+		text.style.color = "#495057";
+	}
+}
+
+function handleRoadmapKeyboardEvents(e) {
+	if (!activeTargetCard) return;
+	const cellWidth = baseUnitWidths[scaleUnit] || 100;
+	const currentLeft = parseInt(activeTargetCard.style.left) || 0;
+	const cardId = activeTargetCard.getAttribute('data-card-id');
+	const cardObj = cachedCards.find(c => c.id === cardId);
+	const offsetShift = scaleUnit === 'days' ? cellWidth : 12;
+
+	if (e.key === "ArrowLeft") {
+		e.preventDefault();
+		activeTargetCard.style.left = `${currentLeft - offsetShift}px`;
+		syncCardKeyboardDates(cardObj);
+	} else if (e.key === "ArrowRight") {
+		e.preventDefault();
+		activeTargetCard.style.left = `${currentLeft + offsetShift}px`;
+		syncCardKeyboardDates(cardObj);
+	} else if (e.key === "Escape") {
+		e.preventDefault();
+		cancelRoadmapCardModifications(cardObj);
+	} else if (e.key === "Enter") {
+		e.preventDefault();
+		saveRoadmapCardModifications(cardObj);
+	}
+}
+
+function syncCardKeyboardDates(cardObj) {
+	const cols = generateTimelineColumns();
+	const cellWidth = baseUnitWidths[scaleUnit] || 100;
+	const currentLeft = parseInt(activeTargetCard.style.left) || 0;
+	const elWidth = parseInt(activeTargetCard.style.width) || 0;
+	cardObj.start_date = calculateDateFromOffset(currentLeft, cols, cellWidth);
+	cardObj.deadline = calculateDateFromOffset(currentLeft + elWidth, cols, cellWidth);
+	activeTargetCard.querySelector('.card-title-text').innerText = `(${cardObj.start_date} -> ${cardObj.deadline})`;
+}
+
+function resetActiveCardState() {
+	if (!activeTargetCard) return;
+	activeTargetCard.style.background = "#ffffff";
+	activeTargetCard.style.border = "1px solid #ced4da";
+	const bannerEl = document.getElementById('roadmap-instruction-banner') || document.getElementById('gantt-instruction-banner');
+	if (bannerEl) bannerEl.style.display = 'none';
+	window.removeEventListener('keydown', handleRoadmapKeyboardEvents);
+}
+
+function cancelRoadmapCardModifications(cardObj) {
+	if (!activeTargetCard || !originalCardBackup) return;
+	cardObj.start_date = originalCardBackup.start_date;
+	cardObj.deadline = originalCardBackup.deadline;
+	resetActiveCardState();
+	activeTargetCard = null;
+	renderRoadmapView();
+}
+
+async function saveRoadmapCardModifications(cardObj) {
+	if (!activeTargetCard) return;
+	const boardDir = window.APP_CONFIG.boardDir;
+	
+	// Call the backend endpoint added in step 1 to persist updates
+	try {
+		const res = await fetch(`/api/card/update_roadmap/${boardDir}/${cardObj.listDir}/${cardObj.id}`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ start_date: cardObj.start_date, deadline: cardObj.deadline })
+		}).then(r => r.json());
+		
+		if (res.status === "success") {
+			const mainDomNode = document.getElementById(`card-${cardObj.id}`);
+			if (mainDomNode) {
+				mainDomNode.setAttribute('data-start-date', cardObj.start_date);
+				mainDomNode.setAttribute('data-deadline', cardObj.deadline);
+			}
+			resetActiveCardState();
+			activeTargetCard = null;
+			renderRoadmapView();
+		} else {
+			alert("Error syncing data attributes: " + res.message);
+		}
+	} catch(err) { console.error(err); }
+}
+
+function openScheduleModal(cardId, streamId) {
+	document.getElementById('schedule-card-id').value = cardId;
+	document.getElementById('schedule-stream-id').value = streamId;
+	document.getElementById('schedule-start-date').value = dayjs().format('YYYY-MM-DD');
+	document.getElementById('schedule-end-date').value = dayjs().add(7, 'day').format('YYYY-MM-DD');
+	document.getElementById('roadmap-schedule-modal').style.display = 'flex';
+}
+
+function closeScheduleModal() { document.getElementById('roadmap-schedule-modal').style.display = 'none'; }
+
+async function saveScheduleModalValues() {
+	const cardId = document.getElementById('schedule-card-id').value;
+	const streamId = document.getElementById('schedule-stream-id').value;
+	const startDate = document.getElementById('schedule-start-date').value;
+	const endDate = document.getElementById('schedule-end-date').value;
+	
+	if (!startDate || !endDate) { alert("Start and end dates are required."); return; }
+	
+	const cardObj = cachedCards.find(c => c.id === cardId);
+	const boardDir = window.APP_CONFIG.boardDir;
+	
+	try {
+		const res = await fetch(`/api/card/update_roadmap/${boardDir}/${cardObj.listDir}/${cardId}`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ workstream_id: streamId, start_date: startDate, deadline: endDate })
+		}).then(r => r.json());
+		
+		if (res.status === "success") {
+			cardObj.workstream_id = streamId;
+			cardObj.start_date = startDate;
+			cardObj.deadline = endDate;
+			
+			const rootNode = document.getElementById(`card-${cardId}`);
+			if (rootNode) {
+				rootNode.setAttribute('data-workstream-id', streamId);
+				rootNode.setAttribute('data-start-date', startDate);
+				rootNode.setAttribute('data-deadline', endDate);
+			}
+			closeScheduleModal();
+			renderRoadmapView();
+		} else { alert("Error saving properties: " + res.message); }
+	} catch(err) { console.error(err); }
+}
+
+// Zoom functions
+function handleRoadmapZoomChange(val) {
+	// If the user manually touches the zoom slider, deactivate Auto-Fit sizing
+	isRoadmapAutoFitActive = false;
+	document.getElementById('autofit-indicator').style.background = '#dc3545'; // Set indicator to red (Off)
+	
+	// Map values 1-5 to clear multiplier steps
+	const multipliers = { 1: 1, 2: 1.5, 3: 2, 4: 2.5, 5: 3 , 6: 4, 7: 5, 8: 7, 9: 8, 10: 10};
+	roadmapZoomMultiplier = multipliers[val] || 1;
+	document.getElementById('roadmap-zoom-label').innerText = `${roadmapZoomMultiplier}x`;
+	
+	// Rerender the active roadmap surface view with new geometric dimensions
+	renderRoadmapView();
+}
+
+function toggleRoadmapAutoFit() {
+	isRoadmapAutoFitActive = !isRoadmapAutoFitActive;
+	const indicator = document.getElementById('autofit-indicator');
+	
+	if (isRoadmapAutoFitActive) {
+		indicator.style.background = '#28a745'; // Green (On)
+		// Reset slider tracking values back to initial baseline defaults
+		document.getElementById('roadmap-zoom-slider').value = 1;
+		document.getElementById('roadmap-zoom-label').innerText = '1x';
+		roadmapZoomMultiplier = 1;
+	} else {
+		indicator.style.background = '#dc3545'; // Red (Off)
+	}
+	
+	renderRoadmapView();
+}
+
+// --------------------------------------------
+// ---- END Roadmap View Interaction Layer ----
+// --------------------------------------------

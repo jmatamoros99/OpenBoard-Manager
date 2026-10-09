@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>{{ board_name }} | Strategic Roadmap</title>
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='favicon.png') }}">
+    <link rel="manifest" href="/manifest.json">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#343A40">
+
+    <!-- DayJS & Plugins for Timeline Math -->
+    <script src="https://cdn.jsdelivr.net/npm/dayjs@1.11.10/dayjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dayjs@1.11.10/plugin/quarterOfYear.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dayjs@1.11.10/plugin/weekOfYear.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dayjs@1.11.10/plugin/isBetween.js"></script>
+
+    <!-- SortableJS for Workstream / Milestone Ordering -->
+    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+
+    <style>
+        :root {
+            --bg: #F8F9FA;
+            --list: #E9ECEF;
+            --card: #FFFFFF;
+            --border: #DEE2E6;
+            --text: #343A40;
+            --muted: #6C757D;
+            --accent: #ADB5BD;
+            --primary: #007bff;
+            --success: #28a745;
+        }
+
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #ffffff;
+            color: var(--text);
+        }
+
+        /* Top Bar Header */
+        .roadmap-header {
+            background: #ffffff;
+            padding: 10px 18px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            min-height: 54px;
+            height: 54px;
+            width: 100%;
+            flex-shrink: 0;
+            z-index: 50;
+        }
+
+        .roadmap-brand-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-shrink: 0;
+        }
+
+        .roadmap-nav-link {
+            text-decoration: none;
+            color: var(--muted);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.95em;
+            font-weight: 500;
+            transition: color 0.15s ease;
+        }
+
+        .roadmap-nav-link:hover {
+            color: var(--text);
+        }
+
+        .roadmap-board-title {
+            font-size: 1.15em;
+            font-weight: bold;
+            color: var(--text);
+            text-decoration: none;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            white-space: nowrap;
+        }
+
+        .roadmap-board-title:hover {
+            color: var(--primary);
+        }
+
+        .roadmap-badge {
+            font-size: 0.9em;
+            font-weight: 600;
+            color: #1e7e34;
+            background: #e8f5e9;
+            padding: 3px 10px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            white-space: nowrap;
+        }
+
+        /* Instruction Banner */
+        #gantt-instruction-banner {
+            flex-grow: 1;
+            max-width: 480px;
+            background: #f8f9fa;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            padding: 6px 12px;
+            font-size: 12px;
+            font-weight: 500;
+            color: #495057;
+            display: flex;
+            align-items: center;
+            transition: all 0.2s ease;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* Toolbar Controls */
+        .roadmap-controls-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+
+        .control-input, .control-select {
+            padding: 5px 8px;
+            border-radius: 4px;
+            border: 1px solid #ced4da;
+            font-size: 13px;
+            background: #ffffff;
+            color: var(--text);
+        }
+
+        .btn-toolbar {
+            padding: 6px 12px;
+            font-size: 12px;
+            font-weight: 600;
+            border-radius: 4px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            text-decoration: none;
+            white-space: nowrap;
+            border: 1px solid transparent;
+            transition: all 0.15s ease;
+        }
+
+        .btn-primary-action {
+            background: var(--primary);
+            color: white;
+            border-color: var(--primary);
+        }
+
+        .btn-primary-action:hover {
+            background: #0069d9;
+        }
+
+        .btn-secondary-action {
+            background: #f8f9fa;
+            color: #495057;
+            border-color: #ced4da;
+        }
+
+        .btn-secondary-action:hover {
+            background: #e2e6ea;
+        }
+
+        .btn-board-toggle {
+            background: #28a745;
+            color: #ffffff;
+            border-color: #28a745;
+        }
+
+        .btn-board-toggle:hover {
+            background: #218838;
+        }
+
+        /* Main Workspace Container */
+        .roadmap-workspace {
+            display: flex;
+            flex-grow: 1;
+            width: 100%;
+            max-width: 100vw;
+            height: calc(100vh - 54px);
+            overflow: hidden;
+        }
+
+        #roadmap-scroll-canvas {
+            flex: 1;
+            overflow: auto;
+            background: #fdfdfd;
+            position: relative;
+        }
+
+        #roadmap-timeline-grid {
+            position: relative;
+            width: max-content;
+            min-width: 100%;
+            height: max-content;
+            min-height: 100%;
+        }
+
+        /* Unassigned Backlog Sidebar */
+        .roadmap-sidebar {
+            width: 290px;
+            background: #ffffff;
+            border-left: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            flex-shrink: 0;
+        }
+
+        .roadmap-sidebar-header {
+            padding: 10px 14px;
+            background: #f1f3f5;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-shrink: 0;
+        }
+
+        .roadmap-sidebar-header h5 {
+            margin: 0;
+            font-size: 13px;
+            font-weight: bold;
+            color: #495057;
+        }
+
+        #unassigned-counter {
+            background: #6c757d;
+            color: white;
+            font-size: 10px;
+            font-weight: bold;
+            padding: 2px 7px;
+            border-radius: 10px;
+        }
+
+        #roadmap-unassigned-accordion {
+            flex-grow: 1;
+            overflow-y: auto;
+            overflow-x: hidden;
+            padding: 12px;
+            background: #fdfdfd;
+        }
+
+        /* Modals & Dialogs */
+        dialog {
+            border: none;
+            border-radius: 8px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+            padding: 0;
+            background: #ffffff;
+        }
+
+        dialog::backdrop {
+            background: rgba(0, 0, 0, 0.45);
+        }
+
+        .dlg-header {
+            padding: 14px 20px;
+            background: #f8f9fa;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .dlg-body {
+            padding: 20px;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Container wrapper keeping compatibility with roadmap.js -->
+    <div id="roadmap-modal" style="width: 100vw; height: 100vh; display: flex; flex-direction: column; position: relative;">
+
+        <!-- Top Navigation & Controls Header -->
+        <header class="roadmap-header">
+            <div class="roadmap-brand-group">
+                <a href="/" class="roadmap-nav-link" title="OpenBoard Dashboard">
+                    <span>📋</span>
+                    <span>Boards</span>
+                </a>
+                <span style="color: var(--muted); font-size: 0.9em;">/</span>
+                <a href="/board/{{ board_dir }}" class="roadmap-board-title" title="Switch to Kanban Board View">
+                    {{ board_name }}
+                </a>
+                <span style="color: var(--muted); font-size: 0.9em;">/</span>
+                <div class="roadmap-badge">
+                    <span>🗺️</span>
+                    <span>Roadmap</span>
+                </div>
+            </div>
+
+            <!-- Instruction Banner -->
+            <div id="gantt-instruction-banner">
+                <span id="gantt-instruction-text">💡 Click and then drag cards to modify dates.</span>
+            </div>
+            <!-- Alias banner to prevent potential reference mismatch -->
+            <span id="roadmap-instruction-banner" style="display: none;"></span>
+
+            <!-- Controls Toolbar -->
+            <div class="roadmap-controls-group">
+                <label style="font-weight: 600; font-size: 13px; color: #495057; white-space: nowrap;">Scale:</label>
+                <input type="number" id="roadmap-scale-multiplier" value="4" min="1" max="365" onchange="changeRoadmapScale()" class="control-input" style="width: 54px; text-align: center; font-weight: bold;">
+                
+                <select id="roadmap-scale-unit" onchange="changeRoadmapScale()" class="control-select" style="font-weight: 500;">
+                    <option value="months" selected>Months</option>
+                    <option value="days">Days</option>
+                    <option value="weeks">Weeks</option>
+                    <option value="quarters">Quarters</option>
+                    <option value="semesters">Semesters</option>
+                    <option value="years">Years</option>
+                </select>
+
+                <div style="display: flex; align-items: center; gap: 5px; margin-left: 6px;">
+                    <label for="roadmap-start-date" style="font-size: 12px; font-weight: bold; color: var(--muted);">From:</label>
+                    <input type="date" id="roadmap-start-date" class="control-input" style="width: 125px; height: 30px; padding: 2px 6px;">
+                </div>
+
+                <div id="roadmap-zoom-container" style="display: flex; align-items: center; gap: 6px; margin-left: 8px;">
+                    <label for="roadmap-zoom-slider" style="font-size: 12px; font-weight: 600; color: #495057;">Zoom:</label>
+                    <input type="range" id="roadmap-zoom-slider" min="1" max="10" value="1" step="1" oninput="handleRoadmapZoomChange(this.value)" style="width: 85px; cursor: pointer;">
+                    <span id="roadmap-zoom-label" style="font-size: 11px; color: #6c757d; width: 20px;">1x</span>
+                </div>
+
+                <button id="btn-roadmap-autofit" onclick="toggleRoadmapAutoFit()" class="btn-toolbar btn-secondary-action" title="Fit timeline columns to screen width">
+                    <span style="display: inline-block; width: 8px; height: 8px; background: #28a745; border-radius: 50%;" id="autofit-indicator"></span>
+                    Auto-Fit
+                </button>
+
+                <button class="btn-toolbar btn-secondary-action" onclick="openWorkstreamManager()" title="Manage Board Workstreams">
+                    💼 Workstreams
+                </button>
+
+                <button class="btn-toolbar btn-secondary-action" onclick="openMilestoneManager()" title="Manage Project Milestones">
+                    🏁 Milestones
+                </button>
+
+                <a href="/board/{{ board_dir }}" class="btn-toolbar btn-board-toggle" title="Switch back to Kanban Board View">
+                    ☷ Board View
+                </a>
+            </div>
+        </header>
+
+        <!-- Main Workspace Area -->
+        <main class="roadmap-workspace">
+            <!-- Scrollable Timeline Canvas -->
+            <div id="roadmap-scroll-canvas">
+                <div id="roadmap-timeline-grid"></div>
+            </div>
+
+            <!-- Unassigned Backlog Sidebar -->
+            <aside class="roadmap-sidebar">
+                <div class="roadmap-sidebar-header">
+                    <h5>Unassigned Backlog</h5>
+                    <span id="unassigned-counter">0</span>
+                </div>
+                <div id="roadmap-unassigned-accordion"></div>
+            </aside>
+        </main>
+    </div>
+
+    <!-- Modal used to assign dates when dragging unassigned cards into timeline -->
+    <div id="roadmap-schedule-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.5); z-index: 10010; align-items: center; justify-content: center;">
+        <div style="background: white; padding: 22px; border-radius: 6px; width: 340px; box-shadow: 0 4px 20px rgba(0,0,0,0.25); font-family: sans-serif;">
+            <h4 style="margin: 0 0 15px 0; color: #343a40;">Confirm Roadmap Schedule</h4>
+            <input type="hidden" id="schedule-card-id">
+            <input type="hidden" id="schedule-stream-id">
+            <div style="margin-bottom: 12px;">
+                <label style="display: block; font-size: 13px; margin-bottom: 4px; font-weight: 600;">Start Date *</label>
+                <input type="date" id="schedule-start-date" required style="width: 100%; padding: 6px; border: 1px solid #ced4da; border-radius: 4px; box-sizing: border-box;">
+            </div>
+            <div style="margin-bottom: 20px;">
+                <label style="display: block; font-size: 13px; margin-bottom: 4px; font-weight: 600;">End Date (Deadline) *</label>
+                <input type="date" id="schedule-end-date" required style="width: 100%; padding: 6px; border: 1px solid #ced4da; border-radius: 4px; box-sizing: border-box;">
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 10px;">
+                <button onclick="closeScheduleModal()" style="padding: 6px 12px; border: 1px solid #ced4da; background: none; border-radius: 4px; cursor: pointer;">Cancel</button>
+                <button onclick="saveScheduleModalValues()" style="padding: 6px 12px; background: #28a745; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold;">Confirm Placement</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Workstream Management Modal -->
+    <dialog id="workstreamMgmtDlg" style="width: 500px; max-width: 90vw; padding: 20px; border-radius: 8px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+            <h3 style="margin: 0;">💼 Manage Workstreams</h3>
+            <button onclick="document.getElementById('workstreamMgmtDlg').close()" style="background: none; border: none; font-size: 1.2em; cursor: pointer;">✕</button>
+        </div>
+        
+        <div style="margin-bottom: 20px; background: #f8f9fa; padding: 15px; border-radius: 6px; border: 1px solid var(--border);">
+            <h4 style="margin: 0 0 10px 0;">Add New Workstream</h4>
+            <div style="display: flex; gap: 10px; margin-bottom: 10px;">
+                <input type="text" id="new-stream-title" placeholder="Workstream Title (e.g. Frontend)" style="flex-grow: 1; padding: 8px; border: 1px solid var(--border); border-radius: 4px;">
+                <input type="color" id="new-stream-color" value="#007bff" style="width: 40px; height: 35px; padding: 0; border: 1px solid var(--border); border-radius: 4px; cursor: pointer;" title="Pick Workstream Color">
+            </div>
+            <textarea id="new-stream-desc" placeholder="Optional description..." style="width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 4px; margin-bottom: 10px; box-sizing: border-box; resize: vertical;" rows="2"></textarea>
+            <button onclick="addWorkstream()" style="background: #28a745; color: white; border: none; padding: 8px 15px; border-radius: 4px; cursor: pointer; font-weight: bold; width: 100%;">Create Workstream</button>
+        </div>
+
+        <h4 style="margin: 0 0 10px 0;">Existing Workstreams (Drag to Reorder)</h4>
+        <div id="workstreams-list-container" style="max-height: 300px; overflow-y: auto; border: 1px solid var(--border); padding: 10px; margin-bottom: 15px; background: #fdfdfd; border-radius: 4px;"></div>
+        
+        <div style="display: flex; justify-content: flex-end; gap: 10px;">
+            <button onclick="document.getElementById('workstreamMgmtDlg').close()" style="background: #eee; border: none; padding: 8px 15px; border-radius: 4px; cursor: pointer;">Cancel</button>
+            <button onclick="saveWorkstreamOrderAndClose()" style="background: #007bff; color: white; border: none; padding: 8px 15px; border-radius: 4px; cursor: pointer; font-weight: bold;">Save Order & Close</button>
+        </div>
+    </dialog>
+
+    <!-- Milestone Management Modal -->
+    <dialog id="milestoneMgmtDlg" style="width: 650px; max-width: 95vw; border: none; border-radius: 8px; box-shadow: 0 5px 25px rgba(0,0,0,0.3); padding: 25px; background: var(--bg);">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+            <h3 style="margin: 0; color: var(--text);">🏁 Project/Roadmap Milestones</h3>
+            <button type="button" onclick="document.getElementById('milestoneMgmtDlg').close()" style="background: transparent; border: none; font-size: 1.2rem; cursor: pointer; color: var(--muted);">✕</button>
+        </div>
+        
+        <div id="milestone-warning-banner" style="display: none; background: #fff5f5; color: #cc0000; border: 1px solid #ffcccc; padding: 10px 12px; margin-bottom: 15px; border-radius: 4px; font-size: 0.88rem; font-weight: 500;"></div>
+
+        <div style="background: #ffffff; border: 1px solid var(--border); padding: 15px; border-radius: 6px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
+            <h4 id="milestone-form-title" style="margin: 0 0 12px 0; color: var(--text);">Create New Milestone</h4>
+            <input type="hidden" id="milestone-edit-id" value="">
+            
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+                <div style="display: flex; gap: 10px;">
+                    <input type="text" id="milestone-name" placeholder="Milestone Name *" style="flex: 2; padding: 8px; border: 1px solid var(--border); border-radius: 4px; background: #ffffff; color: var(--text);">
+                    <input type="date" id="milestone-date" style="flex: 1; padding: 8px; border: 1px solid var(--border); border-radius: 4px; background: #ffffff; color: var(--text);">
+                </div>
+                
+                <div style="display: flex; flex-direction: column;">
+                    <label for="milestone-workstream" style="font-size: 0.85rem; font-weight: 600; margin-bottom: 4px; color: var(--muted);">Assigned Project Workstream</label>
+                    <select id="milestone-workstream" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px; background: white; width: 100%; color: var(--text);"></select>
+                </div>
+                
+                <textarea id="milestone-desc" placeholder="Milestone Description (objectives, scope, deliverables) *" rows="2" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px; resize: vertical; font-family: inherit; background: #ffffff; color: var(--text); box-sizing: border-box; width: 100%;"></textarea>
+                
+                <div style="display: flex; justify-content: flex-end; gap: 10px;">
+                    <button type="button" id="milestone-cancel-btn" onclick="clearMilestoneForm()" style="padding: 8px 15px; border: 1px solid var(--border); border-radius: 4px; cursor: pointer; background: transparent; color: var(--text);">Cancel</button>
+                    <button type="button" id="milestone-save-btn" onclick="saveMilestoneItem()" style="background: #28a745; color: white; border: none; padding: 8px 15px; border-radius: 4px; cursor: pointer; font-weight: bold;">Save Milestone</button>
+                </div>
+            </div>
+        </div>
+
+        <h4 style="margin: 0 0 10px 0; color: var(--text);">Configured Board Milestones (Auto-Sorted)</h4>
+        <div id="milestones-list-container" style="max-height: 250px; overflow-y: auto; border: 1px solid var(--border); padding: 10px; margin-bottom: 20px; background: #fdfdfd; border-radius: 4px;"></div>
+        
+        <div style="display: flex; justify-content: flex-end;">
+            <button type="button" onclick="document.getElementById('milestoneMgmtDlg').close()" style="background: #6c757d; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer;">Close</button>
+        </div>
+    </dialog>
+
+    <!-- Synchronous Data Store for immediate card and list scraping -->
+    <div id="board-data-store" style="display: none;">
+        {% for l in lists %}
+        <div class="list" data-dir="{{ l.dir }}">
+            <input type="hidden" class="list-title" value="{{ l.name }}">
+            {% for c in l.cards %}
+            <div class="card" 
+                 id="card-{{ c.id }}" 
+                 data-file="{{ c.filename }}" 
+                 data-id="{{ c.id }}" 
+                 data-title="{{ c.title }}"
+                 data-labels="{{ c.meta.labels|join(',') if c.meta.labels else '' }}"
+                 data-deps="{{ c.meta.depends_on|join(',') if c.meta.depends_on else '' }}"
+                 data-start-date="{{ c.start_date or c.meta.start_date or '' }}"
+                 data-deadline="{{ c.deadline or c.meta.deadline or '' }}"
+                 data-duration="{{ c.duration or c.meta.duration or '0d' }}"
+                 data-progress="{{ c.progress or c.meta.progress or '0' }}"
+                 data-workstream-id="{{ c.workstream_id or c.meta.workstream_id or '0' }}"
+                 data-list-dir="{{ l.dir }}">
+            </div>
+            {% endfor %}
+        </div>
+        {% endfor %}
+    </div>
+
+    <!-- Application Configuration & Script Modules -->
+    <script>
+        window.APP_CONFIG = {
+            boardDir: "{{ board_dir }}",
+            boardName: "{{ board_name }}",
+            isStandalone: true
+        };
+    </script>
+    <script src="/modules/roadmap/static/workstreamManager.js"></script>
+    <script src="/modules/roadmap/static/milestoneManager.js"></script>
+    <script src="/modules/roadmap/static/roadmap.js"></script>
+
+    <script>
+        // Auto-launch the roadmap view immediately on page load
+        document.addEventListener('DOMContentLoaded', () => {
+            if (typeof openRoadmapModal === 'function') {
+                openRoadmapModal();
+            }
+        });
+    </script>
+</body>
+</html>

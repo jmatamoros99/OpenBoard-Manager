@@ -566,7 +566,7 @@ async function editCard(boardDir, listDir, filename, cardId = null, updateHistor
 
 		// 9. Dispatch lifecycle event for modules
 		window.dispatchEvent(new CustomEvent('openboard:card-modal-opened', {
-			detail: { cardId: id, isNew: false, meta: data }
+			detail: { cardId: (data && data.id) || cardId, isNew: false, meta: data }
 		}));
 
 		// 10. Show Modal
