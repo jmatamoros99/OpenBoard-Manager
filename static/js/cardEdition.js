@@ -398,9 +398,30 @@ async function showForm(dir, updateHistory = true) {
 	document.getElementById('progress-val').innerText = "0";
 	quill.setContents([]);
 
-	// Dynamically load the workstreams list array into the selector
-	await populateCardWorkstreamPicker('card-workstream-picker');
-	document.getElementById('card-workstream-picker').value = "0";
+	// Dynamically load the workstreams list array into the selector (if module active)
+	try {
+		if (typeof populateCardWorkstreamPicker === 'function') {
+			await populateCardWorkstreamPicker('card-workstream-picker');
+		}
+		const newWsPicker = document.getElementById('card-workstream-picker');
+		if (newWsPicker) {
+			newWsPicker.value = "0";
+		}
+	} catch (wsErr) {
+		console.warn("Could not populate workstream picker:", wsErr);
+	}
+
+	// Reset any generic [data-card-meta] fields inside injected properties
+	document.querySelectorAll('#cardPropertiesArea [data-card-meta]').forEach(el => {
+		if (el.tagName === 'SELECT' || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
+			el.value = el.getAttribute('data-default-value') || '';
+		}
+	});
+
+	// Dispatch lifecycle event for modules
+	window.dispatchEvent(new CustomEvent('openboard:card-modal-opened', {
+		detail: { cardId: null, isNew: true, meta: {} }
+	}));
 
 	// Restore properties collapse state preference
 	const isCollapsedPref = localStorage.getItem('card_properties_collapsed') === 'true';
@@ -535,7 +556,20 @@ async function editCard(boardDir, listDir, filename, cardId = null, updateHistor
 			console.warn("Could not populate workstream picker:", wsErr);
 		}
 
-		// 8. Show Modal
+		// 8. Hydrate generic [data-card-meta] fields inside injected properties
+		document.querySelectorAll('#cardPropertiesArea [data-card-meta]').forEach(el => {
+			const metaKey = el.getAttribute('data-card-meta');
+			if (metaKey && data[metaKey] !== undefined) {
+				el.value = data[metaKey];
+			}
+		});
+
+		// 9. Dispatch lifecycle event for modules
+		window.dispatchEvent(new CustomEvent('openboard:card-modal-opened', {
+			detail: { cardId: id, isNew: false, meta: data }
+		}));
+
+		// 10. Show Modal
 		const formDlg = document.getElementById('formDlg');
 		if (formDlg && !formDlg.open) {
 			formDlg.showModal();
@@ -562,17 +596,40 @@ document.getElementById('cardForm').onsubmit = async function(e) {
 	const progressVal = document.getElementById('card-progress').value;
 	document.getElementById('hidden_progress').value = progressVal;
 
-	// 3. Sync Workstream Field Selector Metadata
-	// This explicitly appends the workstream value dynamically to the form text inputs right before sending
-	let wsHiddenInput = document.getElementById('hidden_workstream_id');
-	if (!wsHiddenInput) {
-		wsHiddenInput = document.createElement('input');
-		wsHiddenInput.type = 'hidden';
-		wsHiddenInput.id = 'hidden_workstream_id';
-		wsHiddenInput.name = 'workstream_id';
-		this.appendChild(wsHiddenInput);
+	// 3. Sync Workstream Field Selector Metadata (if element exists)
+	const wsPicker = document.getElementById('card-workstream-picker');
+	if (wsPicker) {
+		let wsHiddenInput = document.getElementById('hidden_workstream_id');
+		if (!wsHiddenInput) {
+			wsHiddenInput = document.createElement('input');
+			wsHiddenInput.type = 'hidden';
+			wsHiddenInput.id = 'hidden_workstream_id';
+			wsHiddenInput.name = 'workstream_id';
+			this.appendChild(wsHiddenInput);
+		}
+		wsHiddenInput.value = wsPicker.value;
 	}
-	wsHiddenInput.value = document.getElementById('card-workstream-picker').value;
+
+	// Sync any generic [data-card-meta] fields
+	document.querySelectorAll('#cardPropertiesArea [data-card-meta]').forEach(el => {
+		const metaKey = el.getAttribute('data-card-meta');
+		if (metaKey && el.id !== 'card-workstream-picker') {
+			let hiddenEl = document.getElementById('hidden_' + metaKey);
+			if (!hiddenEl) {
+				hiddenEl = document.createElement('input');
+				hiddenEl.type = 'hidden';
+				hiddenEl.id = 'hidden_' + metaKey;
+				hiddenEl.name = metaKey;
+				this.appendChild(hiddenEl);
+			}
+			hiddenEl.value = el.value;
+		}
+	});
+
+	// Dispatch pre-save lifecycle event for modules
+	window.dispatchEvent(new CustomEvent('openboard:card-modal-saving', {
+		detail: { form: this }
+	}));
 
 	// 4. Gather Payload
 	const formData = new FormData(this);

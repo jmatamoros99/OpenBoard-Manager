@@ -215,11 +215,13 @@ def board_data(dir_name):
     
     dirs = [
         d for d in os.listdir(path) 
-        if os.path.isdir(os.path.join(path, d)) and d not in excluded
+        if os.path.isdir(os.path.join(path, d)) and d not in excluded and not d.startswith('.')
     ]
     
     workstreams = []
-    workstreams_path = os.path.join(path, 'workstreams.json')
+    mod_ws_path = os.path.join(path, '.roadmap', 'workstreams.json')
+    legacy_ws_path = os.path.join(path, 'workstreams.json')
+    workstreams_path = mod_ws_path if os.path.exists(mod_ws_path) else legacy_ws_path
     if os.path.exists(workstreams_path):
         try:
             with open(workstreams_path, 'r', encoding='utf-8') as f:
@@ -228,11 +230,17 @@ def board_data(dir_name):
             pass
 
     milestones = []
-    milestones_path = os.path.join(path, 'milestones.json')
+    mod_ms_path = os.path.join(path, '.roadmap', 'milestones.json')
+    legacy_ms_path = os.path.join(path, 'milestones.json')
+    milestones_path = mod_ms_path if os.path.exists(mod_ms_path) else legacy_ms_path
     if os.path.exists(milestones_path):
         try:
             with open(milestones_path, 'r', encoding='utf-8') as f:
-                milestones = json.load(f).get('milestones', [])
+                m_data = json.load(f)
+                if isinstance(m_data, dict):
+                    milestones = m_data.get('milestones', [])
+                elif isinstance(m_data, list):
+                    milestones = m_data
         except:
             pass
 
@@ -432,6 +440,9 @@ def board_card(dir_name, card_id):
 
 @app.route('/roadmap/<dir_name>')
 def roadmap(dir_name):
+    # Forward to modular blueprint route if roadmap module is registered
+    if any(bp.startswith('roadmap') for bp in app.blueprints):
+        return redirect(f"/modules/roadmap/board/{dir_name}")
     ctx = get_board_context(dir_name)
     if not ctx: 
         return redirect(url_for('index'))
@@ -1698,10 +1709,31 @@ def save_board_palette():
 # ---------------------------------------
 # ---- START Value Stream management ----
 # ---------------------------------------
+def get_roadmap_file_path(board_dir, filename, write_mode=False):
+    """
+    Returns the path to a roadmap data file (.roadmap/<filename>).
+    If reading, checks .roadmap/<filename> first, then legacy board_dir/<filename>.
+    If writing, ensures .roadmap exists and writes to .roadmap/<filename>.
+    """
+    board_path = os.path.join(BASE_DIR, board_dir)
+    mod_dir = os.path.join(board_path, '.roadmap')
+    mod_file = os.path.join(mod_dir, filename)
+    legacy_file = os.path.join(board_path, filename)
+    
+    if write_mode:
+        os.makedirs(mod_dir, exist_ok=True)
+        return mod_file
+    
+    if os.path.exists(mod_file):
+        return mod_file
+    if os.path.exists(legacy_file):
+        return legacy_file
+    return mod_file
+
 @app.route('/api/workstreams/load/<board_dir>', methods=['GET'])
 def load_workstreams(board_dir):
     """Loads workstreams configuration for a specific board."""
-    workstreams_path = os.path.join(BASE_DIR, board_dir, 'workstreams.json')
+    workstreams_path = get_roadmap_file_path(board_dir, 'workstreams.json')
     if os.path.exists(workstreams_path):
         try:
             with open(workstreams_path, 'r', encoding='utf-8') as f:
@@ -1716,7 +1748,7 @@ def load_workstreams(board_dir):
 def save_workstreams(board_dir):
     """Saves the complete array or updated order of workstreams for a specific board."""
     data = request.json
-    workstreams_path = os.path.join(BASE_DIR, board_dir, 'workstreams.json')
+    workstreams_path = get_roadmap_file_path(board_dir, 'workstreams.json', write_mode=True)
     try:
         with open(workstreams_path, 'w', encoding='utf-8') as f:
             json.dump(data, f, indent=4)
@@ -1733,7 +1765,7 @@ def save_workstreams(board_dir):
 @app.route('/api/milestones/load/<board_dir>', methods=['GET'])
 def load_milestones(board_dir):
     """Loads milestones configuration array for a specific board."""
-    milestones_path = os.path.join(BASE_DIR, board_dir, 'milestones.json')
+    milestones_path = get_roadmap_file_path(board_dir, 'milestones.json')
     if os.path.exists(milestones_path):
         try:
             with open(milestones_path, 'r', encoding='utf-8') as f:
@@ -1752,7 +1784,7 @@ def load_milestones(board_dir):
 def save_milestones(board_dir):
     """Saves the array of milestones configuration for a specific board."""
     data = request.json
-    milestones_path = os.path.join(BASE_DIR, board_dir, 'milestones.json')
+    milestones_path = get_roadmap_file_path(board_dir, 'milestones.json', write_mode=True)
     try:
         with open(milestones_path, 'w', encoding='utf-8') as f:
             json.dump(data, f, indent=4, ensure_ascii=False)
