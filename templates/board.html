@@ -861,7 +861,8 @@
 				padding: 8px 12px;
 			}
 			/* Collapse action buttons text to icon-only */
-			.header-btn .btn-text {
+			.header-btn .btn-text,
+			.header-roadmap-btn .btn-text {
 				display: none !important;
 			}
 			/* Collapse Roadmap button to icon-only */
@@ -962,6 +963,10 @@
 			.header-roadmap-btn {
 				flex-shrink: 0 !important;
 				display: inline-flex !important;
+				padding: 4px 6px !important;
+			}
+			.header-roadmap-btn .btn-text {
+				display: none !important;
 			}
 			#mobile-lane-nav.mobile-only-bar {
 				display: flex !important;

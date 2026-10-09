@@ -7,6 +7,8 @@ The **Roadmap & Timeline** module provides OpenBoard with:
 - Milestone tracking, auto-sorting, and date validation against card deadlines.
 - Cross-card dependency visualization and timeline adjustments.
 
+---
+
 ## 2. Directory Layout
 ```
 modules/roadmap/
@@ -26,11 +28,15 @@ modules/roadmap/
     └── icon-roadmap.svg             # Module icon
 ```
 
+---
+
 ## 3. Board Data Encapsulation
 When active, board-scoped roadmap data is persisted to:
 `/Boards/<board_dir>/.roadmap/`
 - `workstreams.json`: Configured workstream lanes, colors, and descriptions.
 - `milestones.json`: Project milestones, deliverables, and target delivery dates.
+
+---
 
 ## 4. UI Extension Declarations
 - **Slots Injected**:
@@ -40,3 +46,30 @@ When active, board-scoped roadmap data is persisted to:
   - `modals`: Injects `#workstreamMgmtDlg` and `#milestoneMgmtDlg`.
   - `scripts`: Loads `workstreamManager.js` and `milestoneManager.js`.
   - `styles`: Injects `roadmap.css`.
+
+---
+
+## 5. Security Controls & Sandboxing (OWASP & Module Defense Baseline)
+
+Adhering to OpenBoard's **Secure Coding & OWASP Defenses**, the Roadmap module implements strict isolation and validation controls:
+
+### 1. Identifier Confinement & Path Traversal Prevention
+* **Strict Identifier Syntax**: The module identifier `roadmap` strictly satisfies `^[a-zA-Z0-9_]+$`. It cannot contain traversal sequences (`..`), slashes, or null bytes, preventing path manipulation during scanning, Blueprint registration, and asset resolution.
+* **Isolated Asset Serving**: All module static assets (`workstreamManager.js`, `milestoneManager.js`, `roadmap.js`, `roadmap.css`, `icon-roadmap.svg`) are strictly served through `/modules/roadmap/static/<filename>` bounded to `modules/roadmap/static/`. Directory escapes outside the static folder are blocked.
+
+### 2. Manifest Validation & Code Injection Defenses
+* **Safe Injected Templates**: Declared templates (`roadmap/templates/modals.html` and `roadmap/templates/card_property.html`) are restricted to module-local paths without `..` traversal sequences.
+* **Script & Style Protocol Restrictions**: Injected script and stylesheet URLs are strictly root-relative paths (`/modules/roadmap/static/...`). Dangerous protocols such as `javascript:`, `data:`, and `vbscript:` are blocked by the core manifest sanitizer.
+* **Declarative Action Constraints**:
+  * Button `action_type: "modal"` targets alphanumeric dialog IDs (`workstreamMgmtDlg`, `milestoneMgmtDlg`).
+  * Button `action_type: "link"` uses strictly root-relative navigation URLs (`/modules/roadmap/board/{board_dir}`).
+  * Event handlers invoke vetted functions (`openWorkstreamManager()`, `openMilestoneManager()`) without arbitrary runtime string evaluation.
+
+### 3. Flat-File Data Isolation & Safe Purge (`drop_data=True`)
+* **Strict Encapsulation**: Module data is strictly isolated within the hidden folder `/Boards/<board_dir>/.roadmap/`. The module has zero access to manipulate files outside its board dot-folder.
+* **Verified Purge Boundaries**: When deactivating the module with "Eliminate Data", the backend verifies that the target path resolves strictly to `os.path.join(board_dir, ".roadmap")` via `is_safe_path()`. This guarantees that core board folders, lists, and markdown card files cannot be deleted by a purge operation.
+* **Zero Database / Zero SQL**: The module uses 100% flat-file JSON serialization (`workstreams.json`, `milestones.json`). No SQL queries or database drop scripts exist, eliminating SQL injection risks by design.
+
+### 4. Client-Side Lifecycle Isolation & Defensive Binding
+* **Defensive Card Modal Execution**: The core card controller (`cardEdition.js`) interacts with roadmap controls defensively using existence guards (`typeof populateCardWorkstreamPicker === 'function'`) and null checks.
+* **Declarative Frontmatter Binding**: Card workstream IDs are bound via `data-card-meta="workstream_id"` and standard lifecycle events (`openboard:card-modal-opened`, `openboard:card-modal-saving`). If the Roadmap module is deactivated, the host application continues running cleanly without broken DOM references, unhandled exceptions, or leaked handlers.

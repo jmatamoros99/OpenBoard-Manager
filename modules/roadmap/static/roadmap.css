@@ -35,7 +35,8 @@
 
 @media (max-width: 1080px) {
     .header-roadmap-btn .roadmap-text-long,
-    .header-roadmap-btn .roadmap-text-short {
+    .header-roadmap-btn .roadmap-text-short,
+    .header-roadmap-btn .btn-text {
         display: none !important;
     }
     .header-roadmap-btn {
@@ -47,6 +48,10 @@
     .header-roadmap-btn {
         flex-shrink: 0 !important;
         display: inline-flex !important;
+        padding: 4px 6px !important;
+    }
+    .header-roadmap-btn .btn-text {
+        display: none !important;
     }
 }
 

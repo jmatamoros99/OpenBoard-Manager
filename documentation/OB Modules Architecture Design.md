@@ -783,7 +783,35 @@ def handle_milestones(board_dir):
 
 ---
 
-## 10. Developer Guide: Creating a New OpenBoard Module
+## 10. Security Architecture & Module Sandboxing (OWASP Defenses)
+
+OpenBoard enforces a multi-tier security baseline for all modular extensions to guard against Code Injection, Path Traversal, and Cross-Site Scripting:
+
+### 1. Module Identifier Validation & Path Confinement
+* **Regex Allowlisting**: Every module ID must match `^[a-zA-Z0-9_]+$`. Any identifier containing dots, path separators (`/`, `\`), or null bytes is rejected, preventing path traversal across scanning, Blueprint registration, and static asset delivery (`/modules/<id>/static/...`).
+* **Confinement Verification**: Filesystem operations inside modules and manager utilities are verified via `is_safe_path(base_dir, target_path)` to ensure access never escapes intended root boundaries.
+
+### 2. Declarative Manifest Sanitization (`module.json`)
+Before caching manifests or aggregating UI slots, the backend sanitizes all declared extensions:
+* **Template Inclusions**: Paths listed under `ui_extensions.modals` and `ui_extensions.card_properties` must be strictly module-local without `..` traversal tokens.
+* **Script & Style URLs**: Asset URLs must be root-relative local paths (`/modules/<id>/static/...` or `/static/...`) or verified secure origins. Dangerous URI schemes (`javascript:`, `data:`, `vbscript:`) are rejected.
+* **Button Action Validation**:
+  * `action_type: "modal"` requires a valid alphanumeric element ID for `target_modal_id`.
+  * `action_type: "link"` strictly requires root-relative paths (`/`), preventing URI protocol injections.
+  * `action_type: "javascript"` / `onclick` restricts execution to vetted handler functions rather than arbitrary multiline eval.
+
+### 3. Flat-File Isolation & Safe Purge (`drop_data=True`)
+* **Strict Dot-Folder Storage**: Modules are prohibited from writing board data directly to the board root. All board-scoped data must reside within `/Boards/<board_dir>/.<module_id>/`.
+* **Bounded Purge**: When an administrator deactivates a module with "Eliminate Data", the backend verifies that the target path resolves strictly to `os.path.join(board_dir, f".{module_id}")` with `is_safe_path()`. Core board directories, lists, cards, and assets can never be touched by a purge.
+* **Zero Database / Zero SQL**: Extensions strictly operate on flat-file JSON and Markdown, eliminating SQL injection risks by design.
+
+### 4. Client-Side Lifecycle Isolation & Defensive Binding
+* **Defensive Card Modal Execution**: The core card editor (`cardEdition.js`) interacts with module controls defensively using existence guards (`typeof ... === 'function'`) and null checks.
+* **Declarative Frontmatter Binding**: Card metadata fields use `data-card-meta="<field>"` and standard lifecycle events (`openboard:card-modal-opened`, `openboard:card-modal-saving`). If a module is deactivated, the host application continues running cleanly without broken DOM references, unhandled exceptions, or leaked handlers.
+
+---
+
+## 11. Developer Guide: Creating a New OpenBoard Module
 
 Follow these steps to create a new module in OpenBoard:
 
@@ -794,7 +822,7 @@ mkdir -p "modules/my_module/static"
 ```
 
 ### Step 2: Create `module.json`
-Define the manifest with `id`, `name`, `icon`, `target_url`, and the `ui_extensions` dictionary declaring any buttons, modals, scripts, or styles.
+Define the manifest with `id`, `name`, `icon`, `target_url`, and the `ui_extensions` dictionary declaring any buttons, modals, scripts, or styles. Adhere to the security constraints in Section 10.
 
 ### Step 3: Implement Flask Blueprint (`module.py`)
 Create `<module_id>_bp = Blueprint(...)` exporting routes under `/modules/<module_id>`. Use `os.path.join(BASE_DIR, board_dir, f".{module_id}")` for any board-specific data storage.
@@ -808,3 +836,4 @@ Add `templates/module.html`, optional `templates/modals.html`, and any module Ja
 3. Verify your module is discovered and toggle it to **Active**.
 4. Navigate to a board and confirm that declared buttons, modals, and scripts are injected into the board view.
 5. Test deactivation with both "Keep Data" and "Eliminate Data" flows.
+

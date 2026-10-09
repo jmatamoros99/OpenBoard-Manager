@@ -17,6 +17,65 @@ _scan_cache = {
 }
 SCAN_CACHE_TTL = 5  # seconds
 
+def is_safe_path(base_dir: str, path: str) -> bool:
+    """Verifies that path stays strictly within base_dir to prevent path traversal."""
+    resolved_base = os.path.abspath(base_dir)
+    resolved_target = os.path.abspath(path)
+    return os.path.commonpath([resolved_base]) == os.path.commonpath([resolved_base, resolved_target])
+
+def sanitize_ui_extensions(ui_extensions: dict) -> dict:
+    """Sanitizes manifest UI extensions against path traversal and dangerous script protocols."""
+    if not isinstance(ui_extensions, dict):
+        return {}
+
+    sanitized = {}
+
+    # Sanitize script URLs
+    scripts = []
+    for s in ui_extensions.get("scripts", []):
+        if isinstance(s, str) and not any(p in s.lower() for p in ["javascript:", "data:", "vbscript:", ".."]):
+            scripts.append(s)
+    sanitized["scripts"] = scripts
+
+    # Sanitize style URLs
+    styles = []
+    for s in ui_extensions.get("styles", []):
+        if isinstance(s, str) and not any(p in s.lower() for p in ["javascript:", "data:", "vbscript:", ".."]):
+            styles.append(s)
+    sanitized["styles"] = styles
+
+    # Sanitize template paths (must not contain ..)
+    modals = []
+    for m in ui_extensions.get("modals", []):
+        if isinstance(m, str) and ".." not in m:
+            modals.append(m)
+    sanitized["modals"] = modals
+
+    card_props = []
+    for cp in ui_extensions.get("card_properties", []):
+        if isinstance(cp, str) and ".." not in cp:
+            card_props.append(cp)
+    sanitized["card_properties"] = card_props
+
+    # Sanitize buttons
+    buttons = []
+    for b in ui_extensions.get("buttons", []):
+        if not isinstance(b, dict):
+            continue
+        btn = dict(b)
+        if btn.get("action_type") == "link":
+            url = btn.get("url_template", "")
+            if not isinstance(url, str) or any(p in url.lower() for p in ["javascript:", "data:", "vbscript:"]):
+                continue
+        elif btn.get("action_type") == "modal":
+            target_id = btn.get("target_modal_id", "")
+            if not isinstance(target_id, str) or not re.match(r'^[a-zA-Z0-9_\-]+$', target_id):
+                continue
+        buttons.append(btn)
+    sanitized["buttons"] = buttons
+
+    return sanitized
+
 def ensure_modules_dir():
     """Ensures the /modules directory exists."""
     if not os.path.exists(MODULES_DIR):
@@ -117,7 +176,7 @@ def scan_modules(force=False):
             "is_active": is_active,
             "manifest_hash": file_hash,
             "folder_path": f"modules/{item}",
-            "ui_extensions": manifest_data.get("ui_extensions", {}),
+            "ui_extensions": sanitize_ui_extensions(manifest_data.get("ui_extensions", {})),
             "dependencies": manifest_data.get("dependencies", []),
             "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         }
@@ -269,7 +328,7 @@ def toggle_module(flask_app, module_id, is_active, drop_data=False):
                     board_dir = os.path.join(BASE_DIR, board)
                     if os.path.isdir(board_dir):
                         mod_data_dir = os.path.join(board_dir, f".{module_id}")
-                        if os.path.isdir(mod_data_dir):
+                        if is_safe_path(board_dir, mod_data_dir) and os.path.isdir(mod_data_dir):
                             try:
                                 shutil.rmtree(mod_data_dir)
                                 purged_count += 1

@@ -51,7 +51,7 @@
         "icon": "🗺️",
         "action_type": "link",
         "url_template": "/modules/roadmap/board/{board_dir}",
-        "class": "header-roadmap-btn",
+        "class": "header-roadmap-btn header-btn",
         "order": 30
       },
       {
