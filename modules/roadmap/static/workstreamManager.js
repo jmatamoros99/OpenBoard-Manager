@@ -100,13 +100,54 @@ function renderWorkstreamManager() {
 	});
 }
 
+// Safe HTML escape helper
+function escapeHtml(str) {
+	if (!str) return '';
+	return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+}
+
 // Render the Workstream elements inside the container dynamically
-function renderWorkstreamCardLane(stream, cols, cellWidth, canvas) {
+function renderWorkstreamCardLane(stream, cols, cellWidth, canvas, streamColWidth = 250) {
 	const CARD_HEIGHT = 40;
 	const VERTICAL_GAP = 6;
-	const TOP_PADDING = 12;
 	const BOTTOM_PADDING = 12;
+
+	// 1. Process Workstream Milestones along the upper line (Requirement 6)
+	const streamMilestones = cachedMilestones.filter(m => String(m.workstream_ID) === String(stream.id));
+	streamMilestones.sort((a, b) => dayjs(a.target_date).unix() - dayjs(b.target_date).unix());
+
+	const milestoneSlots = [];
+	let maxMilestoneSlot = -1;
+	const milestoneRenderData = [];
+
+	streamMilestones.forEach(milestone => {
+		const mDate = dayjs(milestone.target_date);
+		if (mDate.isBefore(timelineStart) || mDate.isAfter(timelineEnd)) return;
+
+		const midDayTime = mDate.hour(12).minute(0).second(0);
+		const milesX = calculateHorizontalOffset(midDayTime, cols, cellWidth);
+
+		const estimatedWidth = 130;
+		const leftEdge = milesX - 10;
+		const rightEdge = milesX + estimatedWidth;
+
+		let slot = 0;
+		while (true) {
+			if (milestoneSlots[slot] === undefined || milestoneSlots[slot] < leftEdge) {
+				milestoneSlots[slot] = rightEdge;
+				break;
+			}
+			slot++;
+		}
+		if (slot > maxMilestoneSlot) maxMilestoneSlot = slot;
+		milestoneRenderData.push({ milestone, mDate, x: milesX, slot });
+	});
+
+	// Reserve 20px top band for milestones, vertically staggering if needed
+	const milestoneBandHeight = maxMilestoneSlot >= 0 ? ((maxMilestoneSlot + 1) * 22) : 20;
+	const TOP_PADDING = 8 + milestoneBandHeight;
 	
+	// 2. Process Cards for this lane
 	const laneCards = cachedCards.filter(c => {
 		const matchesStream = String(c.workstream_id) === String(stream.id);
 		const hasValidWorkstream = c.workstream_id && c.workstream_id !== "0" && c.workstream_id.toLowerCase() !== 'none';
@@ -146,26 +187,56 @@ function renderWorkstreamCardLane(stream, cols, cellWidth, canvas) {
 
 	// ROW BASE CONTAINER
 	const rowWrapper = document.createElement('div');
-	rowWrapper.style = `position: relative; width: 100%; height: ${dynamicLaneHeight}px; border-bottom: 1px solid #dee2e6; box-sizing: border-box;`;
+	rowWrapper.style = `position: relative; width: 100%; height: ${dynamicLaneHeight}px; border-bottom: 1px solid #D8CEBA; box-sizing: border-box;`;
 
-	// STICKY LEFT HEADER
+	// STICKY LEFT HEADER (Light cream background #FAF6ED per Requirement 4, dynamic width with wrapping per Option 2)
 	const labelBlock = document.createElement('div');
-	labelBlock.style = `position: sticky; left: 0; width: 250px; min-width: 250px; height: 100%; padding: 12px; background: #ffffff; border-right: 1px solid #dee2e6; font-weight: 600; font-size: 15px; display: flex; align-items: center; border-left: 5px solid ${stream.color}; box-sizing: border-box; overflow: hidden; z-index: 20;`;
-	labelBlock.innerHTML = `<div>${stream.title}</div>`;
+	labelBlock.style = `position: sticky; left: 0; width: ${streamColWidth}px; min-width: ${streamColWidth}px; max-width: ${streamColWidth}px; height: 100%; padding: 12px; background: #FAF6ED; border-right: 1px solid #D8CEBA; font-weight: 600; font-size: 14px; color: #343A40; display: flex; align-items: center; border-left: 5px solid ${stream.color || '#ced4da'}; box-sizing: border-box; overflow: hidden; word-break: break-word; overflow-wrap: break-word; line-height: 1.25; z-index: 20;`;
+	labelBlock.innerHTML = `<div style="width: 100%; word-break: break-word; overflow-wrap: break-word; line-height: 1.25;">${escapeHtml(stream.title)}</div>`;
 	rowWrapper.appendChild(labelBlock);
 	
 	// ABSOLUTE RIGHT TRACK AREA
 	const track = document.createElement('div');
 	track.className = "roadmap-drop-lane";
 	track.setAttribute('data-stream-id', stream.id);
-	track.style = `position: absolute; left: 250px; top: 0; right: 0; height: 100%; box-sizing: border-box;`;
+	track.style = `position: absolute; left: ${streamColWidth}px; top: 0; right: 0; height: 100%; box-sizing: border-box;`;
 	
 	cols.forEach((c, idx) => {
 		const bgGuide = document.createElement('div');
 		bgGuide.style = `position: absolute; left: ${idx * cellWidth}px; width: ${cellWidth}px; height: 100%; border-right: 1px solid #e9ecef; box-sizing: border-box; pointer-events: none; z-index: 1;`;
 		track.appendChild(bgGuide);
 	});
+
+	// Render Workstream Milestones along the upper line (Requirement 6)
+	milestoneRenderData.forEach(({ milestone, mDate, x, slot }) => {
+		const milestoneEl = document.createElement('div');
+		const topY = 12 + (slot * 22);
+
+		milestoneEl.style = `position: absolute; left: ${x}px; top: ${topY}px; transform: translateY(-50%); display: flex; align-items: center; gap: 6px; z-index: 15; cursor: pointer; white-space: nowrap;`;
+		milestoneEl.title = `${milestone.milestone_name || 'Milestone'}\nDate: ${mDate.format('YYYY-MM-DD')}${milestone.description ? '\n' + milestone.description : ''}`;
+
+		const diamond = document.createElement('div');
+		// Icon takes the workstream color per Requirement 6
+		diamond.style = `width: 12px; height: 12px; background: ${stream.color || '#007bff'}; border: 1px solid rgba(0,0,0,0.35); transform: translateX(-6px) rotate(45deg); flex-shrink: 0; box-shadow: 0 1px 3px rgba(0,0,0,0.15);`;
+
+		const textLabel = document.createElement('span');
+		textLabel.style = "font-size: 11px; font-weight: 600; color: #495057; background: rgba(255,255,255,0.92); padding: 1px 4px; border-radius: 3px; border: 1px solid #ced4da; box-shadow: 0 1px 2px rgba(0,0,0,0.05); margin-left: -3px;";
+		textLabel.innerText = milestone.milestone_name || 'Untitled';
+
+		milestoneEl.appendChild(diamond);
+		milestoneEl.appendChild(textLabel);
+
+		milestoneEl.addEventListener('click', (e) => {
+			e.stopPropagation();
+			if (typeof openMilestoneManager === 'function') {
+				openMilestoneManager(milestone.unique_ID);
+			}
+		});
+
+		track.appendChild(milestoneEl);
+	});
 	
+	// Render Cards in the lane
 	laneCards.forEach(card => {
 		const start = dayjs(card.start_date);
 		const end = dayjs(card.deadline);
@@ -181,20 +252,20 @@ function renderWorkstreamCardLane(stream, cols, cellWidth, canvas) {
 		const cardEl = document.createElement('div');
 		cardEl.className = "roadmap-card-segment";
 		cardEl.setAttribute('data-card-id', card.id);
-		cardEl.style = `position: absolute; left: ${startX}px; top: ${cardTopY}px; width: ${cardWidth}px; height: ${CARD_HEIGHT}px; background: #ffffff; border: 1px solid #ced4da; border-top: 4px solid ${stream.color}; border-radius: 4px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); cursor: pointer; padding: 4px 8px; box-sizing: border-box; overflow: hidden; z-index: 10; font-size: 11px; display: flex; flex-direction: column; justify-content: space-between;`;
+		cardEl.style = `position: absolute; left: ${startX}px; top: ${cardTopY}px; width: ${cardWidth}px; height: ${CARD_HEIGHT}px; background: #ffffff; border: 1px solid #ced4da; border-top: 4px solid ${stream.color || '#007bff'}; border-radius: 4px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); cursor: pointer; padding: 4px 8px; box-sizing: border-box; overflow: hidden; z-index: 10; font-size: 11px; display: flex; flex-direction: column; justify-content: space-between;`;
 		
 		// Standard native hover fallback tooltip
 		cardEl.title = card.title;
 
 		cardEl.innerHTML = `
-			<div class="card-title-text" style="font-weight:bold; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#343a40; width:100%; transition: transform 0.1s ease;">${card.title}</div>
+			<div class="card-title-text" style="font-weight:bold; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#343a40; width:100%; transition: transform 0.1s ease;">${escapeHtml(card.title)}</div>
 			<div style="display:flex; justify-content:space-between; font-size:9px; color:#6c757d; pointer-events:none;">
 				<span>${card.progress || 0}%</span>
 				<span>${card.duration || '0d'}</span>
 			</div>
 		`;
 
-		// Upward-shifting hover behavior: flips anchor coordinates on mouseenter
+		// Upward-shifting hover behavior: flips anchor coordinates on mouseenter (Requirement 3: cream/light brown #F7F1E1)
 		cardEl.addEventListener('mouseenter', () => {
 			cardEl.style.overflow = "visible";
 			cardEl.style.zIndex = "999";
@@ -207,9 +278,10 @@ function renderWorkstreamCardLane(stream, cols, cellWidth, canvas) {
 				titleText.style.left = "0";
 				titleText.style.marginBottom = "6px"; // Offsets text above the hand pointer
 				titleText.style.whiteSpace = "normal";
-				titleText.style.background = "#ffffff";
-				titleText.style.padding = "4px 6px";
-				titleText.style.border = "1px solid #ced4da";
+				titleText.style.background = "#F7F1E1"; // Cream/light brown background
+				titleText.style.color = "#343A40";
+				titleText.style.padding = "4px 8px";
+				titleText.style.border = "1px solid #D5C7A5"; // Warm accent border
 				titleText.style.borderRadius = "4px";
 				titleText.style.boxShadow = "0 4px 10px rgba(0,0,0,0.15)";
 				titleText.style.minWidth = "160px";
@@ -226,6 +298,7 @@ function renderWorkstreamCardLane(stream, cols, cellWidth, canvas) {
 				titleText.style.position = "static";
 				titleText.style.whiteSpace = "nowrap";
 				titleText.style.background = "none";
+				titleText.style.color = "#343a40";
 				titleText.style.padding = "0";
 				titleText.style.border = "none";
 				titleText.style.boxShadow = "none";

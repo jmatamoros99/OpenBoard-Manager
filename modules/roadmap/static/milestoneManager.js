@@ -10,7 +10,7 @@ let localMilestonesArray = [];
 /**
  * Triggered by header control interaction: preps inputs, pulls backend states, and opens modal view
  */
-async function openMilestoneManager() {
+async function openMilestoneManager(milestoneIdToLoad = null) {
 	// Clear any leftover inline validation warning traces from prior modal sessions
 	const warningBanner = document.getElementById('milestone-warning-banner');
 	if (warningBanner) warningBanner.style.display = 'none';
@@ -29,6 +29,9 @@ async function openMilestoneManager() {
 	
 	// 4. Wipe operational input forms cleanly and present view
 	clearMilestoneForm();
+	if (milestoneIdToLoad) {
+		loadMilestoneIntoForm(milestoneIdToLoad);
+	}
 	document.getElementById('milestoneMgmtDlg').showModal();
 }
 
@@ -142,6 +145,12 @@ async function commitMilestonesToBackend() {
 		});
 		if (!response.ok) throw new Error("File write rejected by backend endpoints.");
 		renderMilestonesListView();
+		if (typeof cachedMilestones !== 'undefined') {
+			cachedMilestones = [...localMilestonesArray];
+			if (typeof roadmapActive !== 'undefined' && roadmapActive && typeof renderRoadmapView === 'function') {
+				renderRoadmapView();
+			}
+		}
 	} catch (err) {
 		console.error("Error committing milestones records array update state:", err);
 	}

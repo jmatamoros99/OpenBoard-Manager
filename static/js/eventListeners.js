@@ -109,11 +109,9 @@ document.addEventListener('DOMContentLoaded', () => {
 	// C. "Zoom" Slider Input Listener
 	const zoomSliderInput = document.getElementById('roadmap-zoom-slider');
 	if (zoomSliderInput) {
-		zoomSliderInput.addEventListener('change', function(e) {
-			if (e.target.value) {
-				localStorage.setItem('roadmap_custom_zoom', e.target.value);
-				if (typeof roadmapZoomMultiplier !== 'undefined') roadmapZoomMultiplier = parseFloat(e.target.value);
-				if (typeof renderRoadmapView === 'function') renderRoadmapView();
+		zoomSliderInput.addEventListener('input', function(e) {
+			if (typeof handleRoadmapZoomChange === 'function') {
+				handleRoadmapZoomChange(e.target.value);
 			}
 		});
 	}

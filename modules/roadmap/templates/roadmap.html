@@ -254,6 +254,53 @@
             border-radius: 10px;
         }
 
+        #btn-collapse-sidebar {
+            background: none;
+            border: 1px solid transparent;
+            cursor: pointer;
+            font-size: 13px;
+            color: #6c757d;
+            padding: 2px 6px;
+            border-radius: 4px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.15s ease;
+        }
+
+        #btn-collapse-sidebar:hover {
+            background: #dee2e6;
+            color: #212529;
+            border-color: #ced4da;
+        }
+
+        #btn-expand-sidebar {
+            display: none;
+            position: fixed;
+            right: 14px;
+            top: 68px;
+            z-index: 100;
+            background: #ffffff;
+            border: 1px solid #ced4da;
+            box-shadow: 0 4px 14px rgba(0,0,0,0.15);
+            border-radius: 20px;
+            padding: 6px 14px;
+            font-size: 12px;
+            font-weight: 600;
+            color: #495057;
+            cursor: pointer;
+            align-items: center;
+            gap: 8px;
+            transition: all 0.2s ease;
+        }
+
+        #btn-expand-sidebar:hover {
+            background: #f8f9fa;
+            border-color: #adb5bd;
+            transform: translateY(-1px);
+            box-shadow: 0 6px 18px rgba(0,0,0,0.2);
+        }
+
         #roadmap-unassigned-accordion {
             flex-grow: 1;
             overflow-y: auto;
@@ -370,14 +417,23 @@
                 <div id="roadmap-timeline-grid"></div>
             </div>
 
-            <!-- Unassigned Backlog Sidebar -->
-            <aside class="roadmap-sidebar">
+            <!-- Unassigned Backlog Sidebar (Requirement 1: Collapsible) -->
+            <aside class="roadmap-sidebar" id="roadmap-sidebar">
                 <div class="roadmap-sidebar-header">
                     <h5>Unassigned Backlog</h5>
-                    <span id="unassigned-counter">0</span>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <span id="unassigned-counter">0</span>
+                        <button id="btn-collapse-sidebar" onclick="toggleRoadmapSidebar()" title="Collapse Backlog Panel" aria-label="Collapse Backlog Panel">✕</button>
+                    </div>
                 </div>
                 <div id="roadmap-unassigned-accordion"></div>
             </aside>
+
+            <!-- Floating button to reopen sidebar when collapsed -->
+            <button id="btn-expand-sidebar" onclick="toggleRoadmapSidebar()" title="Open Unassigned Backlog" aria-label="Open Unassigned Backlog">
+                <span>📋 Backlog</span>
+                <span id="unassigned-counter-badge" style="background: #6c757d; color: white; font-size: 10px; font-weight: bold; padding: 2px 7px; border-radius: 10px;">0</span>
+            </button>
         </main>
     </div>
 

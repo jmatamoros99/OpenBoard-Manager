@@ -18,6 +18,8 @@ let originalCardBackup = null;
 let roadmapZoomMultiplier = 1; // Tracks custom manual slider width multipliers
 let isRoadmapAutoFitActive = true; // Tracks whether auto-fit scaling is handling the layout calculations
 
+const ROADMAP_ZOOM_MULTIPLIERS = { 1: 1, 2: 1.5, 3: 2, 4: 2.5, 5: 3, 6: 4, 7: 5, 8: 7, 9: 8, 10: 10 };
+
 const baseUnitWidths = {
 	'days': 50,
 	'weeks': 120,
@@ -57,12 +59,6 @@ function calculateTimelineBounds() {
 		scaleMultiplier = parseInt(scaleMultiplierInput.value) || 4;
 	} else {
 		scaleMultiplier = parseInt(localStorage.getItem('roadmap_custom_scale_multiplier')) || 4;
-	}
-
-	// Extra safety layer: Sync the zoom multiplier backup parameter from local storage if available
-	const fallbackZoom = localStorage.getItem('roadmap_custom_zoom');
-	if (fallbackZoom) {
-		roadmapZoomMultiplier = parseFloat(fallbackZoom);
 	}
 
 	// 3. Determine Base Timeline Start Anchor Date
@@ -188,12 +184,43 @@ async function openRoadmapModal() {
 		}
 	}
 
-	// C. Sync Zoom Slider
+	// C. Sync Zoom Slider & Auto-Fit State
+	const savedAutoFit = localStorage.getItem('roadmap_autofit_active');
+	if (savedAutoFit !== null) {
+		isRoadmapAutoFitActive = (savedAutoFit === 'true');
+	} else {
+		isRoadmapAutoFitActive = true;
+	}
+	const autofitIndicator = document.getElementById('autofit-indicator');
+	if (autofitIndicator) {
+		autofitIndicator.style.background = isRoadmapAutoFitActive ? '#28a745' : '#dc3545';
+	}
+
 	if (zoomSliderInput) {
-		const savedZoom = localStorage.getItem('roadmap_custom_zoom');
-		if (savedZoom) {
-			zoomSliderInput.value = savedZoom;
-			roadmapZoomMultiplier = parseFloat(savedZoom);
+		const savedSlider = localStorage.getItem('roadmap_custom_zoom_slider');
+		if (savedSlider && !isRoadmapAutoFitActive) {
+			zoomSliderInput.value = savedSlider;
+			roadmapZoomMultiplier = ROADMAP_ZOOM_MULTIPLIERS[savedSlider] || 1;
+			const zoomLabel = document.getElementById('roadmap-zoom-label');
+			if (zoomLabel) zoomLabel.innerText = `${roadmapZoomMultiplier}x`;
+		} else {
+			zoomSliderInput.value = 1;
+			roadmapZoomMultiplier = 1;
+			const zoomLabel = document.getElementById('roadmap-zoom-label');
+			if (zoomLabel) zoomLabel.innerText = '1x';
+		}
+	}
+	// D. Sync Sidebar Collapse State (Requirement 1)
+	const savedCollapsed = localStorage.getItem('roadmap_sidebar_collapsed') === 'true';
+	const sidebarEl = document.getElementById('roadmap-sidebar');
+	const expandBtnEl = document.getElementById('btn-expand-sidebar');
+	if (sidebarEl && expandBtnEl) {
+		if (savedCollapsed) {
+			sidebarEl.style.display = 'none';
+			expandBtnEl.style.display = 'flex';
+		} else {
+			sidebarEl.style.display = 'flex';
+			expandBtnEl.style.display = 'none';
 		}
 	}
 	// ========================================================
@@ -266,6 +293,43 @@ function changeRoadmapScale() {
 	if (roadmapActive) renderRoadmapView();
 }
 
+// Calculate dynamic workstream column width (Option 2: Adaptive width with word-wrap)
+function calculateWorkstreamColumnWidth() {
+	const MIN_WIDTH = 175;
+	const MAX_WIDTH = 250;
+	let maxNeededWidth = MIN_WIDTH;
+
+	const allTitles = ["Workstream Channels", ...(cachedStreams || []).map(s => s.title || '')];
+	
+	let ctx = null;
+	try {
+		const canvas = document.createElement('canvas');
+		ctx = canvas.getContext('2d');
+		if (ctx) {
+			ctx.font = "600 14px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+		}
+	} catch (e) {
+		ctx = null;
+	}
+
+	allTitles.forEach(title => {
+		if (!title) return;
+		let textWidth = 0;
+		if (ctx) {
+			textWidth = ctx.measureText(title).width;
+		} else {
+			textWidth = title.length * 8.5;
+		}
+		// 24px padding (12px left + 12px right) + 5px color border stripe + 5px buffer = 34px
+		const needed = Math.ceil(textWidth + 34);
+		if (needed > maxNeededWidth) {
+			maxNeededWidth = needed;
+		}
+	});
+
+	return Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, maxNeededWidth));
+}
+
 // Render roadmap view
 function renderRoadmapView() {
 	calculateTimelineBounds();
@@ -277,6 +341,9 @@ function renderRoadmapView() {
 	const columnsArray = generateTimelineColumns();
 	const totalColsCount = columnsArray.length;
 
+	// Calculate dynamic workstream channels column width (Option 2: Adaptive)
+	const streamColWidth = calculateWorkstreamColumnWidth();
+
 	// --- NEW MULTIPLIER AND AUTO-FIT MATHEMATICAL SIZING ENGINE ---
 	let cellWidth = baseUnitWidths[scaleUnit] || 100;
 
@@ -285,8 +352,8 @@ function renderRoadmapView() {
 		const scrollCanvasEl = document.getElementById('roadmap-scroll-canvas');
 		if (scrollCanvasEl) {
 			const viewportAvailableWidth = scrollCanvasEl.clientWidth;
-			// Subtract the 250px sticky left column title strip channel size margin framework footprint constraints
-			const usableTimelineWidth = Math.max(100, viewportAvailableWidth - 250);
+			// Subtract the dynamic sticky left column title strip channel size
+			const usableTimelineWidth = Math.max(100, viewportAvailableWidth - streamColWidth);
 			
 			// Generate equal pixel chunks across total generated column lists counts elements
 			cellWidth = Math.floor(usableTimelineWidth / totalColsCount);
@@ -305,17 +372,15 @@ function renderRoadmapView() {
 	// --- END DYNAMIC LAYOUT CALCULATION ENGINE ---
 
 	// Lock canvas explicit pixel lengths footprint calculations safely
-	const totalWidth = (totalColsCount * cellWidth) + 250;
+	const totalWidth = (totalColsCount * cellWidth) + streamColWidth;
 	gridCanvas.style.width = `${totalWidth}px`;
 	
-	// The rest of your function remains exactly identical!
-	renderCalendarHeader(columnsArray, cellWidth, gridCanvas);
+	// Render calendar header with sticky dark cream styling and global milestones on bottom line
+	renderCalendarHeader(columnsArray, cellWidth, gridCanvas, streamColWidth);
 	
-	renderMilestoneLane("Global Milestones", "0", "#e9ecef", columnsArray, cellWidth, gridCanvas, false);
-	
+	// Render workstream lanes with integrated upper-line milestones (Requirement 6)
 	cachedStreams.forEach(stream => {
-		renderMilestoneLane(`${stream.title} (Milestones)`, stream.id, stream.color, columnsArray, cellWidth, gridCanvas, true);
-		renderWorkstreamCardLane(stream, columnsArray, cellWidth, gridCanvas);
+		renderWorkstreamCardLane(stream, columnsArray, cellWidth, gridCanvas, streamColWidth);
 	});
 	
 	renderUnassignedSidebar();
@@ -366,27 +431,90 @@ function generateTimelineColumns() {
 	return cols;
 }
 
-// Render calendar header
-function renderCalendarHeader(cols, cellWidth, canvas) {
+// Render calendar header (Requirement 2 & 6: Sticky, Dark Cream #EFE7D8, Global Milestones along bottom line)
+function renderCalendarHeader(cols, cellWidth, canvas, streamColWidth = 250) {
+	// Filter and sort global milestones
+	const globalMilestones = cachedMilestones.filter(m => !m.workstream_ID || m.workstream_ID === "0" || m.workstream_ID.toLowerCase() === 'none');
+	globalMilestones.sort((a, b) => dayjs(a.target_date).unix() - dayjs(b.target_date).unix());
+
+	const globalSlots = [];
+	let maxGlobalSlot = -1;
+	const globalRenderData = [];
+
+	globalMilestones.forEach(milestone => {
+		const mDate = dayjs(milestone.target_date);
+		if (mDate.isBefore(timelineStart) || mDate.isAfter(timelineEnd)) return;
+
+		const midDayTime = mDate.hour(12).minute(0).second(0);
+		const milesX = calculateHorizontalOffset(midDayTime, cols, cellWidth);
+
+		const estimatedWidth = 120;
+		const leftEdge = milesX - 10;
+		const rightEdge = milesX + estimatedWidth;
+
+		let assignedSlot = 0;
+		while (true) {
+			if (globalSlots[assignedSlot] === undefined || globalSlots[assignedSlot] < leftEdge) {
+				globalSlots[assignedSlot] = rightEdge;
+				break;
+			}
+			assignedSlot++;
+		}
+		if (assignedSlot > maxGlobalSlot) maxGlobalSlot = assignedSlot;
+		globalRenderData.push({ milestone, mDate, x: milesX, slot: assignedSlot });
+	});
+
+	const headerHeight = maxGlobalSlot >= 0 ? (58 + (maxGlobalSlot * 20)) : 58;
+
 	const headerRow = document.createElement('div');
-	headerRow.style = "position: relative; width: 100%; height: 45px; border-bottom: 1px solid #dee2e6; background: #f8f9fa; z-index: 30;";
+	headerRow.className = "roadmap-calendar-header";
+	headerRow.style = `position: sticky; top: 0; width: 100%; height: ${headerHeight}px; border-bottom: 2px solid #D8CEBA; background: #EFE7D8; z-index: 50; box-sizing: border-box;`;
 
 	const cornerBlock = document.createElement('div');
-	cornerBlock.style = "position: sticky; left: 0; width: 250px; min-width: 250px; height: 100%; padding: 12px; background: #f8f9fa; border-right: 1px solid #dee2e6; font-weight: bold; font-size: 15px; color: #495057; box-sizing: border-box; z-index: 40; display: flex; align-items: center;";
-	cornerBlock.innerText = "Workstream Channels";
+	cornerBlock.style = `position: sticky; left: 0; width: ${streamColWidth}px; min-width: ${streamColWidth}px; max-width: ${streamColWidth}px; height: 100%; padding: 0 12px; background: #EFE7D8; border-right: 1px solid #D8CEBA; font-weight: bold; font-size: 14px; color: #495057; box-sizing: border-box; z-index: 60; display: flex; align-items: center; word-break: break-word; overflow-wrap: break-word; line-height: 1.25;`;
+	cornerBlock.innerHTML = `<div style="width: 100%; word-break: break-word; overflow-wrap: break-word; line-height: 1.25;">Workstream Channels</div>`;
 	headerRow.appendChild(cornerBlock);
 
 	const datesContainer = document.createElement('div');
-	datesContainer.style = "position: absolute; left: 250px; top: 0; right: 0; height: 100%;";
+	datesContainer.style = `position: absolute; left: ${streamColWidth}px; top: 0; right: 0; height: 100%; z-index: 51;`;
 
 	cols.forEach((c, idx) => {
 		const colHeader = document.createElement('div');
-		colHeader.style = `position: absolute; left: ${idx * cellWidth}px; width: ${cellWidth}px; padding: 6px 0; text-align: center; font-size: 11px; border-right: 1px solid #dee2e6; box-sizing: border-box; height: 100%;`;
+		colHeader.style = `position: absolute; left: ${idx * cellWidth}px; width: ${cellWidth}px; padding: 4px 0; text-align: center; font-size: 11px; border-right: 1px solid #D8CEBA; box-sizing: border-box; height: 100%;`;
 		colHeader.innerHTML = `
 			<div style="font-weight:bold; color:#343a40; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${c.label}</div>
 			<div style="font-size:9px; color:#6c757d; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${c.subtitle || ''}</div>
 		`;
 		datesContainer.appendChild(colHeader);
+	});
+
+	// Render Global Milestones along the bottom line of the Workstream Channels row (Requirement 6)
+	globalRenderData.forEach(({ milestone, mDate, x, slot }) => {
+		const milestoneEl = document.createElement('div');
+		const topY = 38 + (slot * 20);
+
+		milestoneEl.style = `position: absolute; left: ${x}px; top: ${topY}px; transform: translateY(-50%); display: flex; align-items: center; gap: 6px; z-index: 55; cursor: pointer; white-space: nowrap;`;
+		milestoneEl.title = `${milestone.milestone_name || 'Global Milestone'}\nDate: ${mDate.format('YYYY-MM-DD')}${milestone.description ? '\n' + milestone.description : ''}`;
+
+		const diamond = document.createElement('div');
+		// Global milestones keep distinct yellow/gold color
+		diamond.style = "width: 12px; height: 12px; background: #ffc107; border: 1px solid #d39e00; transform: translateX(-6px) rotate(45deg); flex-shrink: 0; box-shadow: 0 1px 3px rgba(0,0,0,0.15);";
+
+		const textLabel = document.createElement('span');
+		textLabel.style = "font-size: 11px; font-weight: 600; color: #495057; background: rgba(255,255,255,0.92); padding: 1px 5px; border-radius: 3px; border: 1px solid #ced4da; box-shadow: 0 1px 2px rgba(0,0,0,0.05); margin-left: -3px;";
+		textLabel.innerText = milestone.milestone_name || 'Untitled';
+
+		milestoneEl.appendChild(diamond);
+		milestoneEl.appendChild(textLabel);
+
+		milestoneEl.addEventListener('click', (e) => {
+			e.stopPropagation();
+			if (typeof openMilestoneManager === 'function') {
+				openMilestoneManager(milestone.unique_ID);
+			}
+		});
+
+		datesContainer.appendChild(milestoneEl);
 	});
 
 	headerRow.appendChild(datesContainer);
@@ -824,7 +952,10 @@ function renderUnassignedSidebar() {
 		return !(hasValidWorkstream && hasDates);
 	});
 	
-	document.getElementById('unassigned-counter').innerText = backlogCards.length;
+	const counterEl = document.getElementById('unassigned-counter');
+	if (counterEl) counterEl.innerText = backlogCards.length;
+	const badgeEl = document.getElementById('unassigned-counter-badge');
+	if (badgeEl) badgeEl.innerText = backlogCards.length;
 	
 	// 2. Read live board column containers
 	const listsMap = {};
@@ -913,6 +1044,47 @@ function attachTimelineDragOverTargets() {
 		});
 	});
 }
+
+// Collapsible Sidebar Controller (Requirement 1)
+function toggleRoadmapSidebar() {
+	const sidebar = document.getElementById('roadmap-sidebar');
+	const expandBtn = document.getElementById('btn-expand-sidebar');
+	if (!sidebar || !expandBtn) return;
+
+	const isCurrentlyHidden = sidebar.style.display === 'none';
+
+	if (isCurrentlyHidden) {
+		sidebar.style.display = 'flex';
+		expandBtn.style.display = 'none';
+		localStorage.setItem('roadmap_sidebar_collapsed', 'false');
+	} else {
+		sidebar.style.display = 'none';
+		expandBtn.style.display = 'flex';
+		localStorage.setItem('roadmap_sidebar_collapsed', 'true');
+	}
+
+	const counter = document.getElementById('unassigned-counter');
+	const badge = document.getElementById('unassigned-counter-badge');
+	if (counter && badge) {
+		badge.innerText = counter.innerText;
+	}
+
+	// Trigger auto-fit recalculation so columns smoothly expand across available space
+	if (roadmapActive) {
+		renderRoadmapView();
+	}
+}
+
+// Window resize listener with debounce for auto-fit responsiveness
+let roadmapResizeDebounceTimer = null;
+window.addEventListener('resize', () => {
+	if (roadmapActive && isRoadmapAutoFitActive) {
+		clearTimeout(roadmapResizeDebounceTimer);
+		roadmapResizeDebounceTimer = setTimeout(() => {
+			renderRoadmapView();
+		}, 120);
+	}
+});
 
 // Add a global tracker at your script level if not already present
 let selectedRoadmapCardElement = null; 
@@ -1185,13 +1357,17 @@ async function saveScheduleModalValues() {
 function handleRoadmapZoomChange(val) {
 	// If the user manually touches the zoom slider, deactivate Auto-Fit sizing
 	isRoadmapAutoFitActive = false;
-	document.getElementById('autofit-indicator').style.background = '#dc3545'; // Set indicator to red (Off)
+	const indicator = document.getElementById('autofit-indicator');
+	if (indicator) indicator.style.background = '#dc3545'; // Set indicator to red (Off)
 	
-	// Map values 1-5 to clear multiplier steps
-	const multipliers = { 1: 1, 2: 1.5, 3: 2, 4: 2.5, 5: 3 , 6: 4, 7: 5, 8: 7, 9: 8, 10: 10};
-	roadmapZoomMultiplier = multipliers[val] || 1;
-	document.getElementById('roadmap-zoom-label').innerText = `${roadmapZoomMultiplier}x`;
+	roadmapZoomMultiplier = ROADMAP_ZOOM_MULTIPLIERS[val] || 1;
+	const label = document.getElementById('roadmap-zoom-label');
+	if (label) label.innerText = `${roadmapZoomMultiplier}x`;
 	
+	localStorage.setItem('roadmap_custom_zoom_slider', val);
+	localStorage.setItem('roadmap_custom_zoom', roadmapZoomMultiplier);
+	localStorage.setItem('roadmap_autofit_active', 'false');
+
 	// Rerender the active roadmap surface view with new geometric dimensions
 	renderRoadmapView();
 }
@@ -1201,13 +1377,19 @@ function toggleRoadmapAutoFit() {
 	const indicator = document.getElementById('autofit-indicator');
 	
 	if (isRoadmapAutoFitActive) {
-		indicator.style.background = '#28a745'; // Green (On)
+		if (indicator) indicator.style.background = '#28a745'; // Green (On)
 		// Reset slider tracking values back to initial baseline defaults
-		document.getElementById('roadmap-zoom-slider').value = 1;
-		document.getElementById('roadmap-zoom-label').innerText = '1x';
+		const slider = document.getElementById('roadmap-zoom-slider');
+		if (slider) slider.value = 1;
+		const label = document.getElementById('roadmap-zoom-label');
+		if (label) label.innerText = '1x';
 		roadmapZoomMultiplier = 1;
+		localStorage.setItem('roadmap_custom_zoom_slider', '1');
+		localStorage.setItem('roadmap_custom_zoom', 1);
+		localStorage.setItem('roadmap_autofit_active', 'true');
 	} else {
-		indicator.style.background = '#dc3545'; // Red (Off)
+		if (indicator) indicator.style.background = '#dc3545'; // Red (Off)
+		localStorage.setItem('roadmap_autofit_active', 'false');
 	}
 	
 	renderRoadmapView();
