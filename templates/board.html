@@ -25,6 +25,12 @@
 	<script src="https://cdn.jsdelivr.net/npm/dayjs@1.11.10/plugin/quarterOfYear.js"></script>
 	<script src="https://cdn.jsdelivr.net/npm/dayjs@1.11.10/plugin/weekOfYear.js"></script>
 	<script src="https://cdn.jsdelivr.net/npm/dayjs@1.11.10/plugin/isBetween.js"></script>
+	<!-- Dynamic Slot: Injected Module Styles -->
+	{% if module_ui and module_ui.styles %}
+		{% for style_url in module_ui.styles %}
+			<link rel="stylesheet" href="{{ style_url }}">
+		{% endfor %}
+	{% endif %}
 	<style>
         :root {
             /* Light Steel Palette */
@@ -1253,6 +1259,22 @@
 				🏷️ <span class="btn-text">Manage Tags</span>
 			</button>
 			<button onclick="document.getElementById('boardSettingsDlg').showModal()" class="list-btn header-btn" title="Board Settings">⚙️</button>
+			
+			<!-- Dynamic Slot: Injected by Active Modules -->
+			{% if module_ui and module_ui.slots and module_ui.slots.board_header_actions %}
+				{% for btn in module_ui.slots.board_header_actions %}
+					{% if btn.action_type == 'modal' %}
+						<button class="list-btn header-btn" onclick="const dlg = document.getElementById('{{ btn.target_modal_id }}'); if (dlg) dlg.showModal();" title="{{ btn.label }}" style="font-weight: bold;">
+							{{ btn.icon or '' }} <span class="btn-text">{{ btn.label }}</span>
+						</button>
+					{% elif btn.action_type == 'link' %}
+						<a href="{{ btn.url_template | replace('{board_dir}', board_dir) }}" class="{{ btn.class or 'list-btn header-btn' }}" title="{{ btn.label }}">
+							{{ btn.icon or '' }} <span class="btn-text">{{ btn.label }}</span>
+						</a>
+					{% endif %}
+				{% endfor %}
+			{% endif %}
+
 			<button class="list-btn header-btn" onclick="openWorkstreamManager()" title="Workstreams" style="font-weight: bold;">
 				💼 <span class="btn-text">Workstreams</span>
 			</button>
@@ -1536,6 +1558,13 @@
 				<div id="cardPropertiesArea" style="background: #f8f9fa; border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; margin-top: 6px; flex-shrink: 0; box-sizing: border-box; transition: all 0.2s ease;">
 					<!-- Row 1: Workstream and Progress -->
 					<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+						<!-- Dynamic Slot: Card Modal Injected Properties -->
+						{% if module_ui and module_ui.card_properties %}
+							{% for prop_template in module_ui.card_properties %}
+								{% include prop_template ignore missing %}
+							{% endfor %}
+						{% endif %}
+
 						<div id="workstream-section" style="display: flex; align-items: center; gap: 6px; flex: 1; min-width: 140px;">
 							<strong style="font-size: 0.82em; color: var(--text); white-space: nowrap;">Workstream:</strong>
 							<select id="card-workstream-picker" style="padding: 3px 6px; border: 1px solid var(--border); border-radius: 4px; font-size: 0.82em; flex: 1; min-width: 90px; max-width: 220px; background: white; cursor: pointer;">
@@ -1819,8 +1848,22 @@
 	<script src="/static/js/cardRecovery.js"></script>
 	<script src="/static/js/workstreamManager.js"></script>
 	<script src="/static/js/milestoneManager.js"></script>
-    <script src="/static/js/eventListeners.js?v=2.4"></script>
+	<script src="/static/js/eventListeners.js?v=2.4"></script>
 	<script src="/static/js/mobileNavigation.js?v=2.7"></script>
+
+	<!-- Dynamic Slot: Injected Module Modals -->
+	{% if module_ui and module_ui.modals %}
+		{% for modal_path in module_ui.modals %}
+			{% include modal_path ignore missing %}
+		{% endfor %}
+	{% endif %}
+
+	<!-- Dynamic Slot: Injected Module Scripts -->
+	{% if module_ui and module_ui.scripts %}
+		{% for script_url in module_ui.scripts %}
+			<script src="{{ script_url }}"></script>
+		{% endfor %}
+	{% endif %}
 </div>
 </body>
 </html>

@@ -16,12 +16,15 @@
 #}
 
 import os, uuid, markdown, frontmatter, shutil, threading, json, time, re, sys
-from flask import Flask, render_template, request, jsonify, redirect, url_for
+from flask import Flask, render_template, request, jsonify, redirect, url_for, abort
 import html2text
 # Attachments
 from flask import send_from_directory
 # Google Auth
 import gcal_sync
+# Modular Plugin Framework
+import module_manager
+from jinja2 import ChoiceLoader, FileSystemLoader
 
 # Refined html2text config to strictly remove list padding
 h2t = html2text.HTML2Text()
@@ -31,6 +34,12 @@ h2t.ul_item_mark = '-' # Standardize bullets
 h2t.wrap_links = False
 
 app = Flask(__name__)
+
+# Configure Jinja loader to also find templates in /modules
+app.jinja_loader = ChoiceLoader([
+    app.jinja_loader,
+    FileSystemLoader(os.path.abspath("modules"))
+])
 
 # Set the maximum allowed payload to 64 Megabytes (adjust as needed)
 app.config['MAX_CONTENT_LENGTH'] = 64 * 1024 * 1024
@@ -58,7 +67,7 @@ def resolve_list_dir(board_dir, list_dir):
     # 3. Scan the board directory for a matching list folder by ID
     for d in os.listdir(board_path):
         if os.path.isdir(os.path.join(board_path, d)):
-            if d in ['assets', '.archive']:
+            if d in ['assets', '.archive'] or d.startswith('.'):
                 continue
             candidate_id = d.rsplit('-', 1)[-1] if '-' in d else d
             if candidate_id == list_id:
@@ -297,7 +306,7 @@ def board_data(dir_name):
 
 @app.route('/')
 def index():
-    return render_template('index.html', boards=BoardManager.get_boards())
+    return render_template('index.html', boards=BoardManager.get_boards(), module_ui=module_manager.get_active_module_ui())
 
 # -----------------------------
 # ---- START Board actions ----
@@ -311,10 +320,10 @@ def get_board_context(dir_name):
     # Folder names to ignore
     excluded = ['assets', '.archive'] 
     
-    # Get all subdirectories that aren't in the excluded list
+    # Get all subdirectories that aren't in the excluded list and don't start with '.'
     dirs = [
         d for d in os.listdir(path) 
-        if os.path.isdir(os.path.join(path, d)) and d not in excluded
+        if os.path.isdir(os.path.join(path, d)) and d not in excluded and not d.startswith('.')
     ]
     
     for d in dirs:
@@ -391,7 +400,8 @@ def get_board_context(dir_name):
         "board_dir": dir_name, 
         "lists": lists, 
         "board_meta": board_meta, 
-        "global_tags": tags
+        "global_tags": tags,
+        "module_ui": module_manager.get_active_module_ui()
     }
 
 @app.route('/board/<dir_name>')
@@ -1749,8 +1759,56 @@ def save_milestones(board_dir):
         return jsonify(status="success", message="Milestones updated successfully")
     except Exception as e:
         return jsonify(status="error", message=str(e)), 500
+# ---------------------------------------------
+# ---- START Modular Plugin Engine Endpoints ----
+# ---------------------------------------------
+@app.route('/api/modules', methods=['GET'])
+def api_get_modules():
+    """Scans and enumerates installed modules."""
+    try:
+        modules = module_manager.scan_modules()
+        resp = jsonify(modules)
+        resp.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
+        return resp
+    except Exception as e:
+        return jsonify(status="error", message=str(e)), 500
+
+@app.route('/api/modules/<module_id>/toggle', methods=['POST'])
+def api_toggle_module(module_id):
+    """Toggles a module active/inactive, with optional data purge."""
+    try:
+        data = request.get_json(silent=True) or {}
+        is_active = bool(data.get('is_active', False))
+        drop_data = bool(data.get('drop_data', False))
+        success, message = module_manager.toggle_module(app, module_id, is_active, drop_data)
+        resp = jsonify({
+            'success': success,
+            'message': message,
+            'is_active': is_active
+        })
+        resp.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
+        return resp, (200 if success else 400)
+    except Exception as e:
+        return jsonify(status="error", message=str(e)), 500
+
+@app.route('/modules/<module_id>/static/<path:filename>')
+def serve_module_static(module_id, filename):
+    """Serves static assets for modules."""
+    if not re.match(r'^[a-zA-Z0-9_]+$', module_id):
+        abort(404)
+    target_dir = os.path.join(module_manager.MODULES_DIR, module_id, 'static')
+    if not os.path.isdir(target_dir):
+        abort(404)
+    return send_from_directory(target_dir, filename)
+
+# Initialize discovery and register active blueprints
+try:
+    module_manager.scan_modules()
+    module_manager.register_active_blueprints(app)
+except Exception as e:
+    print(f"[ModuleManager] Error during boot registration: {e}")
 # -------------------------------------------
-# ---- END Project Milestones Management ----
+# ---- END Modular Plugin Engine Endpoints ----
 # -------------------------------------------
 
 if __name__ == '__main__':

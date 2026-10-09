@@ -1,4 +1,4 @@
-const CACHE_NAME = 'openboard-v18';
+const CACHE_NAME = 'openboard-v19';
 const ASSETS_TO_CACHE = [
   '/',
   '/static/favicon.png',
@@ -66,7 +66,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Network-First strategy for pages and local scripts to keep them updated
-  if (event.request.mode === 'navigate' || requestUrl.pathname.startsWith('/board/') || requestUrl.pathname.startsWith('/roadmap/') || requestUrl.pathname.startsWith('/static/js/')) {
+  if (event.request.mode === 'navigate' || requestUrl.pathname.startsWith('/board/') || requestUrl.pathname.startsWith('/roadmap/') || requestUrl.pathname.startsWith('/modules/') || requestUrl.pathname.startsWith('/static/js/')) {
     event.respondWith(
       fetch(event.request)
         .then((response) => {
