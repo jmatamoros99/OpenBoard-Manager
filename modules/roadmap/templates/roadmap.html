@@ -17,6 +17,11 @@
     <!-- SortableJS for Workstream / Milestone Ordering -->
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
 
+    <!-- Export Libraries (html2canvas-pro, jsPDF, docx) -->
+    <script src="https://cdn.jsdelivr.net/npm/html2canvas-pro@1.5.8/dist/html2canvas-pro.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
+
     <style>
         :root {
             --bg: #F8F9FA;
@@ -404,6 +409,10 @@
                     🏁 Milestones
                 </button>
 
+                <button class="btn-toolbar btn-secondary-action" onclick="openRoadmapExportModal()" title="Export Roadmap Report to PDF or Word">
+                    📥 Export
+                </button>
+
                 <a href="/board/{{ board_dir }}" class="btn-toolbar btn-board-toggle" title="Switch back to Kanban Board View">
                     ☷ Board View
                 </a>
@@ -561,6 +570,7 @@
     <script src="/modules/roadmap/static/workstreamManager.js"></script>
     <script src="/modules/roadmap/static/milestoneManager.js"></script>
     <script src="/modules/roadmap/static/roadmap.js"></script>
+    <script src="/modules/roadmap/static/roadmapExport.js"></script>
 
     <script>
         // Auto-launch the roadmap view immediately on page load

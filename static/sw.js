@@ -1,4 +1,4 @@
-const CACHE_NAME = 'openboard-v24';
+const CACHE_NAME = 'openboard-v28';
 const ASSETS_TO_CACHE = [
   '/',
   '/static/favicon.png',
@@ -11,9 +11,11 @@ const ASSETS_TO_CACHE = [
   '/static/js/workstreamManager.js',
   '/static/js/milestoneManager.js',
   '/static/js/roadmap.js',
+  '/static/js/roadmapExport.js',
   '/modules/roadmap/static/workstreamManager.js',
   '/modules/roadmap/static/milestoneManager.js',
   '/modules/roadmap/static/roadmap.js',
+  '/modules/roadmap/static/roadmapExport.js',
   '/static/js/eventListeners.js',
   '/static/js/mobileNavigation.js',
   '/static/js/offlineSync.js',
@@ -24,7 +26,10 @@ const ASSETS_TO_CACHE = [
   'https://cdn.jsdelivr.net/npm/dayjs@1.11.10/dayjs.min.js',
   'https://cdn.jsdelivr.net/npm/dayjs@1.11.10/plugin/quarterOfYear.js',
   'https://cdn.jsdelivr.net/npm/dayjs@1.11.10/plugin/weekOfYear.js',
-  'https://cdn.jsdelivr.net/npm/dayjs@1.11.10/plugin/isBetween.js'
+  'https://cdn.jsdelivr.net/npm/dayjs@1.11.10/plugin/isBetween.js',
+  'https://cdn.jsdelivr.net/npm/html2canvas-pro@1.5.8/dist/html2canvas-pro.min.js',
+  'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js',
+  'https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js'
 ];
 
 // Install Event - Pre-cache shell assets resiliently
