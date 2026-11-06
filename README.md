@@ -222,11 +222,11 @@ OpenBoard includes a ready-to-use `docker-compose.yaml` configuration.
     chmod -R 775 ./Boards
    ```
 	Replace 1000:10 by the appropriate UID:GID in your system. In a Linux based system you can usually obtain these values using:
-```bash
-   id
-   id -u
-   id -g
-```
+   ```bash
+      id
+      id -u
+      id -g
+   ```
    
 ---
 ### Google Calendar Sync Setup (Optional)
@@ -313,19 +313,48 @@ OpenBoard includes an integrated **Roadmap & Timeline** module:
 
 ## 5. Backup & Maintenance
 
-Because OpenBoard operates without a relational database, backups are simple:
+OpenBoard features an integrated, automated **Backup & Restore Subsystem** directly accessible from the dashboard navigation bar, alongside flat-file portability.
 
-1. **Manual Backup**:
-   Simply copy the entire `/Boards` folder:
-   ```bash
-   cp -r ./Boards ./Backup/Boards_$(date +%Y%m%d)
-   ```
+### Automated Backups & Scheduling
 
-2. **Automated Windows Script**:
-   Use the included `_BackupAndLaunchAppServer.cmd` to create an automatic dated copy in `/Backup/` every time the server starts.
+OpenBoard manages board backups using atomic `.zip` archives stored in `/Backup/<board_dir>/`:
 
-3. **Version Control with Git**:
-   Initialize a Git repository inside your deployment. Configure [`.gitignore`](file:///.gitignore) to exclude binary caches while keeping `Boards/global_tags.json` and your preferred boards under version control.
+- **Dashboard UI (💾 Backup)**:
+  - **Board Selection**: Back up all boards simultaneously or select individual boards.
+  - **Scheduled Automation**: Set automated backup frequencies in hours or days (e.g. every 12 hours, every 1 day). Apply globally or customize at the board level.
+  - **Background Scheduler**: A background daemon checks schedules at server startup and runs hourly. If the server was offline when a backup was due, it triggers the missed backup immediately upon launch.
+  - **Instant Backup**: Click **"Backup Now"** to generate immediate `.zip` snapshots for selected boards.
+  - **Scoped Archives**: Backups capture the complete board directory (lists, cards, markdown notes, attachments, and `.<module_id>` extensions) while strictly isolating board data from `/Boards/global_tags.json`.
+
+### Data Retention Policy (GFS Pruning)
+
+To prevent unbounded disk usage while retaining historical versions, OpenBoard applies automated **Grandfather-Father-Son (GFS)** pruning after each backup:
+- **Daily Backups**: Retains the most recent backup for each of the last **28 days** (configurable).
+- **Monthly Backups**: Retains 1 monthly backup for each of the last **6 months** (configurable).
+- **Yearly Backups**: Retains 1 yearly backup for each of the last **1 year** (configurable).
+- Settings are persisted in `/Backup/.backup_config.json`.
+
+---
+
+### Safe Restoration & Rollbacks
+
+Click **📥 Restore** in the dashboard header to browse and restore board archives:
+
+1. **Snapshot Browser**: Select any board to review its available archives with timestamps and file sizes.
+2. **Two Restore Modes**:
+   - **Restore as a New Board (Recommended)**: Extracts the backup into a new, independent board folder with a fresh board ID and custom name. Your existing board remains untouched.
+   - **Replace All Existing Data**: Replaces the active board's contents with the selected snapshot.
+3. **Safety Snapshot**: When choosing *Replace*, OpenBoard automatically creates a `pre_restore_<timestamp>.zip` snapshot prior to overwriting files, ensuring accidental overwrites can always be undone.
+4. **Security**: Zip extraction enforces strict Zip Slip path traversal checks to guarantee files extract solely inside destination boundaries.
+
+---
+
+### Alternative Maintenance Methods
+
+- **Windows Batch Launcher**:
+  [`_BackupAndLaunchAppServer.cmd`](file:///_BackupAndLaunchAppServer.cmd) uses portable relative paths (`%~dp0`) to mirror boards into `/Backup/%DATE_PREFIX%/` prior to launching the server.
+- **Direct Filesystem / Git**:
+  Because OpenBoard stores all data as human-readable Markdown and JSON, you can copy `/Boards` manually or track boards with Git. Configure [`.gitignore`](file:///.gitignore) to exclude caches while tracking your boards and `Boards/global_tags.json`.
 
 ---
 

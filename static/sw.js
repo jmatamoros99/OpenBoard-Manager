@@ -1,8 +1,9 @@
-const CACHE_NAME = 'openboard-v30';
+const CACHE_NAME = 'openboard-v31';
 const ASSETS_TO_CACHE = [
   '/',
   '/static/favicon.png',
   '/static/manifest.json',
+  '/static/js/backupRestore.js',
   '/static/js/cardEdition.js',
   '/static/js/tagManagement.js',
   '/static/js/listManagement.js',

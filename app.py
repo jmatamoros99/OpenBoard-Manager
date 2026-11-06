@@ -1825,5 +1825,154 @@ except Exception as e:
 # ---- END Modular Plugin Engine Endpoints ----
 # -------------------------------------------
 
+# ---------------------------------------------
+# ---- START Backup & Restore Endpoints -------
+# ---------------------------------------------
+import backup_manager
+
+@app.route('/api/backup/config', methods=['GET'])
+def get_backup_config():
+    try:
+        cfg = backup_manager.load_config()
+        all_boards = BoardManager.get_boards()
+        resp = jsonify({
+            "status": "ok",
+            "config": cfg,
+            "boards": all_boards
+        })
+        resp.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
+        return resp
+    except Exception as e:
+        return jsonify(status="error", message=str(e)), 500
+
+@app.route('/api/backup/config', methods=['POST'])
+def save_backup_config():
+    try:
+        data = request.get_json(force=True)
+        if not data or not isinstance(data, dict):
+            return jsonify(status="error", message="Invalid configuration payload"), 400
+
+        existing = backup_manager.load_config()
+        if "global" in data:
+            g = data["global"]
+            existing["global"]["enabled"] = bool(g.get("enabled", True))
+            existing["global"]["interval_value"] = max(1, int(g.get("interval_value", 1)))
+            existing["global"]["interval_unit"] = "hours" if g.get("interval_unit") == "hours" else "days"
+            if "retention" in g:
+                r = g["retention"]
+                existing["global"]["retention"] = {
+                    "daily": max(1, int(r.get("daily", 28))),
+                    "monthly": max(0, int(r.get("monthly", 6))),
+                    "yearly": max(0, int(r.get("yearly", 1)))
+                }
+        if "boards" in data and isinstance(data["boards"], dict):
+            for b_name, b_val in data["boards"].items():
+                if not isinstance(b_val, dict):
+                    continue
+                if b_name not in existing["boards"]:
+                    existing["boards"][b_name] = {}
+                existing["boards"][b_name]["enabled"] = bool(b_val.get("enabled", True))
+                existing["boards"][b_name]["use_custom"] = bool(b_val.get("use_custom", False))
+                existing["boards"][b_name]["interval_value"] = max(1, int(b_val.get("interval_value", 1)))
+                existing["boards"][b_name]["interval_unit"] = "hours" if b_val.get("interval_unit") == "hours" else "days"
+
+        backup_manager.save_config(existing)
+        resp = jsonify(status="ok", config=existing)
+        resp.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
+        return resp
+    except Exception as e:
+        return jsonify(status="error", message=str(e)), 500
+
+@app.route('/api/backup/run', methods=['POST'])
+def run_backup_now():
+    try:
+        data = request.get_json(force=True) or {}
+        selected_boards = data.get("boards", [])
+        if not selected_boards or not isinstance(selected_boards, list):
+            return jsonify(status="error", message="No boards selected for backup"), 400
+
+        results = []
+        errors = []
+        for b in selected_boards:
+            clean_b = os.path.basename(str(b).strip())
+            try:
+                res = backup_manager.create_backup(clean_b)
+                results.append(res)
+            except Exception as b_err:
+                errors.append({"board": clean_b, "error": str(b_err)})
+
+        resp = jsonify({
+            "status": "ok" if not errors else "partial",
+            "results": results,
+            "errors": errors
+        })
+        resp.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
+        return resp
+    except Exception as e:
+        return jsonify(status="error", message=str(e)), 500
+
+@app.route('/api/backup/list', methods=['GET'])
+def get_backup_list():
+    try:
+        backups = backup_manager.list_backups()
+        resp = jsonify({
+            "status": "ok",
+            "backups": backups
+        })
+        resp.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
+        return resp
+    except Exception as e:
+        return jsonify(status="error", message=str(e)), 500
+
+@app.route('/api/backup/restore', methods=['POST'])
+def restore_board_backup():
+    try:
+        data = request.get_json(force=True) or {}
+        board_dir = os.path.basename(str(data.get("board_dir", "")).strip())
+        filename = os.path.basename(str(data.get("filename", "")).strip())
+        mode = data.get("mode", "new")
+        target_name = str(data.get("target_board_name", "")).strip()
+
+        if not board_dir or not filename:
+            return jsonify(status="error", message="Missing board_dir or backup filename"), 400
+
+        if mode not in ("new", "replace"):
+            return jsonify(status="error", message="Invalid restore mode"), 400
+
+        res = backup_manager.restore_backup(
+            backup_board_dir=board_dir,
+            backup_filename=filename,
+            mode=mode,
+            target_board_name=target_name
+        )
+        resp = jsonify(status="ok", **res)
+        resp.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
+        return resp
+    except Exception as e:
+        return jsonify(status="error", message=str(e)), 500
+
+# Ignore Backup directory in Werkzeug Reloader to prevent server restarts during backups
+try:
+    import werkzeug._reloader
+    werkzeug._reloader._ignore_common_dirs.add('Backup')
+    werkzeug._reloader._ignore_common_dirs.add('backup')
+except Exception:
+    pass
+
+# Initialize Backup Scheduler
+try:
+    if os.environ.get("WERKZEUG_RUN_MAIN") == "true" or not app.debug:
+        backup_manager.start_scheduler()
+except Exception as e:
+    print(f"[BackupManager] Scheduler startup error: {e}")
+# ---------------------------------------------
+# ---- END Backup & Restore Endpoints ---------
+# ---------------------------------------------
+
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5030, debug=True)
+    app.run(
+        host='0.0.0.0',
+        port=5030,
+        debug=True,
+        exclude_patterns=['*Backup*', '*backup*', '*.zip', '*.tmp']
+    )
