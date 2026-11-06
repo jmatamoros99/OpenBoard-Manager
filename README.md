@@ -194,6 +194,8 @@ You can build and run a self-contained container:
      openboard:latest
    ```
 
+If port 5030 is already in use in your system you can assign a free one.
+
 ---
 
 ### Deploying with Docker Compose
@@ -216,12 +218,17 @@ OpenBoard includes a ready-to-use `docker-compose.yaml` configuration.
 4. **File Permissions**:
    If running on a Linux host or NAS (such as Synology), ensure your user owns the persistent `Boards` directory:
    ```bash
-   sudo chown -R 1000:10 ./Boards
-   chmod -R 775 ./Boards
+    sudo chown -R 1000:10 ./Boards
+    chmod -R 775 ./Boards
    ```
-
+	Replace 1000:10 by the appropriate UID:GID in your system. In a Linux based system you can usually obtain these values using:
+```bash
+   id
+   id -u
+   id -g
+```
+   
 ---
-
 ### Google Calendar Sync Setup (Optional)
 
 To sync card due dates and meetings to Google Calendar:

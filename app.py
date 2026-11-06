@@ -100,8 +100,6 @@ def resolve_card_filename(list_path, filename):
                     return f
     return filename
 
-IMG_BASE64_RE = re.compile(r'data:image\/[^;]+;base64,[A-Za-z0-9+/=]+')
-
 def render_card_content(content):
     """
     Renders card content to HTML.
@@ -114,23 +112,6 @@ def render_card_content(content):
     if stripped.startswith('<'):
         return stripped
     return markdown.markdown(content, extensions=['extra', 'sane_lists'])
-
-def create_card_snippet(content, max_len=600):
-    """
-    Generates a lightweight HTML snippet for card previews in board columns.
-    Strips raw base64 image data and truncates oversized text so the browser
-    doesn't download or render megabytes of preview data for dozens of cards.
-    """
-    if not content:
-        return ""
-    clean = IMG_BASE64_RE.sub('[image]', content)
-    rendered = render_card_content(clean)
-    if len(rendered) > max_len:
-        truncated = rendered[:max_len]
-        if '<' in truncated and '>' not in truncated[truncated.rfind('<'):]:
-            truncated = truncated[:truncated.rfind('<')]
-        return truncated + "..."
-    return rendered
 
 # Expanded Templates with Descriptions
 TEMPLATES = {
@@ -373,7 +354,7 @@ def get_board_context(dir_name):
             if f.endswith(".md") and not f.startswith("."):
                 try:
                     c_data = frontmatter.load(os.path.join(l_path, f))
-                    html_content = create_card_snippet(c_data.content)
+                    html_content = render_card_content(c_data.content)
                     
                     # Ensure order is an integer
                     try:
