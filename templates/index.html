@@ -31,9 +31,10 @@
 		}
 
 		.board-link {
-			display: block;
+			display: flex;
+			align-items: center;
 			background: white;
-			padding: 30px;
+			padding: 24px 20px;
 			border: 1px solid #DEE2E6;
 			border-radius: 8px;
 			text-decoration: none;
@@ -41,13 +42,94 @@
 			font-weight: bold;
 			transition: 0.2s;
 			height: 100%;
+			min-height: 125px;
 			box-sizing: border-box;
+			position: relative;
+			overflow: hidden;
 		}
 
 		.board-link:hover {
 			border-color: #ADB5BD;
 			transform: translateY(-3px);
-			box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+			box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+		}
+
+		/* Vertical Colored Palette Sections */
+		.board-palette-stripes {
+			position: absolute;
+			top: 0;
+			left: 0;
+			width: 100%;
+			height: 100%;
+			display: flex;
+			pointer-events: none;
+			z-index: 1;
+		}
+
+		.palette-stripe {
+			flex: 1;
+			height: 100%;
+		}
+
+		/* Board Name & ID Container */
+		.board-info-pill {
+			position: relative;
+			z-index: 2;
+			display: flex;
+			flex-direction: column;
+			max-width: 82%;
+			word-break: break-word;
+		}
+
+		/* When palette or custom picture background is active, display board name & ID on a crisp white container */
+		.board-link.has-custom-bg .board-info-pill {
+			background: #ffffff;
+			padding: 10px 14px;
+			border-radius: 6px;
+			box-shadow: 0 3px 10px rgba(0, 0, 0, 0.16);
+			border: 1px solid rgba(0, 0, 0, 0.06);
+		}
+
+		.board-title-text {
+			font-size: 1.05em;
+			font-weight: bold;
+			color: #212529;
+			line-height: 1.25;
+		}
+
+		.board-id-text {
+			font-size: 0.75em;
+			font-weight: 500;
+			color: #6c757d;
+			margin-top: 4px;
+		}
+
+		/* Background Picture Rendering */
+		.board-bg-img {
+			position: absolute;
+			pointer-events: none;
+			z-index: 1;
+			transition: opacity 0.2s ease;
+		}
+
+		/* When image is smaller than card size: do not scale, keep original size, place at bottom-right */
+		.board-bg-img.bg-corner {
+			right: 12px;
+			bottom: 12px;
+			width: auto;
+			height: auto;
+			max-width: calc(100% - 24px);
+			max-height: calc(100% - 24px);
+			object-fit: none;
+		}
+
+		/* When image is larger than card size: scale to cover the card */
+		.board-bg-img.bg-cover {
+			inset: 0;
+			width: 100%;
+			height: 100%;
+			object-fit: cover;
+			object-position: center;
 		}
 
 		/* The Triple Dot Button */
@@ -55,7 +137,7 @@
 			position: absolute;
 			top: 10px;
 			right: 10px;
-			background: rgba(255, 255, 255, 0.7);
+			background: rgba(255, 255, 255, 0.9);
 			border: 1px solid #ddd;
 			border-radius: 4px;
 			width: 26px;
@@ -65,6 +147,7 @@
 			align-items: center;
 			justify-content: center;
 			z-index: 10;
+			box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
 		}
 
 		/* The Dropdown Menu Box */
@@ -237,15 +320,37 @@
 					{% endif %}
 
 					<button onclick="openPaletteModal('{{ b.dir_name }}')">🎨 Color Palette</button>
+					<button onclick="openBgImageModal('{{ b.dir_name }}')">🖼️ Background Image</button>
 					<hr style="border: 0; border-top: 1px solid #eee; margin: 5px 0;">
 					<button onclick="archiveBoard('{{ b.dir_name }}')" style="color: #d97706;">📦 Archive Board</button>
 					<button onclick="deleteBoard('{{ b.dir_name }}')" style="color: #dc3545;">🗑️ Delete Board</button>
 				</div>
-				<a href="/board/{{ b.dir_name }}" class="board-link"
-					style="{% if b.meta and b.meta.palette %} background: {{ b.meta.palette.gradient if b.meta.palette.gradient else b.meta.palette.colors[0] }}; color: white; text-shadow: 0 1px 3px rgba(0,0,0,0.3); border: none; {% endif %}">
-					{{ b.display_name }}
-					<div style="font-size: 0.7em; font-weight: normal; opacity: 0.8;">ID: {{ b.dir_name.split('-')[-1]
-						}}</div>
+
+				{% set has_bg_img = b.meta and b.meta.background_image %}
+				{% set has_palette = b.meta and b.meta.palette and b.meta.palette.colors %}
+				{% set has_custom = has_bg_img or has_palette %}
+
+				<a href="/board/{{ b.dir_name }}" class="board-link {{ 'has-custom-bg' if has_custom else '' }}">
+					
+					{% if has_palette %}
+					<div class="board-palette-stripes">
+						{% for c in b.meta.palette.colors %}
+						<div class="palette-stripe" style="background-color: {{ c }};"></div>
+						{% endfor %}
+					</div>
+					{% endif %}
+
+					{% if has_bg_img %}
+					<img src="/api/assets/{{ b.dir_name }}/{{ b.meta.background_image }}"
+						 class="board-bg-img {{ 'bg-corner' if b.meta.bg_is_small else 'bg-cover' }}"
+						 alt=""
+						 onload="renderBoardCardBg(this)" />
+					{% endif %}
+
+					<div class="board-info-pill">
+						<div class="board-title-text">{{ b.display_name }}</div>
+						<div class="board-id-text">ID: {{ b.dir_name.split('-')[-1] }}</div>
+					</div>
 				</a>
 			</div>
 			{% endfor %}
@@ -280,6 +385,71 @@
 				<button onclick="applyPalette()"
 					style="background: #28a745; color: white; border: none; font-weight: bold; cursor:pointer; padding: 8px 15px; border-radius:4px;">Apply
 					Palette</button>
+			</div>
+		</div>
+	</dialog>
+
+	<!-- Modal to manage Board Background Image -->
+	<dialog id="bgImageDlg"
+		style="width: 520px; max-width: 90vw; border-radius: 8px; border: 1px solid #dee2e6; padding: 0; box-shadow: 0 15px 35px rgba(0,0,0,0.2);">
+		<div class="dlg-header">
+			<div style="display: flex; align-items: center; gap: 8px;">
+				<span style="font-size: 1.2em;">🖼️</span>
+				<strong>Board Background Picture</strong>
+			</div>
+			<button onclick="closeBgImageModal()"
+				style="background:none; border:none; cursor:pointer; font-size:1.2em;">✕</button>
+		</div>
+		<div class="dlg-body" style="padding: 20px; display: flex; flex-direction: column; gap: 15px;">
+			<div id="bgImageBoardLabel" style="font-size: 0.9em; color: #495057; font-weight: 600;"></div>
+			
+			<!-- Current / Staged Background Picture Section -->
+			<div id="bgImageCurrentSection" style="background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 6px; padding: 12px;">
+				<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+					<div id="bgImagePreviewHeading" style="font-size: 0.85em; font-weight: 600; color: #495057;">Current Background Picture:</div>
+					<span id="bgImageStagedBadge" style="display: none; font-size: 11px; padding: 2px 6px; border-radius: 4px; background: #0079bf; color: white; font-weight: 600;">Staged Preview</span>
+				</div>
+				
+				<div id="bgImagePreviewContainer" class="board-preview-card" style="position: relative; overflow: hidden; height: 125px; border-radius: 6px; background: #ffffff; border: 1px solid #ced4da; display: flex; align-items: center; padding: 12px; margin-bottom: 10px;">
+					<!-- Miniature Preview Pill -->
+					<div class="board-info-pill" style="background: #ffffff; padding: 8px 12px; border-radius: 6px; box-shadow: 0 2px 6px rgba(0,0,0,0.15); border: 1px solid rgba(0,0,0,0.06); position: relative; z-index: 2;">
+						<div id="bgPreviewTitle" class="board-title-text" style="font-size: 0.95em;">Board Name</div>
+						<div id="bgPreviewId" class="board-id-text" style="font-size: 0.72em;">ID: xxxx</div>
+					</div>
+					<img id="bgPreviewImg" class="board-bg-img" alt="" onload="renderBoardCardBg(this)" style="display: none;" />
+					<div id="bgPreviewEmptyNotice" style="display: none; width: 100%; text-align: center; color: #6c757d; font-size: 0.85em;">
+						No background picture (Standard white / palette card)
+					</div>
+				</div>
+
+				<div style="display: flex; justify-content: space-between; align-items: center;">
+					<button type="button" id="removeBgImageBtn" onclick="stageRemovePicture()" style="background: #dc3545; color: white; border: none; padding: 6px 12px; border-radius: 4px; font-size: 0.85em; cursor: pointer;">
+						✕ Remove Picture
+					</button>
+					<span id="bgImageStatusText" style="font-size: 0.82em; color: #6c757d;"></span>
+				</div>
+			</div>
+
+			<!-- Upload Form -->
+			<div style="background: #fafbfc; border: 1px dashed #ced4da; border-radius: 6px; padding: 15px; text-align: center;">
+				<div style="font-size: 0.9em; font-weight: 600; color: #212529; margin-bottom: 6px;">Upload a New Picture</div>
+				<div style="font-size: 0.82em; color: #6c757d; margin-bottom: 12px;">Stored in the board's asset folder (PNG, JPG, WEBP, GIF, SVG)</div>
+				<input type="file" id="bgImageFileInput" onchange="onBgFileInputChange(this)" accept="image/png, image/jpeg, image/webp, image/gif, image/svg+xml" style="font-size: 0.88em;">
+			</div>
+
+			<!-- Existing Board Assets Picker (if any) -->
+			<div id="bgExistingAssetsSection" style="display: none;">
+				<div style="font-size: 0.85em; font-weight: 600; color: #495057; margin-bottom: 6px;">Or Select from Existing Assets:</div>
+				<div id="bgExistingAssetsGrid" style="display: flex; gap: 8px; overflow-x: auto; padding: 4px 0;"></div>
+			</div>
+
+			<div id="bgImageStatusMessage" style="font-size: 0.88em;"></div>
+
+			<div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 5px;">
+				<button type="button" onclick="closeBgImageModal()" style="padding: 8px 16px; background: #e9ecef; border: 1px solid #ced4da; border-radius: 4px; cursor: pointer;">Cancel</button>
+				<button type="button" id="uploadBgImageBtn" onclick="applyStagedBackgroundImage()" class="btn-primary" style="background: #28a745; cursor: pointer; padding: 8px 16px;">
+					Save Background Picture
+				</button>
 			</div>
 		</div>
 	</dialog>
@@ -621,6 +791,277 @@
 		}
 
 		// ---- END Color Palette logic ----
+
+		// ---- START Board Background Image Logic ----
+		let currentBgBoardDir = '';
+		let stagedBgState = {
+			type: 'current', // 'current' | 'existing' | 'upload' | 'remove'
+			url: null,
+			filename: null,
+			file: null
+		};
+
+		async function openBgImageModal(boardDir) {
+			currentBgBoardDir = boardDir;
+			const dlg = document.getElementById('bgImageDlg');
+			if (!dlg) return;
+
+			document.getElementById('bgImageBoardLabel').textContent = `Board: ${boardDir}`;
+			document.getElementById('bgPreviewTitle').textContent = boardDir.includes('-') ? boardDir.split('-').slice(0, -1).join('-') : boardDir;
+			document.getElementById('bgPreviewId').textContent = `ID: ${boardDir.split('-').pop()}`;
+			document.getElementById('bgImageStatusMessage').innerHTML = '';
+			document.getElementById('bgImageStatusText').textContent = '';
+			document.getElementById('bgImageFileInput').value = '';
+
+			stagedBgState = { type: 'current', url: null, filename: null, file: null };
+			dlg.showModal();
+			await loadBgImageData(boardDir);
+		}
+
+		function closeBgImageModal() {
+			const dlg = document.getElementById('bgImageDlg');
+			if (dlg) dlg.close();
+			stagedBgState = { type: 'current', url: null, filename: null, file: null };
+		}
+
+		async function loadBgImageData(boardDir) {
+			const existingSection = document.getElementById('bgExistingAssetsSection');
+			const existingGrid = document.getElementById('bgExistingAssetsGrid');
+
+			try {
+				const res = await fetch(`/api/board/background_image/${encodeURIComponent(boardDir)}`);
+				const data = await res.json();
+				if (!res.ok) throw new Error(data.message || 'Failed to load background info');
+
+				stagedBgState = {
+					type: 'current',
+					url: data.current_url || null,
+					filename: data.current_background || null,
+					file: null
+				};
+
+				updateBgModalPreview();
+
+				if (data.assets && data.assets.length > 0) {
+					existingSection.style.display = 'block';
+					existingGrid.innerHTML = data.assets.map(a => `
+						<div class="asset-thumb" 
+							data-filename="${a.filename}"
+							data-url="${a.url}"
+							onclick="selectExistingAssetThumbnail('${a.filename}', '${a.url}')" 
+							style="width: 70px; height: 50px; flex-shrink: 0; border-radius: 4px; background-image: url('${a.url}'); background-size: cover; background-position: center; cursor: pointer; border: ${a.is_current ? '3px solid #28a745' : '1px solid #ced4da'};"
+							title="${a.filename}">
+						</div>
+					`).join('');
+				} else {
+					existingSection.style.display = 'none';
+				}
+			} catch (err) {
+				console.error("Error loading background info:", err);
+			}
+		}
+
+		function updateBgModalPreview() {
+			const previewImg = document.getElementById('bgPreviewImg');
+			const emptyNotice = document.getElementById('bgPreviewEmptyNotice');
+			const removeBtn = document.getElementById('removeBgImageBtn');
+			const heading = document.getElementById('bgImagePreviewHeading');
+			const badge = document.getElementById('bgImageStagedBadge');
+			const statusText = document.getElementById('bgImageStatusText');
+
+			if (stagedBgState.url) {
+				emptyNotice.style.display = 'none';
+				previewImg.style.display = 'block';
+				previewImg.src = stagedBgState.url;
+				removeBtn.style.display = 'inline-block';
+			} else {
+				previewImg.style.display = 'none';
+				previewImg.src = '';
+				emptyNotice.style.display = 'block';
+				removeBtn.style.display = 'none';
+			}
+
+			if (stagedBgState.type === 'current') {
+				heading.textContent = 'Current Background Picture:';
+				badge.style.display = 'none';
+				statusText.textContent = stagedBgState.filename ? `Current: ${stagedBgState.filename}` : 'No picture currently set';
+			} else if (stagedBgState.type === 'upload') {
+				heading.textContent = 'Previewing Uploaded Picture:';
+				badge.style.display = 'inline-block';
+				badge.style.background = '#0079bf';
+				badge.textContent = 'Staged (Upload)';
+				statusText.textContent = `File to upload: ${stagedBgState.filename}`;
+			} else if (stagedBgState.type === 'existing') {
+				heading.textContent = 'Previewing Selected Asset:';
+				badge.style.display = 'inline-block';
+				badge.style.background = '#0079bf';
+				badge.textContent = 'Staged (Existing)';
+				statusText.textContent = `Selected: ${stagedBgState.filename}`;
+			} else if (stagedBgState.type === 'remove') {
+				heading.textContent = 'Previewing Picture Removal:';
+				badge.style.display = 'inline-block';
+				badge.style.background = '#dc3545';
+				badge.textContent = 'Staged (Remove)';
+				statusText.textContent = 'Picture will be removed upon saving';
+			}
+		}
+
+		function onBgFileInputChange(input) {
+			if (!input.files || input.files.length === 0) return;
+			const file = input.files[0];
+			const tempUrl = URL.createObjectURL(file);
+
+			stagedBgState = {
+				type: 'upload',
+				url: tempUrl,
+				filename: file.name,
+				file: file
+			};
+
+			updateBgModalPreview();
+
+			// Clear thumbnail selection borders
+			document.querySelectorAll('.asset-thumb').forEach(el => {
+				el.style.border = '1px solid #ced4da';
+			});
+		}
+
+		function selectExistingAssetThumbnail(filename, url) {
+			stagedBgState = {
+				type: 'existing',
+				url: url,
+				filename: filename,
+				file: null
+			};
+
+			updateBgModalPreview();
+
+			// Highlight selected thumbnail
+			document.querySelectorAll('.asset-thumb').forEach(el => {
+				el.style.border = (el.dataset.filename === filename) ? '3px solid #28a745' : '1px solid #ced4da';
+			});
+
+			// Reset file input
+			const fileInput = document.getElementById('bgImageFileInput');
+			if (fileInput) fileInput.value = '';
+		}
+
+		function stageRemovePicture() {
+			stagedBgState = {
+				type: 'remove',
+				url: null,
+				filename: null,
+				file: null
+			};
+
+			updateBgModalPreview();
+
+			// Reset file input & thumbnail borders
+			const fileInput = document.getElementById('bgImageFileInput');
+			if (fileInput) fileInput.value = '';
+			document.querySelectorAll('.asset-thumb').forEach(el => {
+				el.style.border = '1px solid #ced4da';
+			});
+		}
+
+		async function applyStagedBackgroundImage() {
+			if (!currentBgBoardDir) return;
+
+			if (stagedBgState.type === 'current') {
+				// No changes staged
+				closeBgImageModal();
+				return;
+			}
+
+			const statusEl = document.getElementById('bgImageStatusMessage');
+			const btn = document.getElementById('uploadBgImageBtn');
+			if (btn) btn.disabled = true;
+
+			try {
+				if (stagedBgState.type === 'remove') {
+					if (statusEl) statusEl.innerHTML = '<span style="color:#0079bf;">⏳ Removing background picture...</span>';
+					const formData = new FormData();
+					formData.append('board_dir', currentBgBoardDir);
+					formData.append('action', 'remove');
+					const res = await fetch('/api/board/background_image', {
+						method: 'POST',
+						body: formData
+					});
+					const data = await res.json();
+					if (!res.ok) throw new Error(data.message || 'Removal failed');
+				} else if (stagedBgState.type === 'upload') {
+					if (statusEl) statusEl.innerHTML = '<span style="color:#0079bf;">⏳ Uploading picture to assets...</span>';
+					const formData = new FormData();
+					formData.append('board_dir', currentBgBoardDir);
+					formData.append('action', 'upload');
+					formData.append('file', stagedBgState.file);
+					const res = await fetch('/api/board/background_image', {
+						method: 'POST',
+						body: formData
+					});
+					const data = await res.json();
+					if (!res.ok) throw new Error(data.message || 'Upload failed');
+				} else if (stagedBgState.type === 'existing') {
+					if (statusEl) statusEl.innerHTML = '<span style="color:#0079bf;">⏳ Applying background asset...</span>';
+					const res = await fetch('/api/board/set_existing_background_image', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ board_dir: currentBgBoardDir, filename: stagedBgState.filename })
+					});
+					const data = await res.json();
+					if (!res.ok) throw new Error(data.message || 'Failed to set asset');
+				}
+
+				if (statusEl) statusEl.innerHTML = '<span style="color:#28a745; font-weight:bold;">✓ Saved successfully! Reloading...</span>';
+				setTimeout(() => {
+					closeBgImageModal();
+					window.location.reload();
+				}, 500);
+			} catch (err) {
+				console.error("Save error:", err);
+				if (statusEl) statusEl.innerHTML = `<span style="color:#dc3545;">Error: ${err.message}</span>`;
+				if (btn) btn.disabled = false;
+			}
+		}
+
+		function renderBoardCardBg(img) {
+			if (!img) return;
+			const card = img.closest('.board-link') || img.closest('.board-preview-card');
+			if (!card) return;
+			
+			const cardW = card.offsetWidth || 280;
+			const cardH = card.offsetHeight || 130;
+			
+			if (img.naturalWidth && img.naturalHeight) {
+				if (img.naturalWidth < cardW && img.naturalHeight < cardH) {
+					img.classList.remove('bg-cover');
+					img.classList.add('bg-corner');
+				} else {
+					img.classList.remove('bg-corner');
+					img.classList.add('bg-cover');
+				}
+				img.style.opacity = '1';
+			}
+		}
+
+		// Re-evaluate on window resize
+		window.addEventListener('resize', () => {
+			document.querySelectorAll('.board-bg-img').forEach(img => {
+				if (img.complete && img.naturalWidth) {
+					renderBoardCardBg(img);
+				}
+			});
+		});
+
+		// Run check on DOM load
+		document.addEventListener('DOMContentLoaded', () => {
+			document.querySelectorAll('.board-bg-img').forEach(img => {
+				if (img.complete && img.naturalWidth) {
+					renderBoardCardBg(img);
+				}
+			});
+		});
+		// ---- END Board Background Image Logic ----
 
 		// ---- START Board Delete / Archive ----
 

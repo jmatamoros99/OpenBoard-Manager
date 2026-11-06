@@ -168,6 +168,12 @@ TEMPLATES = {
 for p in [BASE_DIR, TEMPLATES_DIR]:
     os.makedirs(p, exist_ok=True)
 
+def is_safe_path(base_dir: str, path: str) -> bool:
+    """Confines path to base_dir to prevent path traversal."""
+    resolved_base = os.path.abspath(base_dir)
+    resolved_target = os.path.abspath(path)
+    return os.path.commonpath([resolved_base]) == os.path.commonpath([resolved_base, resolved_target])
+
 class BoardManager:
     @staticmethod
     def get_boards():
@@ -178,14 +184,29 @@ class BoardManager:
         for d in os.listdir(BASE_DIR):
             path = os.path.join(BASE_DIR, d)
             if os.path.isdir(path) and d not in exclude:
-                # Load metadata so the dashboard can render palette colors
-                meta_path = os.path.join(path, ".metadata.md")
+                # Load metadata so the dashboard can render palette colors and background images
+                meta_path = os.path.join(path, ".board_metadata.md")
+                if not os.path.exists(meta_path):
+                    meta_path = os.path.join(path, ".metadata.md")
                 meta = BoardManager.read_meta(meta_path)
                 
+                bg_file = meta.get('background_image')
+                if bg_file:
+                    bg_file_path = os.path.join(path, "assets", bg_file)
+                    if os.path.isfile(bg_file_path):
+                        try:
+                            from PIL import Image
+                            with Image.open(bg_file_path) as im:
+                                meta['bg_width'] = im.size[0]
+                                meta['bg_height'] = im.size[1]
+                                meta['bg_is_small'] = bool(im.size[0] < 280 and im.size[1] < 140)
+                        except Exception:
+                            pass
+
                 boards.append({
                     "dir_name": d, 
-                    "display_name": d.rsplit('-', 1)[0] if '-' in d else d,
-                    "meta": meta # Critical for your index.html palette logic
+                    "display_name": meta.get('display_name') or (d.rsplit('-', 1)[0] if '-' in d else d),
+                    "meta": meta # Critical for index.html palette & cover logic
                 })
         return boards
 
@@ -1722,6 +1743,134 @@ def save_board_palette():
 # ----------------------------
 # ---- END Color palettes ----
 # ----------------------------
+
+# ----------------------------------------
+# ---- START Board Background Image ------
+# ----------------------------------------
+ALLOWED_BOARD_BG_EXTENSIONS = {'.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg'}
+
+@app.route('/api/board/background_image', methods=['POST'])
+def save_board_background_image():
+    try:
+        board_dir = request.form.get('board_dir') or ''
+        action = request.form.get('action', 'upload')
+        clean_dir = os.path.basename(board_dir.strip())
+        board_path = os.path.join(BASE_DIR, clean_dir)
+        
+        if not is_safe_path(BASE_DIR, board_path) or not os.path.isdir(board_path):
+            return jsonify(status="error", message="Invalid board directory"), 400
+
+        meta_path = os.path.join(board_path, '.board_metadata.md')
+        post = frontmatter.load(meta_path) if os.path.exists(meta_path) else frontmatter.Post("")
+
+        if action == 'remove':
+            post.metadata.pop('background_image', None)
+            with open(meta_path, 'w', encoding='utf-8') as f:
+                frontmatter.dump(post, f)
+            resp = jsonify(status="ok", message="Background image removed", background_image=None)
+            resp.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
+            return resp
+
+        if 'file' not in request.files:
+            return jsonify(status="error", message="No image file provided"), 400
+
+        file = request.files['file']
+        if not file or file.filename == '':
+            return jsonify(status="error", message="Empty filename"), 400
+
+        ext = os.path.splitext(file.filename.lower())[1]
+        if ext not in ALLOWED_BOARD_BG_EXTENSIONS:
+            return jsonify(status="error", message=f"Invalid file type {ext}. Allowed: {', '.join(ALLOWED_BOARD_BG_EXTENSIONS)}"), 400
+
+        assets_path = os.path.join(board_path, "assets")
+        os.makedirs(assets_path, exist_ok=True)
+
+        safe_filename = f"cover_{uuid.uuid4().hex[:8]}{ext}"
+        file_path = os.path.join(assets_path, safe_filename)
+        file.save(file_path)
+
+        post.metadata['background_image'] = safe_filename
+        with open(meta_path, 'w', encoding='utf-8') as f:
+            frontmatter.dump(post, f)
+
+        resp = jsonify(
+            status="ok",
+            message="Background image updated",
+            background_image=safe_filename,
+            url=f"/api/assets/{clean_dir}/{safe_filename}"
+        )
+        resp.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
+        return resp
+    except Exception as e:
+        return jsonify(status="error", message=str(e)), 500
+
+@app.route('/api/board/background_image/<board_dir>', methods=['GET'])
+def get_board_background_image(board_dir):
+    try:
+        clean_dir = os.path.basename(board_dir.strip())
+        board_path = os.path.join(BASE_DIR, clean_dir)
+        if not is_safe_path(BASE_DIR, board_path) or not os.path.isdir(board_path):
+            return jsonify(status="error", message="Invalid board"), 400
+
+        meta_path = os.path.join(board_path, '.board_metadata.md')
+        current_bg = None
+        if os.path.exists(meta_path):
+            post = frontmatter.load(meta_path)
+            current_bg = post.metadata.get('background_image')
+
+        assets_path = os.path.join(board_path, "assets")
+        existing_assets = []
+        if os.path.isdir(assets_path):
+            for f in os.listdir(assets_path):
+                ext = os.path.splitext(f.lower())[1]
+                if ext in ALLOWED_BOARD_BG_EXTENSIONS:
+                    existing_assets.append({
+                        "filename": f,
+                        "url": f"/api/assets/{clean_dir}/{f}",
+                        "is_current": (f == current_bg)
+                    })
+
+        resp = jsonify(
+            status="ok",
+            board_dir=clean_dir,
+            current_background=current_bg,
+            current_url=f"/api/assets/{clean_dir}/{current_bg}" if current_bg else None,
+            assets=existing_assets
+        )
+        resp.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
+        return resp
+    except Exception as e:
+        return jsonify(status="error", message=str(e)), 500
+
+@app.route('/api/board/set_existing_background_image', methods=['POST'])
+def set_existing_board_background_image():
+    try:
+        data = request.get_json(force=True) or {}
+        board_dir = os.path.basename(str(data.get('board_dir', '')).strip())
+        filename = os.path.basename(str(data.get('filename', '')).strip())
+        
+        board_path = os.path.join(BASE_DIR, board_dir)
+        if not is_safe_path(BASE_DIR, board_path) or not os.path.isdir(board_path):
+            return jsonify(status="error", message="Invalid board"), 400
+
+        asset_file = os.path.join(board_path, "assets", filename)
+        if not os.path.isfile(asset_file) or not is_safe_path(board_path, asset_file):
+            return jsonify(status="error", message="Asset file not found"), 404
+
+        meta_path = os.path.join(board_path, '.board_metadata.md')
+        post = frontmatter.load(meta_path) if os.path.exists(meta_path) else frontmatter.Post("")
+        post.metadata['background_image'] = filename
+        with open(meta_path, 'w', encoding='utf-8') as f:
+            frontmatter.dump(post, f)
+
+        resp = jsonify(status="ok", message="Background image set", background_image=filename)
+        resp.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
+        return resp
+    except Exception as e:
+        return jsonify(status="error", message=str(e)), 500
+# ----------------------------------------
+# ---- END Board Background Image --------
+# ----------------------------------------
 
 # ---------------------------------------
 # ---- START Value Stream management ----
