@@ -1709,52 +1709,30 @@ def save_board_palette():
 # ---------------------------------------
 # ---- START Value Stream management ----
 # ---------------------------------------
-def get_roadmap_file_path(board_dir, filename, write_mode=False):
-    """
-    Returns the path to a roadmap data file (.roadmap/<filename>).
-    If reading, checks .roadmap/<filename> first, then legacy board_dir/<filename>.
-    If writing, ensures .roadmap exists and writes to .roadmap/<filename>.
-    """
-    board_path = os.path.join(BASE_DIR, board_dir)
-    mod_dir = os.path.join(board_path, '.roadmap')
-    mod_file = os.path.join(mod_dir, filename)
-    legacy_file = os.path.join(board_path, filename)
-    
-    if write_mode:
-        os.makedirs(mod_dir, exist_ok=True)
-        return mod_file
-    
-    if os.path.exists(mod_file):
-        return mod_file
-    if os.path.exists(legacy_file):
-        return legacy_file
-    return mod_file
+from modules.roadmap.module import (
+    get_roadmap_file_path,
+    load_workstreams_data,
+    save_workstreams_data,
+    load_milestones_data,
+    save_milestones_data
+)
 
 @app.route('/api/workstreams/load/<board_dir>', methods=['GET'])
 def load_workstreams(board_dir):
     """Loads workstreams configuration for a specific board."""
-    workstreams_path = get_roadmap_file_path(board_dir, 'workstreams.json')
-    if os.path.exists(workstreams_path):
-        try:
-            with open(workstreams_path, 'r', encoding='utf-8') as f:
-                data = json.load(f)
-                return jsonify(data)
-        except Exception as e:
-            return jsonify(status="error", message=str(e)), 500
-    # Return an empty list template if the file doesn't exist yet
-    return jsonify({"streams": []})
+    data, err = load_workstreams_data(board_dir)
+    if err:
+        return jsonify(status="error", message=err), 500
+    return jsonify(data)
 
 @app.route('/api/workstreams/save/<board_dir>', methods=['POST'])
 def save_workstreams(board_dir):
     """Saves the complete array or updated order of workstreams for a specific board."""
-    data = request.json
-    workstreams_path = get_roadmap_file_path(board_dir, 'workstreams.json', write_mode=True)
-    try:
-        with open(workstreams_path, 'w', encoding='utf-8') as f:
-            json.dump(data, f, indent=4)
-        return jsonify(status="ok")
-    except Exception as e:
-        return jsonify(status="error", message=str(e)), 500
+    data = request.json or {}
+    success, err = save_workstreams_data(board_dir, data)
+    if not success:
+        return jsonify(status="error", message=err), 500
+    return jsonify(status="ok")
 # -------------------------------------
 # ---- END Value Stream management ----
 # -------------------------------------
@@ -1765,32 +1743,19 @@ def save_workstreams(board_dir):
 @app.route('/api/milestones/load/<board_dir>', methods=['GET'])
 def load_milestones(board_dir):
     """Loads milestones configuration array for a specific board."""
-    milestones_path = get_roadmap_file_path(board_dir, 'milestones.json')
-    if os.path.exists(milestones_path):
-        try:
-            with open(milestones_path, 'r', encoding='utf-8') as f:
-                data = json.load(f)
-                # Ensure we return an array structure
-                if isinstance(data, dict) and "milestones" in data:
-                    return jsonify(data)
-                elif isinstance(data, list):
-                    return jsonify({"milestones": data})
-                return jsonify({"milestones": []})
-        except Exception as e:
-            return jsonify(status="error", message=str(e)), 500
-    return jsonify({"milestones": []})
+    data, err = load_milestones_data(board_dir)
+    if err:
+        return jsonify(status="error", message=err), 500
+    return jsonify(data)
 
 @app.route('/api/milestones/save/<board_dir>', methods=['POST'])
 def save_milestones(board_dir):
     """Saves the array of milestones configuration for a specific board."""
-    data = request.json
-    milestones_path = get_roadmap_file_path(board_dir, 'milestones.json', write_mode=True)
-    try:
-        with open(milestones_path, 'w', encoding='utf-8') as f:
-            json.dump(data, f, indent=4, ensure_ascii=False)
-        return jsonify(status="success", message="Milestones updated successfully")
-    except Exception as e:
-        return jsonify(status="error", message=str(e)), 500
+    data = request.json or {}
+    success, err = save_milestones_data(board_dir, data)
+    if not success:
+        return jsonify(status="error", message=err), 500
+    return jsonify(status="success", message="Milestones updated successfully")
 # ---------------------------------------------
 # ---- START Modular Plugin Engine Endpoints ----
 # ---------------------------------------------

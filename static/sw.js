@@ -1,4 +1,4 @@
-const CACHE_NAME = 'openboard-v28';
+const CACHE_NAME = 'openboard-v30';
 const ASSETS_TO_CACHE = [
   '/',
   '/static/favicon.png',
@@ -16,6 +16,9 @@ const ASSETS_TO_CACHE = [
   '/modules/roadmap/static/milestoneManager.js',
   '/modules/roadmap/static/roadmap.js',
   '/modules/roadmap/static/roadmapExport.js',
+  '/modules/roadmap/static/workstreamManager.js?v=1.1',
+  '/modules/roadmap/static/milestoneManager.js?v=1.1',
+  '/modules/roadmap/static/roadmap.css?v=1.1',
   '/static/js/eventListeners.js',
   '/static/js/mobileNavigation.js',
   '/static/js/offlineSync.js',

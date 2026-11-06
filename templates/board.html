@@ -28,7 +28,7 @@
 	<!-- Dynamic Slot: Injected Module Styles -->
 	{% if module_ui and module_ui.styles %}
 		{% for style_url in module_ui.styles %}
-			<link rel="stylesheet" href="{{ style_url }}">
+			<link rel="stylesheet" href="{{ style_url }}?v=1.1">
 		{% endfor %}
 	{% endif %}
 	<style>
@@ -1783,7 +1783,7 @@
 	<!-- Dynamic Slot: Injected Module Scripts -->
 	{% if module_ui and module_ui.scripts %}
 		{% for script_url in module_ui.scripts %}
-			<script src="{{ script_url }}"></script>
+			<script src="{{ script_url }}?v=1.1"></script>
 		{% endfor %}
 	{% endif %}
 </div>

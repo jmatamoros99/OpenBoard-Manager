@@ -1,8 +1,10 @@
 __pycache__/
-Boards/
+Boards/*
+!Boards/global_tags.json
 build/
 Changelog/
 dist/
+modules/modules.json
 _createInstaller.cmd
 _google_instructions.txt
 app.spec

@@ -270,6 +270,8 @@ def register_blueprint_for_module(flask_app, module_id):
                     break
 
         if bp and bp.name not in flask_app.blueprints:
+            if not bp.root_path or os.path.abspath(bp.root_path) == os.path.abspath('.'):
+                bp.root_path = os.path.abspath(module_folder)
             flask_app.register_blueprint(bp, url_prefix=f"/modules/{module_id}")
             print(f"[ModuleManager] Registered blueprint for module '{module_id}' under /modules/{module_id}")
             return True

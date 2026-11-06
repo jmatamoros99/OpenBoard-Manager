@@ -9,7 +9,7 @@
 
 ## 1. Executive Summary & Design Philosophy
 
-OpenBoard (OB) incorporates an autonomous **Modular Plugin Architecture** designed to support extensions without altering core platform stability. Extensions can provide global platform utilities (e.g., cross-board analytics, automations, calendar integrations) or board-level capabilities (e.g., the **Roadmap & Timeline** engine).
+OpenBoard Manager (OB / OBM) incorporates an autonomous **Modular Plugin Architecture** designed to support extensions without altering core platform stability. Extensions can provide global platform utilities (e.g., cross-board analytics, automations, calendar integrations) or board-level capabilities (e.g., the **Roadmap & Timeline** engine).
 
 ### Core Architectural Principles
 1. **Zero-Coupling & Encapsulation**: Each module is self-contained within `/modules/<module_id>/`, holding its own manifest (`module.json`), Python backend blueprint (`module.py`), Jinja templates, static assets, and architecture specification.
@@ -17,7 +17,7 @@ OpenBoard (OB) incorporates an autonomous **Modular Plugin Architecture** design
    - OpenBoard is strictly database-free. All configuration, system states, boards, cards, and module data are stored in human-readable JSON files and Markdown documents.
    - Module discovery catalog and activation states are maintained in a flat JSON file at `/modules/modules.json`.
 3. **Board-Scoped Encapsulated Data (`/Boards/<board_dir>/.<module_id>/`)**:
-   - When a module creates or manages board-specific data, it writes directly to a hidden dot-folder inside that board's directory: `/Boards/<board_dir>/.<module_id>/` (e.g. `/Boards/Project Alpha/.roadmap/workstreams.json`).
+   - When a module creates or manages board-specific data, it must write directly to a hidden dot-folder inside that board's directory: `/Boards/<board_dir>/.<module_id>/` (e.g. `/Boards/Project Alpha/.roadmap/workstreams.json`).
    - This keeps all board-related data self-contained, easily portable, and git-friendly without polluting root board lists.
 4. **Native Filesystem Data Lifecycle & Purge**:
    - Because all module data is filesystem-confined, **no custom database drop scripts are required**.
@@ -128,12 +128,12 @@ Boards/
 
 The manifest defines the properties, display metadata, operational scope, and **declarative UI extension points** of the module.
 
-### Complete Manifest Schema (Roadmap Example)
+### Complete Manifest Schema (Roadmap module example)
 ```json
 {
   "id": "roadmap",
   "name": "Roadmap & Timeline",
-  "description": "Interactive quarterly Gantt view, milestone tracking, and cross-list dependency visualization for OpenBoard.",
+  "description": "Interactive quarterly Gantt view, milestone tracking, and cross-list dependency visualization for OpenBoard Manager.",
   "icon": "icon-roadmap.svg",
   "button_text": "Open Roadmap Hub",
   "target_url": "/modules/roadmap/module.html",
