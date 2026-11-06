@@ -1,4 +1,4 @@
-# OpenBoard (OB) — Modular Extension Framework & Plugin Engine
+# OpenBoard Manager (OB / OBM) — Modular Extension Framework & Plugin Engine
 **Document Reference:** SPEC-OB-MODULES-001 (Modular Plugin Architecture)  
 **Target System:** OpenBoard (OB) Core Platform  
 **Compliance Baseline:** ISO/IEC 27001:2022, OWASP ASVS v4.0, Offline-First PWA Architecture  
@@ -9,7 +9,7 @@
 
 ## 1. Executive Summary & Design Philosophy
 
-OpenBoard Manager (OB / OBM) incorporates an autonomous **Modular Plugin Architecture** designed to support extensions without altering core platform stability. Extensions can provide global platform utilities (e.g., cross-board analytics, automations, calendar integrations) or board-level capabilities (e.g., the **Roadmap & Timeline** engine).
+OBM incorporates an autonomous **Modular Plugin Architecture** designed to support extensions without altering core platform stability. Extensions can provide global platform utilities (e.g., cross-board analytics, automations, calendar integrations) or board-level capabilities (e.g., the **Roadmap & Timeline** engine).
 
 ### Core Architectural Principles
 1. **Zero-Coupling & Encapsulation**: Each module is self-contained within `/modules/<module_id>/`, holding its own manifest (`module.json`), Python backend blueprint (`module.py`), Jinja templates, static assets, and architecture specification.
@@ -114,12 +114,13 @@ When a module writes board-specific data, it creates and manages a hidden folder
 ```
 Boards/
 └── <board_dir>/
-    ├── .<module_id>/                    # Dedicated, isolated module storage
-    │   ├── config.json                  # Module-specific board settings
-    │   └── data.json                    # Domain data (e.g. milestones, workstreams)
-    ├── <list_1>/                        # Standard Kanban list folders
+    ├── .<module_id>/          # Dedicated, isolated module storage
+    │   ├── config.json        # Module-specific board settings
+    │   ├── <folder>/          # Module-specific data folder
+    │   └── <config_file>.json # Module's configuration or masterdata file
+    ├── <list_1>/              # Standard Kanban list folders
     │   └── <card>.md
-    └── assets/                          # Card attachments and media
+    └── assets/                # Card attachments and media
 ```
 
 ---

@@ -100,7 +100,37 @@ def resolve_card_filename(list_path, filename):
                     return f
     return filename
 
+IMG_BASE64_RE = re.compile(r'data:image\/[^;]+;base64,[A-Za-z0-9+/=]+')
 
+def render_card_content(content):
+    """
+    Renders card content to HTML.
+    If the content is already HTML (e.g. created/edited by Quill), returns it directly,
+    bypassing severe regex backtracking and overhead in Python's markdown library.
+    """
+    if not content:
+        return ""
+    stripped = content.strip()
+    if stripped.startswith('<'):
+        return stripped
+    return markdown.markdown(content, extensions=['extra', 'sane_lists'])
+
+def create_card_snippet(content, max_len=600):
+    """
+    Generates a lightweight HTML snippet for card previews in board columns.
+    Strips raw base64 image data and truncates oversized text so the browser
+    doesn't download or render megabytes of preview data for dozens of cards.
+    """
+    if not content:
+        return ""
+    clean = IMG_BASE64_RE.sub('[image]', content)
+    rendered = render_card_content(clean)
+    if len(rendered) > max_len:
+        truncated = rendered[:max_len]
+        if '<' in truncated and '>' not in truncated[truncated.rfind('<'):]:
+            truncated = truncated[:truncated.rfind('<')]
+        return truncated + "..."
+    return rendered
 
 # Expanded Templates with Descriptions
 TEMPLATES = {
@@ -252,7 +282,7 @@ def board_data(dir_name):
             if f.endswith(".md") and not f.startswith("."):
                 try:
                     c_data = frontmatter.load(os.path.join(l_path, f))
-                    html_content = markdown.markdown(c_data.content, extensions=['extra', 'sane_lists'])
+                    html_content = render_card_content(c_data.content)
                     
                     try:
                         order_val = int(c_data.metadata.get('order', 0))
@@ -343,7 +373,7 @@ def get_board_context(dir_name):
             if f.endswith(".md") and not f.startswith("."):
                 try:
                     c_data = frontmatter.load(os.path.join(l_path, f))
-                    html_content = markdown.markdown(c_data.content, extensions=['extra', 'sane_lists'])
+                    html_content = create_card_snippet(c_data.content)
                     
                     # Ensure order is an integer
                     try:
@@ -587,23 +617,29 @@ def get_card(board_dir, list_dir, filename):
     path = os.path.join(BASE_DIR, board_dir, resolved_list_dir, filename)
     post = frontmatter.load(path)
     
-    # Logic to find the names of dependencies for display
+    # Logic to find the names of dependencies for display (single pass)
     deps_raw = post.metadata.get('depends_on', [])
     deps_display = []
-    board_path = os.path.join(BASE_DIR, board_dir)
-    
-    for dep_id in deps_raw:
+    if deps_raw:
+        board_path = os.path.join(BASE_DIR, board_dir)
+        dep_id_set = {str(d) for d in deps_raw}
+        dep_map = {}
         for root, dirs, files in os.walk(board_path):
             for f in files:
-                if f.endswith(f"-{dep_id}.md"):
-                    deps_display.append({"id": dep_id, "name": f.rsplit('-', 1)[0]})
+                if f.endswith(".md") and not f.startswith("."):
+                    for d_id in dep_id_set:
+                        if f.endswith(f"-{d_id}.md"):
+                            dep_map[d_id] = f.rsplit('-', 1)[0]
+        for dep_id in deps_raw:
+            str_id = str(dep_id)
+            deps_display.append({"id": dep_id, "name": dep_map.get(str_id, str_id)})
     
     # "title": filename.rsplit('-', 1)[0],
     card_id = post.metadata.get('id', filename.rsplit('-', 1)[-1].replace('.md', '') if '-' in filename else '')
     return jsonify({
         "id":            card_id,
         "title":         post.metadata.get('title', filename.rsplit('-', 1)[0]), # Return start date
-        "content":       markdown.markdown(post.content, extensions=['extra', 'sane_lists']),
+        "content":       render_card_content(post.content),
         "deadline":      post.metadata.get('deadline', ''),
         "depends_on":    deps_display, # Returns objects with names
         "progress":      post.metadata.get('progress', 0), # Returns percentage completed
