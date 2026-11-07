@@ -1680,6 +1680,22 @@ def parse_palette(filename):
 
     return jsonify(colors=colors, gradients=gradients)
 
+@app.route('/api/board/palette/<board_dir>', methods=['GET'])
+def get_board_palette(board_dir):
+    try:
+        clean_dir = os.path.basename(board_dir.strip())
+        board_path = os.path.join(BASE_DIR, clean_dir)
+        if not is_safe_path(BASE_DIR, board_path) or not os.path.isdir(board_path):
+            return jsonify(status="error", message="Invalid board directory"), 400
+
+        meta_path = os.path.join(board_path, '.board_metadata.md')
+        if not os.path.exists(meta_path):
+            meta_path = os.path.join(board_path, '.metadata.md')
+        meta = BoardManager.read_meta(meta_path)
+        return jsonify(status="ok", palette=meta.get('palette', {}))
+    except Exception as e:
+        return jsonify(status="error", message=str(e)), 500
+
 @app.route('/api/board/save_palette', methods=['POST'])
 def save_board_palette():
     data = request.json
@@ -2122,6 +2138,5 @@ if __name__ == '__main__':
     app.run(
         host='0.0.0.0',
         port=5030,
-        debug=True,
-        exclude_patterns=['*Backup*', '*backup*', '*.zip', '*.tmp']
+        debug=True
     )

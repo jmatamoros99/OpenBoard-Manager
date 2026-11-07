@@ -333,10 +333,12 @@
 				<a href="/board/{{ b.dir_name }}" class="board-link {{ 'has-custom-bg' if has_custom else '' }}">
 					
 					{% if has_palette %}
-					<div class="board-palette-stripes">
+					<div class="board-palette-stripes" {% if b.meta.palette.gradient %}style="background: {{ b.meta.palette.gradient }};"{% endif %}>
+						{% if not b.meta.palette.gradient %}
 						{% for c in b.meta.palette.colors %}
 						<div class="palette-stripe" style="background-color: {{ c }};"></div>
 						{% endfor %}
+						{% endif %}
 					</div>
 					{% endif %}
 
@@ -708,6 +710,11 @@
 	<script>
 		let currentBoardDir = '';
 		let loadedColors = [];
+		const BOARD_METADATA_PALETTES = {
+			{% for b in boards %}
+			"{{ b.dir_name }}": {{ (b.meta.palette if b.meta and b.meta.palette else {}) | tojson }},
+			{% endfor %}
+		};
 
 		// --- NEW: Menu Logic ---
 		function toggleMenu(boardDir, event) {
@@ -733,24 +740,72 @@
 			currentBoardDir = boardDir;
 			const dlg = document.getElementById('paletteDlg');
 			const pSelect = document.getElementById('paletteSelect');
+			const gSelect = document.getElementById('gradientSelect');
+			const previewContainer = document.getElementById('palettePreview');
+
+			// Reset modal fields while loading
+			pSelect.innerHTML = '<option value="">Loading palettes...</option>';
+			gSelect.innerHTML = '<option value="">Select palette first</option>';
+			previewContainer.innerHTML = '';
+			loadedColors = [];
 			dlg.showModal();
 
-			const response = await fetch('/api/palettes/list');
-			const files = await response.json();
-			pSelect.innerHTML = '<option value="">-- Select Palette --</option>' +
-				files.map(f => `<option value="${f}">${f}</option>`).join('');
+			try {
+				// Fetch available palettes list and check existing board palette metadata
+				const [palettesRes, boardPaletteRes] = await Promise.all([
+					fetch('/api/palettes/list'),
+					fetch(`/api/board/palette/${encodeURIComponent(boardDir)}`).catch(() => null)
+				]);
+
+				const files = await palettesRes.json();
+				let boardPalette = (BOARD_METADATA_PALETTES && BOARD_METADATA_PALETTES[boardDir]) || {};
+				if (boardPaletteRes && boardPaletteRes.ok) {
+					const data = await boardPaletteRes.json();
+					if (data && data.palette) {
+						boardPalette = data.palette;
+						BOARD_METADATA_PALETTES[boardDir] = boardPalette;
+					}
+				}
+
+				pSelect.innerHTML = '<option value="">-- Select Palette --</option>' +
+					files.map(f => `<option value="${f}">${f}</option>`).join('');
+
+				if (boardPalette && boardPalette.palette_name) {
+					pSelect.value = boardPalette.palette_name;
+					await loadPaletteDetails(boardPalette.gradient);
+				}
+			} catch (err) {
+				console.error("Error opening palette modal:", err);
+				pSelect.innerHTML = '<option value="">-- Select Palette --</option>';
+			}
 		}
 
-		async function loadPaletteDetails() {
+		async function loadPaletteDetails(preselectGradient) {
 			const filename = document.getElementById('paletteSelect').value;
-			if (!filename) return;
-			const response = await fetch(`/api/palettes/parse/${filename}`);
-			const data = await response.json();
-			loadedColors = data.colors;
 			const gSelect = document.getElementById('gradientSelect');
+			const previewContainer = document.getElementById('palettePreview');
+
+			if (!filename) {
+				gSelect.innerHTML = '<option value="">Select palette first</option>';
+				previewContainer.innerHTML = '';
+				loadedColors = [];
+				return;
+			}
+
+			const response = await fetch(`/api/palettes/parse/${encodeURIComponent(filename)}`);
+			const data = await response.json();
+			loadedColors = data.colors || [];
+
 			let optionsHtml = '<option value="">-- No Gradient (Solid Colors) --</option>';
-			if (data.gradients) optionsHtml += data.gradients.map(g => `<option value="${g.value}">${g.name}</option>`).join('');
+			if (data.gradients) {
+				optionsHtml += data.gradients.map(g => `<option value="${g.value}">${g.name}</option>`).join('');
+			}
 			gSelect.innerHTML = optionsHtml;
+
+			if (preselectGradient !== undefined && preselectGradient !== null) {
+				gSelect.value = preselectGradient;
+			}
+
 			updatePreview();
 		}
 
@@ -776,18 +831,29 @@
 		}
 
 		async function applyPalette() {
+			const paletteName = document.getElementById('paletteSelect').value;
+			const gradientVal = document.getElementById('gradientSelect').value;
 			const payload = {
 				board_dir: currentBoardDir,
-				palette_name: document.getElementById('paletteSelect').value,
+				palette_name: paletteName,
 				colors: loadedColors,
-				gradient: document.getElementById('gradientSelect').value
+				gradient: gradientVal
 			};
 			const response = await fetch('/api/board/save_palette', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify(payload)
 			});
-			if (response.ok) location.reload();
+			if (response.ok) {
+				if (BOARD_METADATA_PALETTES) {
+					BOARD_METADATA_PALETTES[currentBoardDir] = {
+						palette_name: paletteName,
+						colors: loadedColors,
+						gradient: gradientVal
+					};
+				}
+				location.reload();
+			}
 		}
 
 		// ---- END Color Palette logic ----

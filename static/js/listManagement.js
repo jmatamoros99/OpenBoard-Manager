@@ -33,7 +33,12 @@ function toggleCollapse(listDir) {
 		if (content) content.style.display = 'flex';
 	}
 
-	// 2. DEPENDENCY LINES LOGIC
+	// 2. Continuous board-level gradient span update
+	if (typeof window.updateBoardGradientSpan === "function") {
+		window.updateBoardGradientSpan();
+	}
+
+	// 3. DEPENDENCY LINES LOGIC
 	if (typeof drawDependencies === "function") {
 		// A. Add the hiding class to body
 		document.body.classList.add('lines-hidden');
@@ -47,6 +52,9 @@ function toggleCollapse(listDir) {
 		setTimeout(() => {
 			// D. Refresh positions now that the list is in its final place
 			drawDependencies();
+			if (typeof window.updateBoardGradientSpan === "function") {
+				window.updateBoardGradientSpan();
+			}
 			
 			// E. Show lines again
 			document.body.classList.remove('lines-hidden');
@@ -56,9 +64,15 @@ function toggleCollapse(listDir) {
 				line.style.display = 'block';
 			});
 		}, 350); 
+	} else {
+		setTimeout(() => {
+			if (typeof window.updateBoardGradientSpan === "function") {
+				window.updateBoardGradientSpan();
+			}
+		}, 350);
 	}
 	
-	// 3. Update the server silently
+	// 4. Update the server silently
 	fetch('/api/list/update-meta', {
 		method: 'POST',
 		headers: {'Content-Type': 'application/json'},
@@ -204,10 +218,21 @@ window.initBoardInteractivity = function() {
 			filter: 'svg, .add-list-container', // Ignore the SVG and the + Add List button
 			direction: 'horizontal',
 			ghostClass: 'list-ghost',    // Visual style class while dragging the list
+			onSort: function (evt) {
+				if (typeof window.updateBoardGradientSpan === "function") {
+					window.updateBoardGradientSpan();
+				}
+			},
 			onEnd: function (evt) {
+				if (typeof window.updateBoardGradientSpan === "function") {
+					window.updateBoardGradientSpan();
+				}
 				setTimeout(() => {
 					if (typeof drawDependencies === "function") {
 						drawDependencies();
+					}
+					if (typeof window.updateBoardGradientSpan === "function") {
+						window.updateBoardGradientSpan();
 					}
 				}, 160);
 				saveListsOrder();
@@ -277,7 +302,67 @@ window.initBoardInteractivity = function() {
 	if (typeof colorizeCardPills === 'function') colorizeCardPills();
 	if (typeof identifyAndColorEpicCards === 'function') identifyAndColorEpicCards();
 	if (typeof drawDependencies === 'function') drawDependencies();
+	if (typeof window.updateBoardGradientSpan === 'function') window.updateBoardGradientSpan();
 };
+
+// Continuous board gradient recalculation on window resize
+window.addEventListener('resize', () => {
+	if (typeof window.updateBoardGradientSpan === 'function') {
+		window.updateBoardGradientSpan();
+	}
+});
+
+// Fallback definition for window.updateBoardGradientSpan if not already defined in board.html
+if (typeof window.updateBoardGradientSpan !== 'function') {
+	window.updateBoardGradientSpan = function() {
+		const canvas = document.getElementById('canvas');
+		if (!canvas) return;
+
+		let grad = canvas.style.getPropertyValue('--board-gradient');
+		if (!grad || !grad.trim()) {
+			grad = getComputedStyle(canvas).getPropertyValue('--board-gradient');
+		}
+		if ((!grad || !grad.trim()) && window.APP_CONFIG && window.APP_CONFIG.boardGradient) {
+			grad = window.APP_CONFIG.boardGradient;
+			canvas.style.setProperty('--board-gradient', grad);
+		}
+
+		if (!grad || !grad.trim() || grad.trim() === 'none') {
+			canvas.classList.remove('has-board-gradient');
+			return;
+		}
+
+		canvas.classList.add('has-board-gradient');
+
+		const lists = Array.from(canvas.querySelectorAll('.list:not(.list-ghost)'));
+		if (lists.length === 0) return;
+
+		const firstList = lists[0];
+		const lastList = lists[lists.length - 1];
+
+		const startX = firstList.offsetLeft;
+		const endX = lastList.offsetLeft + lastList.offsetWidth;
+		const totalWidth = Math.max(endX - startX, 1);
+
+		let maxHeight = 0;
+		lists.forEach(l => {
+			const h = l.offsetHeight;
+			if (h > maxHeight) maxHeight = h;
+		});
+		const totalHeight = Math.max(maxHeight, canvas.clientHeight || 500);
+		const startY = firstList.offsetTop;
+
+		lists.forEach(list => {
+			const offsetX = Math.max(0, list.offsetLeft - startX);
+			const offsetY = Math.max(0, list.offsetTop - startY);
+
+			list.style.setProperty('--board-grad-w', `${totalWidth}px`);
+			list.style.setProperty('--board-grad-h', `${totalHeight}px`);
+			list.style.setProperty('--board-grad-x', `-${offsetX}px`);
+			list.style.setProperty('--board-grad-y', `-${offsetY}px`);
+		});
+	};
+}
 
 // Initial invocation on page load
 document.addEventListener('DOMContentLoaded', () => {

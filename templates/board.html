@@ -290,6 +290,15 @@
         /* Full Background Color Override */
         .list.has-color { background-color: var(--list-color); }
 
+        /* Continuous Board-level Gradient across Lists */
+        .canvas.has-board-gradient .list {
+            background-image: var(--board-gradient) !important;
+            background-size: var(--board-grad-w, 100%) var(--board-grad-h, 100%) !important;
+            background-position: var(--board-grad-x, 0px) var(--board-grad-y, 0px) !important;
+            background-repeat: no-repeat !important;
+            background-attachment: scroll !important;
+        }
+
         .list-h { padding: 15px; font-weight: bold; border-bottom: 2px solid rgba(0,0,0,0.05); }
 
 		/* --- START: UPDATED COLLAPSE LOGIC --- */
@@ -1311,11 +1320,69 @@
 		<button id="mobile-lane-next" onclick="window.mobileLaneNav && window.mobileLaneNav.next()" class="list-btn" title="Next Lane" style="padding: 3px 10px; font-size: 1.1em; line-height: 1; border-radius: 4px; font-weight: bold;">›</button>
 	</div>
 
-	<div class="canvas" id="canvas">
+	<script>
+		// Recalculate continuous board-level gradient span across all lists
+		window.updateBoardGradientSpan = function() {
+			const canvas = document.getElementById('canvas');
+			if (!canvas) return;
+
+			let grad = canvas.style.getPropertyValue('--board-gradient');
+			if (!grad || !grad.trim()) {
+				grad = getComputedStyle(canvas).getPropertyValue('--board-gradient');
+			}
+			if ((!grad || !grad.trim()) && window.APP_CONFIG && window.APP_CONFIG.boardGradient) {
+				grad = window.APP_CONFIG.boardGradient;
+				canvas.style.setProperty('--board-gradient', grad);
+			}
+
+			if (!grad || !grad.trim() || grad.trim() === 'none') {
+				canvas.classList.remove('has-board-gradient');
+				return;
+			}
+
+			canvas.classList.add('has-board-gradient');
+
+			const lists = Array.from(canvas.querySelectorAll('.list:not(.list-ghost)'));
+			if (lists.length === 0) return;
+
+			const firstList = lists[0];
+			const lastList = lists[lists.length - 1];
+
+			const startX = firstList.offsetLeft;
+			const endX = lastList.offsetLeft + lastList.offsetWidth;
+			const totalWidth = Math.max(endX - startX, 1);
+
+			let maxHeight = 0;
+			lists.forEach(l => {
+				const h = l.offsetHeight;
+				if (h > maxHeight) maxHeight = h;
+			});
+			const totalHeight = Math.max(maxHeight, canvas.clientHeight || 500);
+			const startY = firstList.offsetTop;
+
+			lists.forEach(list => {
+				const offsetX = Math.max(0, list.offsetLeft - startX);
+				const offsetY = Math.max(0, list.offsetTop - startY);
+
+				list.style.setProperty('--board-grad-w', `${totalWidth}px`);
+				list.style.setProperty('--board-grad-h', `${totalHeight}px`);
+				list.style.setProperty('--board-grad-x', `-${offsetX}px`);
+				list.style.setProperty('--board-grad-y', `-${offsetY}px`);
+			});
+		};
+	</script>
+
+	{% set has_board_grad = board_meta and board_meta.palette and board_meta.palette.gradient %}
+	<div class="canvas {{ 'has-board-gradient' if has_board_grad else '' }}" 
+	     id="canvas"
+	     {% if has_board_grad %}style="--board-gradient: {{ board_meta.palette.gradient }};"{% endif %}>
 		<svg id="dependency-lines"></svg>
 		{% for l in lists %}
+		{% set total_lists = lists|length %}
+		{% set est_span_w = (total_lists * 344 - 24) if total_lists > 0 else 320 %}
+		{% set est_offset_x = loop.index0 * 344 %}
 		<div class="list {{ 'collapsed' if l.meta.collapsed }} {{ 'has-color' if l.meta.color }}" 
-			 style="--list-color: {{ l.meta.color or 'transparent' }}; background-color: {{ l.meta.color or 'var(--list-bg)' }};"
+			 style="--list-color: {{ l.meta.color or 'transparent' }}; background-color: {{ l.meta.color or 'var(--list-bg)' }}; --board-grad-w: {{ est_span_w }}px; --board-grad-h: 100%; --board-grad-x: -{{ est_offset_x }}px; --board-grad-y: 0px;"
 			 data-order="{{ l.meta.order }}" 
 			 id="list-{{ l.dir }}">
 			<div class="list-h">
@@ -1464,6 +1531,11 @@
 			</div>
 		</div>
 	</div>
+	<script>
+		if (typeof window.updateBoardGradientSpan === "function") {
+			window.updateBoardGradientSpan();
+		}
+	</script>
 
 	<!-- Card Editor/Creation modal -->
 	<dialog id="formDlg" style="padding: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; width: 850px; height: 620px; min-width: 360px; min-height: 360px; max-width: 95vw; max-height: 92vh; box-sizing: border-box;">
@@ -1718,13 +1790,13 @@
 		</div>
 	</div>
 
-
 	<!-- External libraries -->
 	<script>
 		// Required to pass variables to external js libraries
 		window.APP_CONFIG = {
 			boardDir: "{{ board_dir }}",
 			boardName: "{{ board_name }}",
+			boardGradient: "{{ (board_meta.palette.gradient if board_meta and board_meta.palette and board_meta.palette.gradient) or '' }}",
 			initialCardId: "{{ initial_card_id or '' }}",
 			initialAction: "{{ initial_action or '' }}",
 			initialList: "{{ initial_list or '' }}"
@@ -1767,7 +1839,7 @@
 	<script src="/static/js/offlineSync.js"></script>
 	<script src="/static/js/cardEdition.js?v=2.9"></script>
 	<script src="/static/js/tagManagement.js?v=2.4"></script>
-	<script src="/static/js/listManagement.js?v=2.1"></script>
+	<script src="/static/js/listManagement.js?v=2.2"></script>
 	<script src="/static/js/settingsModal.js"></script>
 	<script src="/static/js/cardRecovery.js"></script>
 	<script src="/static/js/eventListeners.js?v=2.4"></script>
