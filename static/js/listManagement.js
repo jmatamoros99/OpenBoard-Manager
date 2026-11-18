@@ -253,9 +253,44 @@ window.initBoardInteractivity = function() {
 			forceFallback: false,   // Set to true only if cursors behave inconsistently
 			onEnd: (evt) => {
 				const fromListEl = evt.from;
-				const fromCards = Array.from(fromListEl.querySelectorAll('.card')).map(card => card.dataset.file);
-
 				const toListEl = evt.to;
+				const movedCard = evt.item;
+
+				// Requirement C: The stack moves as a single atomic unit when dragging the parent.
+				// Find all intra-list dependent children that reside in the source list.
+				const depIds = (movedCard.getAttribute('data-deps') || '').split(',').map(s => s.trim()).filter(Boolean);
+				const childrenToMove = [];
+				const visited = new Set([movedCard.getAttribute('data-id')]);
+				const queue = [...depIds];
+
+				while (queue.length > 0) {
+					const depId = queue.shift();
+					if (!depId || visited.has(depId)) continue;
+					visited.add(depId);
+
+					const child = document.getElementById(`card-${depId}`);
+					if (child && (child.closest('.card-slot') === fromListEl || child.closest('.card-slot') === toListEl)) {
+						childrenToMove.push(child);
+						const subDeps = (child.getAttribute('data-deps') || '').split(',').map(s => s.trim()).filter(Boolean);
+						subDeps.forEach(id => {
+							if (!visited.has(id)) queue.push(id);
+						});
+					}
+				}
+
+				// Move child cards in the DOM right below the parent in the target list
+				let insertPoint = movedCard;
+				childrenToMove.forEach(child => {
+					if (child !== insertPoint.nextElementSibling) {
+						insertPoint.after(child);
+					}
+					insertPoint = child;
+					if (fromListEl !== toListEl) {
+						child.dataset.listDir = toListEl.dataset.list;
+					}
+				});
+
+				const fromCards = Array.from(fromListEl.querySelectorAll('.card')).map(card => card.dataset.file);
 				const toCards = Array.from(toListEl.querySelectorAll('.card')).map(card => card.dataset.file);
 
 				fetch('/api/move', {
@@ -263,7 +298,8 @@ window.initBoardInteractivity = function() {
 					headers: {'Content-Type': 'application/json'},
 					body: JSON.stringify({ 
 						board_dir: window.APP_CONFIG.boardDir, 
-						file: evt.item.dataset.file, 
+						file: movedCard.dataset.file,
+						additional_files: childrenToMove.map(c => c.dataset.file),
 						old_list: fromListEl.dataset.list, 
 						new_list: toListEl.dataset.list,
 						old_list_sequence: fromCards,
@@ -279,6 +315,7 @@ window.initBoardInteractivity = function() {
 				.catch(err => console.error("Network error during card move:", err));
 
 				colorizeCardPills();
+				if (typeof initCardStacking === 'function') initCardStacking();
 				setTimeout(drawDependencies, 160);
 				updateListCardCounters();
 			}
@@ -290,7 +327,7 @@ window.initBoardInteractivity = function() {
 		if (!card.dataset.hasListener) {
 			card.dataset.hasListener = 'true';
 			card.addEventListener('click', (e) => {
-				if (!e.target.classList.contains('link-anchor')) {
+				if (!e.target.classList.contains('link-anchor') && !e.target.closest('.card-stack-btn')) {
 					const listDir = card.closest('.card-slot').dataset.list;
 					editCard(window.APP_CONFIG.boardDir, listDir, card.dataset.file);
 				}
@@ -301,6 +338,7 @@ window.initBoardInteractivity = function() {
 	// Re-run colorizer and dependencies drawing
 	if (typeof colorizeCardPills === 'function') colorizeCardPills();
 	if (typeof identifyAndColorEpicCards === 'function') identifyAndColorEpicCards();
+	if (typeof initCardStacking === 'function') initCardStacking();
 	if (typeof drawDependencies === 'function') drawDependencies();
 	if (typeof window.updateBoardGradientSpan === 'function') window.updateBoardGradientSpan();
 };
@@ -469,7 +507,7 @@ function bulkListAction(action, listDir) {
 function updateListCardCounters() {
     document.querySelectorAll('.list').forEach(listEl => {
         const totalCards = listEl.querySelectorAll('.card-slot .card');
-        const visibleCount = Array.from(totalCards).filter(c => c.style.display !== 'none').length;
+        const visibleCount = Array.from(totalCards).filter(c => c.style.display !== 'none' || c.classList.contains('is-stacked-child')).length;
         
         const expandedCounter = listEl.querySelector('.expanded-header-content .card-count');
         if (expandedCounter) {

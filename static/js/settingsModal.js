@@ -11,13 +11,19 @@ function saveBoardSettings() {
 	const epicColor = document.getElementById('epic-color-input').value;
 	const epicAutoEnabled = document.getElementById('epic-auto-check').checked;
 	const epicThreshold = document.getElementById('epic-threshold-input').value;
+	const autoStackCheck = document.getElementById('auto-stack-check');
+	const autoStack = autoCheckVal(autoStackCheck);
 	
-	applyBoardSettings(pixels, epicColor, epicAutoEnabled, epicThreshold);
+	applyBoardSettings(pixels, epicColor, epicAutoEnabled, epicThreshold, autoStack);
 	document.getElementById('boardSettingsDlg').close();
 }
 
+function autoCheckVal(el) {
+	return el ? el.checked : false;
+}
+
 // Save settings to local storage
-function applyBoardSettings(pixels, epicColor, autoEnabled, threshold) {
+function applyBoardSettings(pixels, epicColor, autoEnabled, threshold, autoStack) {
 	let styleTag = document.getElementById('dynamic-board-settings-style');
 	if (!styleTag) {
 		styleTag = document.createElement('style');
@@ -53,6 +59,12 @@ function applyBoardSettings(pixels, epicColor, autoEnabled, threshold) {
 	localStorage.setItem('board_epic_color', epicColor);
 	localStorage.setItem('board_epic_auto_enabled', autoEnabled);
 	localStorage.setItem('board_epic_threshold', threshold);
+	if (autoStack !== undefined) {
+		localStorage.setItem('board_auto_stack_dependencies', autoStack);
+		if (typeof applyAutoStackSetting === 'function') {
+			applyAutoStackSetting(autoStack);
+		}
+	}
 	// CRITICAL: Redraw lines immediately because card heights changed!
 	if (typeof drawDependencies === 'function') {
 		// Use a tiny timeout to let the browser finish the CSS reflow

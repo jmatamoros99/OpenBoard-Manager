@@ -1017,6 +1017,17 @@ function drawDependencies() {
 
 // Calculate dependency line
 function lineBetweenElements(svg, startEl, endEl) {
+	if (!startEl || !endEl) return;
+
+	// If either element is a hidden stacked child, suppress the line
+	if (startEl.classList.contains('is-stacked-child') || endEl.classList.contains('is-stacked-child')) {
+		return;
+	}
+	// If both cards are in the same list and either is in a stacked state, suppress intra-list line
+	if (startEl.closest('.list') === endEl.closest('.list') && (startEl.classList.contains('is-stacked') || endEl.classList.contains('is-stacked'))) {
+		return;
+	}
+
 	const canvas = document.getElementById('canvas');
 	const canvasRect = canvas.getBoundingClientRect();
 
@@ -1251,3 +1262,210 @@ window.addEventListener('load', () => {
 		initCardDeeplinks();
 	}
 });
+
+// ========================================================
+// ---- CARD DEPENDENCY STACKING LOGIC (3D Card Decks) ----
+// ========================================================
+
+/**
+ * Returns all child card DOM elements that are intra-list dependencies
+ * of cardEl, including flat chained dependencies in the same list.
+ */
+function getIntraListDependencies(cardEl) {
+	if (!cardEl) return [];
+	const listEl = cardEl.closest('.list');
+	if (!listEl) return [];
+
+	const depsAttr = cardEl.getAttribute('data-deps');
+	if (!depsAttr) return [];
+
+	const result = [];
+	const visited = new Set([cardEl.getAttribute('data-id')]);
+	const queue = depsAttr.split(',').map(s => s.trim()).filter(Boolean);
+
+	while (queue.length > 0) {
+		const depId = queue.shift();
+		if (!depId || visited.has(depId)) continue;
+		visited.add(depId);
+
+		const childCard = document.getElementById(`card-${depId}`);
+		if (childCard && childCard.closest('.list') === listEl) {
+			result.push(childCard);
+			// Chain intra-list dependencies flatly
+			const subDeps = childCard.getAttribute('data-deps');
+			if (subDeps) {
+				subDeps.split(',').map(s => s.trim()).filter(Boolean).forEach(id => {
+					if (!visited.has(id)) queue.push(id);
+				});
+			}
+		}
+	}
+
+	return result;
+}
+
+/**
+ * Stacks a parent card's intra-list dependencies.
+ */
+function stackCard(cardEl) {
+	if (!cardEl) return;
+	const children = getIntraListDependencies(cardEl);
+	if (!children.length) return;
+
+	cardEl.classList.add('is-stacked');
+
+	// Position children immediately after parent in the DOM and hide them
+	let insertAfter = cardEl;
+	children.forEach(child => {
+		if (child !== insertAfter.nextElementSibling) {
+			insertAfter.after(child);
+		}
+		insertAfter = child;
+		child.classList.add('is-stacked-child');
+		child.style.display = 'none';
+	});
+
+	updateStackButton(cardEl, true, children.length);
+
+	if (typeof drawDependencies === 'function') {
+		drawDependencies();
+	}
+}
+
+/**
+ * Unstacks a parent card's intra-list dependencies and deploys them below the parent.
+ */
+function unstackCard(cardEl) {
+	if (!cardEl) return;
+	const children = getIntraListDependencies(cardEl);
+
+	cardEl.classList.remove('is-stacked');
+
+	// Deploy children in the DOM immediately after parent and make visible
+	let insertAfter = cardEl;
+	children.forEach(child => {
+		insertAfter.after(child);
+		insertAfter = child;
+		child.classList.remove('is-stacked-child');
+		child.style.display = '';
+	});
+
+	updateStackButton(cardEl, false, children.length);
+
+	if (typeof drawDependencies === 'function') {
+		drawDependencies();
+	}
+}
+
+/**
+ * Toggle stack / unstack on click of the stack button.
+ */
+function toggleCardStack(event, cardId) {
+	if (event) {
+		event.stopPropagation();
+		event.preventDefault();
+	}
+	const cardEl = document.getElementById(`card-${cardId}`);
+	if (!cardEl) return;
+
+	if (cardEl.classList.contains('is-stacked')) {
+		unstackCard(cardEl);
+	} else {
+		stackCard(cardEl);
+	}
+}
+
+/**
+ * Updates or creates the stack button at the top-left of the card.
+ */
+function updateStackButton(cardEl, isStacked, count) {
+	if (!cardEl) return;
+	let btn = cardEl.querySelector('.card-stack-btn');
+	if (!btn) {
+		btn = document.createElement('div');
+		btn.className = 'card-stack-btn';
+		cardEl.insertBefore(btn, cardEl.firstChild);
+	}
+	const cardId = cardEl.getAttribute('data-id');
+	btn.onclick = (e) => toggleCardStack(e, cardId);
+
+	if (isStacked) {
+		btn.className = 'card-stack-btn is-stacked';
+		btn.title = `Unstack ${count} dependencies`;
+		btn.innerHTML = `<span class="stack-btn-icon">📂</span> <span class="stack-btn-count">${count}</span>`;
+	} else {
+		btn.className = 'card-stack-btn is-unstacked';
+		btn.title = `Stack ${count} dependencies`;
+		btn.innerHTML = `<span class="stack-btn-icon">🗂️</span>`;
+	}
+}
+
+/**
+ * Scans all cards on the board and initializes stack buttons and auto-stack state.
+ */
+function initCardStacking() {
+	const autoStack = localStorage.getItem('board_auto_stack_dependencies') === 'true';
+
+	document.querySelectorAll('.card').forEach(cardEl => {
+		// If card is currently a hidden stacked child, skip initiating as parent
+		if (cardEl.classList.contains('is-stacked-child')) return;
+
+		const children = getIntraListDependencies(cardEl);
+		if (children.length > 0) {
+			if (autoStack) {
+				stackCard(cardEl);
+			} else {
+				if (cardEl.classList.contains('is-stacked')) {
+					unstackCard(cardEl);
+				} else {
+					updateStackButton(cardEl, false, children.length);
+				}
+			}
+		} else {
+			const btn = cardEl.querySelector('.card-stack-btn');
+			if (btn) btn.remove();
+		}
+	});
+
+	if (typeof drawDependencies === 'function') {
+		drawDependencies();
+	}
+}
+
+/**
+ * Applied when Board Settings checkbox "Auto-stack dependencies" is toggled and applied.
+ */
+function applyAutoStackSetting(enabled) {
+	document.querySelectorAll('.card').forEach(cardEl => {
+		if (cardEl.classList.contains('is-stacked-child')) return;
+		const children = getIntraListDependencies(cardEl);
+		if (children.length > 0) {
+			if (enabled) {
+				stackCard(cardEl);
+			} else {
+				unstackCard(cardEl);
+			}
+		}
+	});
+	if (typeof drawDependencies === 'function') {
+		drawDependencies();
+	}
+}
+
+// Explicitly expose on window for cross-script access
+window.getIntraListDependencies = getIntraListDependencies;
+window.stackCard = stackCard;
+window.unstackCard = unstackCard;
+window.toggleCardStack = toggleCardStack;
+window.updateStackButton = updateStackButton;
+window.initCardStacking = initCardStacking;
+window.applyAutoStackSetting = applyAutoStackSetting;
+
+// Auto-run when ready
+if (document.readyState === 'loading') {
+	document.addEventListener('DOMContentLoaded', () => {
+		setTimeout(initCardStacking, 100);
+	});
+} else {
+	setTimeout(initCardStacking, 100);
+}

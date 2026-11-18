@@ -50,22 +50,28 @@ document.addEventListener('DOMContentLoaded', () => {
 	const savedColor = localStorage.getItem('board_epic_color') || '#FFF9C4';
 	const savedAuto = localStorage.getItem('board_epic_auto_enabled') !== 'false';
 	const savedThreshold = localStorage.getItem('board_epic_threshold') || 2;
+	const savedAutoStack = localStorage.getItem('board_auto_stack_dependencies') === 'true';
 
 	// 2. Sync Settings UI Inputs
 	const heightInput = document.getElementById('line-limit-input');
 	const colorInput = document.getElementById('epic-color-input');
 	const autoCheck = document.getElementById('epic-auto-check');
 	const thresholdInput = document.getElementById('epic-threshold-input');
+	const autoStackCheck = document.getElementById('auto-stack-check');
 	
-	// 3. Pass ALL four arguments to the apply function
+	// 3. Pass arguments to the apply function
 	if(heightInput) heightInput.value = savedHeight;
 	if(colorInput) colorInput.value = savedColor;
 	if(autoCheck) autoCheck.checked = savedAuto;
 	if(thresholdInput) thresholdInput.value = savedThreshold;
+	if(autoStackCheck) autoStackCheck.checked = savedAutoStack;
 	
-	// 4. Resolve IDs to find Epic cards and color them
-	applyBoardSettings(savedHeight, savedColor, savedAuto, savedThreshold);
+	// 4. Resolve IDs to find Epic cards and color them, and initialize card stacking
+	applyBoardSettings(savedHeight, savedColor, savedAuto, savedThreshold, savedAutoStack);
 	identifyAndColorEpicCards();
+	if (typeof initCardStacking === 'function') {
+		initCardStacking();
+	}
 	
 	// ========================================================
 	// ADDED: ROADMAP TOOLBAR PERSISTENCE LISTENERS (Safeguarded)

@@ -900,21 +900,35 @@ def move_card():
     new_file_path = os.path.join(board_path, resolved_new_list, filename)
 
     try:
-        # 1. If moving across columns, physically relocate the file first
+        # 1. If moving across columns, physically relocate the primary file and any dependent stack files
         if old_list != new_list:
-            if os.path.exists(old_file_path):
-                shutil.move(old_file_path, new_file_path)
-            else:
-                return jsonify(status="error", message="Source file not found on disk"), 404
+            files_to_relocate = [filename]
+            additional_files = data.get('additional_files', [])
+            if isinstance(additional_files, list):
+                for af in additional_files:
+                    if af and isinstance(af, str) and af not in files_to_relocate:
+                        files_to_relocate.append(af)
+
+            for f_rel in files_to_relocate:
+                src_path = os.path.join(board_path, resolved_old_list, f_rel)
+                dst_path = os.path.join(board_path, resolved_new_list, f_rel)
+                if os.path.exists(src_path):
+                    shutil.move(src_path, dst_path)
+                elif os.path.exists(dst_path):
+                    # Already relocated (e.g. from prior attempt or sync queue replay)
+                    pass
+                elif f_rel == filename:
+                    return jsonify(status="error", message="Source file not found on disk"), 404
 
         # 2. Re-index the destination list sequence (0, 1, 2, 3...)
         for index, f_name in enumerate(new_sequence):
             target_path = os.path.join(board_path, resolved_new_list, f_name)
             if os.path.exists(target_path):
                 post = frontmatter.load(target_path)
-                post['order'] = index
-                with open(target_path, 'w', encoding='utf-8') as f:
-                    frontmatter.dump(post, f)
+                if post.get('order') != index:
+                    post['order'] = index
+                    with open(target_path, 'w', encoding='utf-8') as f:
+                        frontmatter.dump(post, f)
 
         # 3. Re-index the original source list sequence if it was a cross-list move
         if old_list != new_list:
@@ -922,9 +936,10 @@ def move_card():
                 target_path = os.path.join(board_path, resolved_old_list, f_name)
                 if os.path.exists(target_path):
                     post = frontmatter.load(target_path)
-                    post['order'] = index
-                    with open(target_path, 'w', encoding='utf-8') as f:
-                        frontmatter.dump(post, f)
+                    if post.get('order') != index:
+                        post['order'] = index
+                        with open(target_path, 'w', encoding='utf-8') as f:
+                            frontmatter.dump(post, f)
 
         return jsonify(status="ok")
 
@@ -2116,11 +2131,13 @@ def restore_board_backup():
     except Exception as e:
         return jsonify(status="error", message=str(e)), 500
 
-# Ignore Backup directory in Werkzeug Reloader to prevent server restarts during backups
+# Ignore Backup and Boards directories in Werkzeug Reloader to prevent server restarts during backups or card operations
 try:
     import werkzeug._reloader
     werkzeug._reloader._ignore_common_dirs.add('Backup')
     werkzeug._reloader._ignore_common_dirs.add('backup')
+    werkzeug._reloader._ignore_common_dirs.add('Boards')
+    werkzeug._reloader._ignore_common_dirs.add('boards')
 except Exception:
     pass
 
@@ -2138,5 +2155,12 @@ if __name__ == '__main__':
     app.run(
         host='0.0.0.0',
         port=5030,
-        debug=True
+        debug=True,
+        exclude_patterns=[
+            "*/Boards/*", "*\\Boards\\*",
+            "*/boards/*", "*\\boards\\*",
+            "*/Backup/*", "*\\Backup\\*",
+            "*/backup/*", "*\\backup\\*",
+            "*.zip"
+        ]
     )
