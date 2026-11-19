@@ -469,9 +469,9 @@
         .card { 
             position: relative;
             z-index: 10;
-            background: white; padding: 15px; margin: 10px; border-radius: 6px; 
+            background: white; padding: 8px 10px 24px 10px; margin: 10px; border-radius: 6px; 
             border: 1px solid var(--border); cursor: grab;
-            transition: border-color 0.2s, box-shadow 0.2, sopacity 0.2s ease;;
+            transition: border-color 0.2s, box-shadow 0.2s, opacity 0.2s ease;
             box-shadow: 0 1px 3px rgba(0,0,0,0.05);
 			
 			/* --- STRUCTURAL SAFETY RULES --- */
@@ -479,7 +479,13 @@
 			box-sizing: border-box;    /* Keeps padding and borders within calculated bounds */
 			overflow: hidden;          /* Clips any elements pushing past card corner radiuses */
         }
-        .card-id { font-size: 0.7em; color: var(--muted); position: absolute; top: 5px; right: 5px; }
+        .card-id { 
+            font-size: 0.7em; 
+            color: var(--muted); 
+            user-select: none;
+            flex-shrink: 0;
+            line-height: 1;
+        }
 
 		/* 3D Stack Effect */
 		.card.is-stacked {
@@ -499,29 +505,28 @@
 			display: none !important;
 		}
 
-		/* Stack toggle button at top-left of card */
+		/* Stack toggle button next to drag-handle */
 		.card-stack-btn {
-			position: absolute;
-			top: 4px;
-			left: 6px;
-			z-index: 20;
+			position: relative;
+			z-index: 2;
 			cursor: pointer;
 			user-select: none;
 			font-size: 11px;
 			line-height: 14px;
-			padding: 2px 5px;
-			border-radius: 4px;
+			padding: 1px 4px;
+			border-radius: 3px;
 			display: inline-flex;
 			align-items: center;
 			gap: 3px;
+			flex-shrink: 0;
 			transition: background 0.15s ease, transform 0.1s ease;
 		}
 		.card-stack-btn:hover {
-			transform: scale(1.08);
+			transform: scale(1.05);
 		}
 		.card-stack-btn.is-unstacked {
 			background: rgba(0, 0, 0, 0.04);
-			border: 1px solid rgba(0, 0, 0, 0.12);
+			border: 1px solid rgba(0, 0, 0, 0.15);
 			color: var(--muted, #6c757d);
 		}
 		.card-stack-btn.is-unstacked:hover {
@@ -711,22 +716,6 @@
 			margin: 8px auto;
 		}
 
-		/* ---- START Clean Card Preview Styling ---- */
-
-		.ql-snow-view {
-			line-height: 1.4;
-		}
-
-		/* Ensure images in card previews are contained */
-		.ql-snow-view img {
-			max-width: 100%;
-			max-height: 150px;
-			object-fit: cover;
-			border-radius: 4px;
-			display: block;
-			margin: 8px auto;
-		}
-
 		/* 1. Global List Reset - Updated to handle Quill's ol-only structure */
 		.ql-snow-view ul, .ql-snow-view ol {
 			padding-left: 1.2rem !important;
@@ -786,6 +775,29 @@
 		/* 5. Tighten Paragraphs */
 		.ql-snow-view p {
 			margin: 4px 0 !important;
+		}
+
+		/* 6. Clean and Tighten Headings in Card Previews */
+		.ql-snow-view h1,
+		.ql-snow-view h2,
+		.ql-snow-view h3,
+		.ql-snow-view h4,
+		.ql-snow-view h5,
+		.ql-snow-view h6 {
+			margin: 4px 0 2px 0 !important;
+			line-height: 1.25;
+			color: var(--text);
+		}
+
+		.ql-snow-view h1 { font-size: 1.2em !important; }
+		.ql-snow-view h2 { font-size: 1.1em !important; }
+		.ql-snow-view h3 { font-size: 1.0em !important; }
+		.ql-snow-view h4, .ql-snow-view h5, .ql-snow-view h6 { font-size: 0.9em !important; }
+
+		/* Eliminate top margin for the very first element in the preview snippet */
+		.card-content-snippet > :first-child,
+		.ql-snow-view > :first-child {
+			margin-top: 0 !important;
 		}
 
 		/* ---- END Clean Card Preview Styling ---- */
@@ -1535,20 +1547,26 @@
 						 ondrop="dropLink(event)"
 						 onclick="editCard('{{ board_dir }}', '{{ l.dir }}', '{{ c.filename }}', '{{ c.id }}')">
 						 
-						<span class="card-id">#{{ c.id }}</span>
-
-						<div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
-							{% set p = (c.meta.progress or 0)|int %}
-							<!-- Handle for card drag & drop -->
-							<span class="drag-handle" style="cursor: grab; color: var(--muted); font-weight: bold; user-select: none;">⠿</span>
-							<span class="percentage-badge {% if p <= 25 %}p-low{% elif p <= 50 %}p-med{% elif p <= 75 %}p-high{% else %}p-done{% endif %}"  
-								  style="font-size: 0.7rem; font-weight: bold; padding: 1px 4px; border-radius: 3px; border: 1px solid var(--border); background: #f8f9fa; flex-shrink: 0;">
-								{{ p }}%
-							</span>
-							<strong style="font-size: 0.95em; line-height: 1.2;">{{ c.title }}</strong>
+						<div class="card-header-top" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; min-height: 20px;">
+							<div class="card-header-actions" style="display: flex; align-items: center; gap: 5px;">
+								<!-- 1) Drag handle at top-left corner -->
+								<span class="drag-handle" style="cursor: grab; color: var(--muted); font-weight: bold; user-select: none; font-size: 1.1em; line-height: 1; padding: 0 2px;">⠿</span>
+								<!-- 2) Card stacking icon injected dynamically here if dependencies exist -->
+								<!-- 3) Completion percentage badge -->
+								{% set p = (c.meta.progress or 0)|int %}
+								<span class="percentage-badge {% if p <= 25 %}p-low{% elif p <= 50 %}p-med{% elif p <= 75 %}p-high{% else %}p-done{% endif %}"  
+									  style="font-size: 0.7rem; font-weight: bold; padding: 1px 4px; border-radius: 3px; border: 1px solid var(--border); background: #f8f9fa; flex-shrink: 0;">
+									{{ p }}%
+								</span>
+							</div>
+							<span class="card-id">#{{ c.id }}</span>
 						</div>
 
-						<div class="ql-snow-view card-content-snippet" style="font-size: 0.85em; color: var(--muted); pointer-events: none; margin-top:4px;">
+						<div class="card-title-row" style="margin-bottom: 3px;">
+							<strong class="card-title-text" style="font-size: 0.95em; line-height: 1.25; display: block; word-break: break-word; color: var(--text);">{{ c.title }}</strong>
+						</div>
+
+						<div class="ql-snow-view card-content-snippet" style="font-size: 0.85em; color: var(--muted); pointer-events: none; margin-top: 2px;">
 							{{ c.html|safe }}
 						</div>
 
@@ -1909,8 +1927,8 @@
 			}
 		});
 	</script>
-	<script src="/static/js/offlineSync.js"></script>
-	<script src="/static/js/cardEdition.js?v=3.0"></script>
+	<script src="/static/js/offlineSync.js?v=1.1"></script>
+	<script src="/static/js/cardEdition.js?v=3.1"></script>
 	<script src="/static/js/tagManagement.js?v=2.4"></script>
 	<script src="/static/js/listManagement.js?v=2.3"></script>
 	<script src="/static/js/settingsModal.js?v=2.1"></script>

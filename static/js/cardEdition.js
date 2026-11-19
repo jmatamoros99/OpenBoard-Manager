@@ -1376,15 +1376,33 @@ function toggleCardStack(event, cardId) {
 }
 
 /**
- * Updates or creates the stack button at the top-left of the card.
+ * Updates or creates the stack button in the card header,
+ * positioned between the drag handle and the percentage badge.
  */
 function updateStackButton(cardEl, isStacked, count) {
 	if (!cardEl) return;
 	let btn = cardEl.querySelector('.card-stack-btn');
+	const headerActions = cardEl.querySelector('.card-header-actions');
+	const badge = headerActions ? headerActions.querySelector('.percentage-badge') : cardEl.querySelector('.percentage-badge');
+
 	if (!btn) {
 		btn = document.createElement('div');
 		btn.className = 'card-stack-btn';
-		cardEl.insertBefore(btn, cardEl.firstChild);
+		if (headerActions) {
+			if (badge) {
+				headerActions.insertBefore(btn, badge);
+			} else {
+				headerActions.appendChild(btn);
+			}
+		} else {
+			cardEl.insertBefore(btn, cardEl.firstChild);
+		}
+	} else if (headerActions && btn.parentElement !== headerActions) {
+		if (badge) {
+			headerActions.insertBefore(btn, badge);
+		} else {
+			headerActions.appendChild(btn);
+		}
 	}
 	const cardId = cardEl.getAttribute('data-id');
 	btn.onclick = (e) => toggleCardStack(e, cardId);
