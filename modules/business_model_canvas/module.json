@@ -1,0 +1,40 @@
+{
+  "id": "business_model_canvas",
+  "name": "Business Model Canvas",
+  "description": "Project-scoped 2D Business Model Canvas stored inside .business_model_canvas.",
+  "icon": "🏛️",
+  "button_text": "Open Business Model Canvas",
+  "target_url": "/modules/business_model_canvas/board/{board_dir}",
+  "version": "1.0.0",
+  "author": "OpenBoard Team",
+  "min_ob_version": "1.0.0",
+  "scope": "board",
+  "ui_extensions": {
+    "scripts": [],
+    "styles": [],
+    "modals": [],
+    "card_properties": [],
+    "buttons": [
+      {
+        "id": "btn_bmc_view",
+        "slot": "board_header_actions",
+        "label": "Business Model Canvas",
+        "icon": "🏛️",
+        "action_type": "link",
+        "url_template": "/modules/business_model_canvas/board/{board_dir}",
+        "class": "header-btn",
+        "order": 40
+      },
+      {
+        "id": "menu_bmc_link",
+        "slot": "board_menu",
+        "label": "Business Model Canvas",
+        "icon": "🏛️",
+        "action_type": "link",
+        "url_template": "/modules/business_model_canvas/board/{board_dir}",
+        "order": 25
+      }
+    ]
+  },
+  "dependencies": []
+}

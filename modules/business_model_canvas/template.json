@@ -1,0 +1,737 @@
+{
+  "board_meta": {
+    "description": "A simple, standard workflow for any basic project.",
+    "display_name": "Business Model Canvas",
+    "methodology": "generic",
+    "palette": {
+      "colors": [
+        "#fefefeff",
+        "#ec489a99",
+        "#fbe2ef99"
+      ],
+      "gradient": "radial-gradient(at 46% 16%, #fefefeff 0%, transparent 80%), radial-gradient(at 26% 34%, #ec489a99 0%, transparent 80%), radial-gradient(at 60% 49%, #fbe2ef99 0%, transparent 80%), linear-gradient(0deg, #fefefeff, #fefefeff)",
+      "palette_name": "custom"
+    },
+    "settings": {
+      "auto_stack_dependencies": false,
+      "canvas_2d_enabled": true,
+      "canvas_gap": 0,
+      "canvas_grid_cols": 5,
+      "canvas_grid_rows": 4,
+      "canvas_padding_y": 2,
+      "card_height_limit": 60,
+      "epic_auto_enabled": true,
+      "epic_color": "#fff9c4",
+      "epic_threshold": 2,
+      "hide_card_ids": true
+    }
+  },
+  "lists": [
+    {
+      "meta": {
+        "color": "#fefefeff",
+        "description": "Key suppliers, strategic alliances, and external partners needed to make the business model work.",
+        "grid": {
+          "col": 1,
+          "col_span": 1,
+          "row": 1,
+          "row_span": 8
+        },
+        "order": 0,
+        "title": "Key Partners"
+      },
+      "cards": [
+        {
+          "meta": {
+            "title": "Key Partners",
+            "order": 0,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">Who are your key partners?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "title": "Key Suppliers",
+            "order": 1,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"background-color: rgb(255, 255, 255); color: rgb(93, 93, 93);\">Who are your key suppliers?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "title": "Partner Resources",
+            "order": 2,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">Which key resources are we acquiring from partners?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "title": "Key Partner Activities",
+            "order": 3,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"background-color: rgb(255, 255, 255); color: rgb(93, 93, 93);\">Which key activities do partners perform?</span></p>"
+        }
+      ]
+    },
+    {
+      "meta": {
+        "color": "#ec489a99",
+        "description": "Most important actions the company must perform to deliver its value proposition and operate successfully.",
+        "grid": {
+          "col": 2,
+          "col_span": 1,
+          "row": 1,
+          "row_span": 4
+        },
+        "order": 1,
+        "title": "Key Activities"
+      },
+      "cards": [
+        {
+          "meta": {
+            "title": "Key Activities Required",
+            "order": 0,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">What key activities do our value propositions require?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "title": "Distribution Channels Activities",
+            "order": 1,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"background-color: rgb(255, 255, 255); color: rgb(93, 93, 93);\">What key activities do our&nbsp;distribution channels require?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "title": "Customer Relationship Activities",
+            "order": 2,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">What key activities do our&nbsp;customer relationships require?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "title": "Revenue Stream Activities",
+            "order": 3,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"background-color: rgb(255, 255, 255); color: rgb(93, 93, 93);\">What key activities do our&nbsp;revenue streams require?</span></p><p><br></p>"
+        }
+      ]
+    },
+    {
+      "meta": {
+        "collapsed": false,
+        "color": "#fbe2ef99",
+        "grid": {
+          "col": 2,
+          "col_span": 1,
+          "row": 5,
+          "row_span": 4
+        },
+        "order": 2,
+        "title": "Key Resources",
+        "description": "Essential physical, intellectual, human, and financial assets required to create and offer value."
+      },
+      "cards": [
+        {
+          "meta": {
+            "title": "Key Resources Required",
+            "order": 0,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">What key resources do our Value Propositions require?</span></p>"
+        },
+        {
+          "meta": {
+            "title": "Distribution Channels Requirements",
+            "order": 1,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"background-color: rgb(255, 255, 255); color: rgb(93, 93, 93);\">What key resources do our distribution channels require?</span></p>"
+        },
+        {
+          "meta": {
+            "title": "Customer Relationship Requirements",
+            "order": 2,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">What key resources do our customer relationships require?</span></p>"
+        },
+        {
+          "meta": {
+            "title": "Revenue Streams Resources",
+            "order": 3,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<ol><li data-list=\"bullet\"><span class=\"ql-ui\" contenteditable=\"false\"></span><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">What key resources do our revenue streams require?</span></li></ol><p><br></p>"
+        }
+      ]
+    },
+    {
+      "meta": {
+        "color": "#fefefeff",
+        "description": "Bundle of products and services that create value and solve problems for each customer segment.",
+        "grid": {
+          "col": 3,
+          "col_span": 1,
+          "row": 1,
+          "row_span": 8
+        },
+        "order": 3,
+        "title": "Value Propositions"
+      },
+      "cards": [
+        {
+          "meta": {
+            "title": "Customer Value",
+            "order": 0,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"background-color: rgb(255, 255, 255); color: rgb(93, 93, 93);\">What value do we deliver to the customer?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "deadline": "",
+            "delay": "0d",
+            "depends_on": [],
+            "duration": "",
+            "labels": [],
+            "order": 1,
+            "progress": "0",
+            "start_date": "",
+            "title": "Customer Problems We Solve",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">Which one of our customer’s problems are we helping to solve?</span></p>"
+        },
+        {
+          "meta": {
+            "deadline": "",
+            "delay": "0d",
+            "depends_on": [],
+            "duration": "",
+            "labels": [],
+            "order": 2,
+            "progress": "0",
+            "start_date": "",
+            "title": "Customer Needs We Satisfy",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">Which customer needs are we satisfying?</span></p>"
+        },
+        {
+          "meta": {
+            "deadline": "",
+            "delay": "0d",
+            "depends_on": [],
+            "duration": "",
+            "labels": [],
+            "order": 3,
+            "progress": "0",
+            "start_date": "",
+            "title": "Product Bundles & Services",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"background-color: rgb(255, 255, 255); color: rgb(93, 93, 93);\">What bundles of products and services are we offering to each Customer Segment?</span></p><p><br></p>"
+        }
+      ]
+    },
+    {
+      "meta": {
+        "collapsed": false,
+        "color": "#ec489a99",
+        "grid": {
+          "col": 4,
+          "col_span": 1,
+          "row": 1,
+          "row_span": 4
+        },
+        "order": 4,
+        "title": "Customer Relationships",
+        "description": "Types of relationships established with each segment (e.g., self-service, personal assistance, communities)."
+      },
+      "cards": [
+        {
+          "meta": {
+            "title": "Segment-Based Relationship",
+            "order": 0,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"background-color: rgb(255, 255, 255); color: rgb(93, 93, 93);\">What type of relationship does each of our customer segments </span><strong style=\"background-color: rgb(255, 255, 255); color: rgb(93, 93, 93);\">expect </strong><span style=\"background-color: rgb(255, 255, 255); color: rgb(93, 93, 93);\">us to establish and maintain with them?</span></p>"
+        },
+        {
+          "meta": {
+            "title": "Existing Relationships",
+            "order": 1,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">Which relationships have we </span><strong style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">actually </strong><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">established?</span></p>"
+        },
+        {
+          "meta": {
+            "title": "Business Level Integration",
+            "order": 2,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">How are these relationships actually integrated with the rest of our business model?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "title": "What Is The Cost?",
+            "order": 3,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">How costly are these relationships?</span></p><p><br></p><p>Existing ones:</p><p><br></p><p>Non-existing ones:</p>"
+        }
+      ]
+    },
+    {
+      "meta": {
+        "collapsed": false,
+        "color": "#fbe2ef99",
+        "grid": {
+          "col": 4,
+          "col_span": 1,
+          "row": 5,
+          "row_span": 4
+        },
+        "order": 5,
+        "title": "Channels",
+        "description": "How the company communicates with, reaches, and delivers its value proposition to customer segments."
+      },
+      "cards": [
+        {
+          "meta": {
+            "title": "Customer Channel Preferences",
+            "order": 0,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">Through which Channels do our Customer Segments want to be reached?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "title": "Existing Channels",
+            "order": 1,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"background-color: rgb(255, 255, 255); color: rgb(93, 93, 93);\">How are we reaching them now?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "title": "Channel Integration",
+            "order": 2,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">How are our Channels integrated?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "title": "Channel Performance",
+            "order": 3,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"background-color: rgb(255, 255, 255); color: rgb(93, 93, 93);\">Which ones work best?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "title": "Channel Cost",
+            "order": 4,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">Which ones are most cost-efficient?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "title": "Customer Journey Integration",
+            "order": 5,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"background-color: rgb(255, 255, 255); color: rgb(93, 93, 93);\">How are we integrating our channels with customer routines?</span></p>"
+        }
+      ]
+    },
+    {
+      "meta": {
+        "collapsed": false,
+        "color": "#fefefeff",
+        "grid": {
+          "col": 5,
+          "col_span": 1,
+          "row": 1,
+          "row_span": 8
+        },
+        "order": 6,
+        "title": "Customer Segments",
+        "description": "Distinct groups of people or organizations the enterprise aims to reach and serve."
+      },
+      "cards": [
+        {
+          "meta": {
+            "title": "Target Users",
+            "order": 0,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">For whom are we creating value?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "title": "Key Customers",
+            "order": 1,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"background-color: rgb(255, 255, 255); color: rgb(93, 93, 93);\">Who are our most important customers?</span></p>"
+        }
+      ]
+    },
+    {
+      "meta": {
+        "collapsed": false,
+        "color": "#ec489a99",
+        "grid": {
+          "col": 1,
+          "col_span": 3,
+          "row": 9,
+          "row_span": 2
+        },
+        "order": 7,
+        "title": "Cost Structure",
+        "description": "All major costs incurred to operate the business model (cost-driven vs. value-driven, fixed & variable)."
+      },
+      "cards": [
+        {
+          "meta": {
+            "title": "Business Model Costs",
+            "order": 0,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"background-color: rgb(255, 255, 255); color: rgb(93, 93, 93);\">What are the most important costs inherent in our business model?</span></p>"
+        },
+        {
+          "meta": {
+            "title": "Resource Costs",
+            "order": 1,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"background-color: rgb(255, 255, 255); color: rgb(93, 93, 93);\">Which Key Resources are most expensive?</span></p>"
+        },
+        {
+          "meta": {
+            "title": "Activity Costs",
+            "order": 2,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">Which Key Activities are most expensive?</span></p>"
+        }
+      ]
+    },
+    {
+      "meta": {
+        "collapsed": false,
+        "color": "#fbe2ef99",
+        "grid": {
+          "col": 4,
+          "col_span": 2,
+          "row": 9,
+          "row_span": 2
+        },
+        "order": 8,
+        "title": "Revenue Streams",
+        "description": "Cash generated from each customer segment (asset sales, subscriptions, licensing, usage fees, etc.)."
+      },
+      "cards": [
+        {
+          "meta": {
+            "title": "What Would Customers Pay For?",
+            "order": 1,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"background-color: rgb(255, 255, 255); color: rgb(93, 93, 93);\">For what value are our customers really willing to pay?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "title": "What Do They Pay For Now?",
+            "order": 2,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">For what do they currently pay?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "title": "Current Payment Methods",
+            "order": 3,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"background-color: rgb(255, 255, 255); color: rgb(93, 93, 93);\">How are they currently paying?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "title": "Potential Payment Methods",
+            "order": 4,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">How would they prefer to pay?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "title": "Revenue Stream Performance",
+            "order": 5,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"background-color: rgb(255, 255, 255); color: rgb(93, 93, 93);\">How much does each revenue stream contribute to overall revenues?</span></p>"
+        }
+      ]
+    },
+    {
+      "meta": {
+        "collapsed": false,
+        "color": "#fefefeff",
+        "grid": {
+          "col": 1,
+          "col_span": 5,
+          "row": 11,
+          "row_span": 2
+        },
+        "order": 9,
+        "title": "Brainstorming Space",
+        "description": "Scratchpad for raw ideas, hypotheses, and notes before placing them into canvas blocks."
+      },
+      "cards": []
+    }
+  ]
+}

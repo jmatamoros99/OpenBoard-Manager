@@ -374,15 +374,18 @@
             transform: scale(0.985);
         }
         .list-drag-floating {
-            position: fixed;
-            pointer-events: none;
-            z-index: 9999;
+            position: fixed !important;
+            pointer-events: none !important;
+            z-index: 99999 !important;
             opacity: 0.88;
             transform: scale(0.97) rotate(1deg);
             box-shadow: 0 18px 40px rgba(0, 0, 0, 0.24) !important;
             transition: none !important;
             overflow: hidden;
             border-radius: 8px;
+        }
+        .list-drag-floating .toggle-collapse-btn {
+            display: none !important;
         }
         .grid-drop-preview {
             border: 2px dashed var(--accent);
@@ -455,6 +458,23 @@
             min-height: 0 !important;
             height: auto !important;
             overflow: hidden !important;
+            position: relative !important;
+        }
+        .list-empty-description {
+            position: absolute;
+            top: 14px;
+            left: 14px;
+            right: 14px;
+            padding: 12px 14px;
+            border-radius: 6px;
+            background: rgba(255, 255, 255, 0.55);
+            border: 1px dashed rgba(0, 0, 0, 0.14);
+            color: rgba(15, 23, 42, 0.72);
+            font-size: 0.88em;
+            line-height: 1.45;
+            pointer-events: none;
+            z-index: 1;
+            word-break: break-word;
         }
 
         .list.collapsed .list-content-wrapper {
@@ -1521,7 +1541,7 @@
 	<div class="header">
 		
 		<div class="header-left">
-			<a href="/" class="header-back-link" title="Dashboard">↩️</a>
+			<a href="{{ url_for('board', dir_name=parent_board_dir) if parent_board_dir else '/' }}" class="header-back-link" title="{{ 'Back to Project Board' if parent_board_dir else 'Dashboard' }}">↩️</a>
 			
 			<span 
 				class="header-title"
@@ -1551,7 +1571,7 @@
 					</button>
 					<div id="headerViewsMenu" class="header-dropdown-menu" onclick="event.stopPropagation()">
 						{% for btn in page_actions %}
-						<a href="{{ btn.url_template | replace('{board_dir}', board_dir) }}" class="header-dropdown-item" title="{{ btn.label }}">
+						<a href="{{ btn.url_template | replace('{board_dir}', parent_board_dir or board_dir) }}" class="header-dropdown-item" title="{{ btn.label }}">
 							<span>{{ btn.icon or '📄' }}</span>
 							<span>{{ btn.label }}</span>
 						</a>
@@ -1790,6 +1810,9 @@
 			</div>
 
 			<div class="list-content-wrapper" style="display: {{ 'none' if l.meta.collapsed else 'flex' }};">
+				{% if l.meta.description %}
+				<div class="list-empty-description" style="display: {{ 'block' if l.cards|length == 0 else 'none' }};">{{ l.meta.description }}</div>
+				{% endif %}
 				<div class="card-slot" data-list="{{ l.dir }}">
 					{% for c in l.cards %}
 					<div class="card" 
@@ -2240,10 +2263,10 @@
 		});
 	</script>
 	<script src="/static/js/uiFeedback.js?v=1.0"></script>
-	<script src="/static/js/offlineSync.js?v=1.4"></script>
-	<script src="/static/js/cardEdition.js?v=3.4"></script>
+	<script src="/static/js/offlineSync.js?v=1.5"></script>
+	<script src="/static/js/cardEdition.js?v=3.5"></script>
 	<script src="/static/js/tagManagement.js?v=2.6"></script>
-	<script src="/static/js/listManagement.js?v=3.0"></script>
+	<script src="/static/js/listManagement.js?v=3.2"></script>
 	<script src="/static/js/settingsModal.js?v=2.6"></script>
 	<script src="/static/js/cardRecovery.js?v=1.2"></script>
 	<script src="/static/js/eventListeners.js?v=2.9"></script>

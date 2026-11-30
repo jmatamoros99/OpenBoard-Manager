@@ -49,11 +49,31 @@ TEMPLATES_DIR = os.path.join(BASE_DIR, "Templates")
 PALETTES_DIR = os.path.join('templates', 'palettes')
 TAGS_FILE = os.path.join(BASE_DIR, "global_tags.json")
 
+def resolve_board_path(board_dir: str):
+    """
+    Safely resolves a top-level board ('MyBoard-1234') or a module sub-board
+    ('MyBoard-1234/.lean_canvas') within BASE_DIR. Returns (clean_rel, abs_path) or (None, None).
+    """
+    if not board_dir:
+        return None, None
+    norm = str(board_dir).strip().replace("\\", "/").strip("/")
+    parts = [p for p in norm.split("/") if p]
+    if len(parts) == 1:
+        clean_rel = parts[0]
+    elif len(parts) == 2 and parts[1].startswith(".") and parts[1] not in (".", ".."):
+        clean_rel = f"{parts[0]}/{parts[1]}"
+    else:
+        return None, None
+    target = os.path.join(BASE_DIR, *clean_rel.split("/"))
+    if not is_safe_path(BASE_DIR, target):
+        return None, None
+    return clean_rel, target
+
 def resolve_list_dir(board_dir, list_dir):
     if not board_dir or not list_dir:
         return list_dir
-    board_path = os.path.join(BASE_DIR, board_dir)
-    if not os.path.exists(board_path):
+    _, board_path = resolve_board_path(board_dir)
+    if not board_path or not os.path.exists(board_path):
         return list_dir
     # 1. Check if the directory exists directly
     direct_path = os.path.join(board_path, list_dir)
@@ -236,7 +256,7 @@ def serve_sw():
     response.headers['Content-Type'] = 'application/javascript'
     return response
 
-@app.route('/api/board/data/<dir_name>')
+@app.route('/api/board/data/<path:dir_name>')
 def board_data(dir_name):
     path = os.path.join(BASE_DIR, dir_name)
     if not os.path.exists(path): 
@@ -352,8 +372,8 @@ def index():
 # ---- START Board actions ----
 # -----------------------------
 def get_board_context(dir_name):
-    path = os.path.join(BASE_DIR, dir_name)
-    if not os.path.exists(path): 
+    clean_rel, path = resolve_board_path(dir_name)
+    if not path or not os.path.exists(path):
         return None
     
     lists = []
@@ -613,7 +633,7 @@ def recover_board():
 # ----------------------------
 # ---- START Card actions ----
 # ----------------------------
-@app.route('/api/card/get/<board_dir>/<list_dir>/<filename>')
+@app.route('/api/card/get/<path:board_dir>/<list_dir>/<filename>')
 def get_card(board_dir, list_dir, filename):
     resolved_list_dir = resolve_list_dir(board_dir, list_dir)
     path = os.path.join(BASE_DIR, board_dir, resolved_list_dir, filename)
@@ -1131,7 +1151,7 @@ def get_archive():
 # ----------------------------------
 # ---- START Manage attachments ----
 # ----------------------------------
-@app.route('/api/upload/<board_dir>', methods=['POST'])
+@app.route('/api/upload/<path:board_dir>', methods=['POST'])
 def upload_file(board_dir):
     if 'image' not in request.files:
         return jsonify(error="No file"), 400
@@ -1152,7 +1172,7 @@ def upload_file(board_dir):
     # Return the relative path for the Markdown file
     return jsonify(url=f"/api/assets/{board_dir}/{filename}")
 
-@app.route('/api/upload-file/<board_dir>', methods=['POST'])
+@app.route('/api/upload-file/<path:board_dir>', methods=['POST'])
 def upload_generic_file(board_dir):
     if 'file' not in request.files:
         return jsonify(error="No file"), 400
@@ -1175,7 +1195,7 @@ def upload_generic_file(board_dir):
         "name": file.filename
     })
 
-@app.route('/api/assets/<board_dir>/<filename>')
+@app.route('/api/assets/<path:board_dir>/<filename>')
 def serve_asset(board_dir, filename):
     # Serve the image so it shows up in the browser/editor
     return send_from_directory(os.path.join(BASE_DIR, board_dir, "assets"), filename)
@@ -1491,14 +1511,13 @@ def reorder_lists():
 def update_lists_grid():
     """Batch-update 2D grid coordinates (col, row, col_span, row_span) in .list_metadata.md."""
     data = request.get_json(force=True) or {}
-    board_dir = os.path.basename(str(data.get('board_dir', '')).strip())
+    board_dir, board_path = resolve_board_path(data.get('board_dir', ''))
     updates = data.get('lists', [])
 
-    if not board_dir or not isinstance(updates, list):
+    if not board_dir or not board_path or not isinstance(updates, list):
         return jsonify(status="error", message="Missing or invalid data"), 400
 
-    board_path = os.path.join(BASE_DIR, board_dir)
-    if not is_safe_path(BASE_DIR, board_path) or not os.path.isdir(board_path):
+    if not os.path.isdir(board_path):
         return jsonify(status="error", message="Invalid board directory"), 400
 
     try:
@@ -1977,12 +1996,11 @@ def save_board_palette():
 def save_board_settings_api():
     try:
         data = request.get_json(force=True) or {}
-        board_dir = os.path.basename(str(data.get('board_dir', '')).strip())
-        if not board_dir:
+        board_dir, board_path = resolve_board_path(data.get('board_dir', ''))
+        if not board_dir or not board_path:
             return jsonify(status="error", message="Missing board_dir"), 400
 
-        board_path = os.path.join(BASE_DIR, board_dir)
-        if not is_safe_path(BASE_DIR, board_path) or not os.path.isdir(board_path):
+        if not os.path.isdir(board_path):
             return jsonify(status="error", message="Invalid board directory"), 400
 
         settings = data.get('settings', {})
@@ -2025,12 +2043,11 @@ def save_board_settings_api():
     except Exception as e:
         return jsonify(status="error", message=str(e)), 500
 
-@app.route('/api/board/settings/<board_dir>', methods=['GET'])
+@app.route('/api/board/settings/<path:board_dir>', methods=['GET'])
 def get_board_settings_api(board_dir):
     try:
-        clean_dir = os.path.basename(str(board_dir).strip())
-        board_path = os.path.join(BASE_DIR, clean_dir)
-        if not is_safe_path(BASE_DIR, board_path) or not os.path.isdir(board_path):
+        clean_dir, board_path = resolve_board_path(board_dir)
+        if not clean_dir or not board_path or not os.path.isdir(board_path):
             return jsonify(status="error", message="Invalid board directory"), 400
 
         meta_path = os.path.join(board_path, '.board_metadata.md')

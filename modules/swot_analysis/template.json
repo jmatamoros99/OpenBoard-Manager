@@ -1,0 +1,86 @@
+{
+  "board_meta": {
+    "description": "Strengths, Weaknesses, Opportunities, and Threats assessment",
+    "display_name": "SWOT Analysis",
+    "methodology": "generic",
+    "settings": {
+      "auto_stack_dependencies": false,
+      "canvas_2d_enabled": true,
+      "canvas_gap": 0,
+      "canvas_grid_cols": 4,
+      "canvas_grid_rows": 4,
+      "canvas_padding_y": 2,
+      "card_height_limit": 60,
+      "epic_auto_enabled": true,
+      "epic_color": "#fff9c4",
+      "epic_threshold": 2,
+      "hide_card_ids": true
+    }
+  },
+  "lists": [
+    {
+      "meta": {
+        "collapsed": false,
+        "color": "#51e898",
+        "description": "Positive traits, assets, or capabilities you control (e.g., strong brand reputation, skilled staff, proprietary technology)",
+        "grid": {
+          "col": 1,
+          "col_span": 2,
+          "row": 1,
+          "row_span": 3
+        },
+        "order": 0,
+        "title": "Strengths"
+      },
+      "cards": []
+    },
+    {
+      "meta": {
+        "collapsed": false,
+        "color": "#ff9f1a",
+        "description": "Limitations or gaps that hold performance back (e.g., high costs, narrow product line, skill shortages)",
+        "grid": {
+          "col": 3,
+          "col_span": 2,
+          "row": 1,
+          "row_span": 3
+        },
+        "order": 1,
+        "title": "Weaknesses"
+      },
+      "cards": []
+    },
+    {
+      "meta": {
+        "collapsed": false,
+        "color": "#61bd4f",
+        "description": "Favorable market or environmental conditions to pursue (e.g., growing demand, new tech, shifting consumer habits)",
+        "grid": {
+          "col": 1,
+          "col_span": 2,
+          "row": 4,
+          "row_span": 3
+        },
+        "order": 2,
+        "title": "Opportunities"
+      },
+      "cards": []
+    },
+    {
+      "meta": {
+        "collapsed": false,
+        "color": "#eb5a46",
+        "description": "Outside risks or challenges that could harm outcomes (e.g., new competitors, price wars, regulatory changes)",
+        "grid": {
+          "col": 3,
+          "col_span": 2,
+          "row": 4,
+          "row_span": 3
+        },
+        "order": 3,
+        "title": "Threats"
+      },
+      "cards": []
+    }
+  ]
+}

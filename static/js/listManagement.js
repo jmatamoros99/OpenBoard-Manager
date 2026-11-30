@@ -547,6 +547,11 @@ function updateListCardCounters(targetListEl) {
         if (expandedCounter) {
             expandedCounter.innerText = visibleCount;
         }
+
+        const emptyDesc = listEl.querySelector('.list-empty-description');
+        if (emptyDesc) {
+            emptyDesc.style.display = totalCards.length === 0 ? 'block' : 'none';
+        }
         
         const collapsedTitle = listEl.querySelector('.collapsed-header-content .vertical-list-title');
         if (collapsedTitle) {
@@ -830,7 +835,12 @@ window.init2DGridDragAndResize = function(canvasEl) {
 		ghost.id = '';
 		ghost.classList.remove('grid-drag-source', 'grid-drop-target');
 		ghost.classList.add('list-drag-floating');
+		ghost.style.position = 'fixed';
+		ghost.style.pointerEvents = 'none';
+		ghost.style.zIndex = '99999';
 		ghost.style.width = `${rect.width}px`;
+		ghost.style.minWidth = `${rect.width}px`;
+		ghost.style.maxWidth = `${rect.width}px`;
 		ghost.style.height = `${rect.height}px`;
 		ghost.style.left = `${rect.left}px`;
 		ghost.style.top = `${rect.top}px`;

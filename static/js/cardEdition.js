@@ -779,7 +779,7 @@ document.getElementById('cardForm').onsubmit = async function(e) {
 
 		if (res.ok) {
 			const data = await res.json().catch(() => ({}));
-			if (window.APP_CONFIG && window.APP_CONFIG.boardDir) {
+			if (window.APP_CONFIG && window.APP_CONFIG.boardDir && !window.location.pathname.startsWith('/modules/')) {
 				history.replaceState(null, '', `/board/${encodeURIComponent(window.APP_CONFIG.boardDir)}`);
 			}
 			closeModal(false);
@@ -959,7 +959,7 @@ async function archiveCurrentCard() {
 		body: JSON.stringify({ board_dir: boardDir, list_dir: listDir, filename: filename })
 	}).then(res => {
 		if (res.ok) {
-			if (window.APP_CONFIG && window.APP_CONFIG.boardDir) {
+			if (window.APP_CONFIG && window.APP_CONFIG.boardDir && !window.location.pathname.startsWith('/modules/')) {
 				history.replaceState(null, '', `/board/${encodeURIComponent(window.APP_CONFIG.boardDir)}`);
 			}
 			closeModal(false);
@@ -990,7 +990,7 @@ async function deleteCurrentCard() {
 	.then(res => res.json())
 	.then(data => {
 		if (data.status === 'ok') {
-			if (window.APP_CONFIG && window.APP_CONFIG.boardDir) {
+			if (window.APP_CONFIG && window.APP_CONFIG.boardDir && !window.location.pathname.startsWith('/modules/')) {
 				history.replaceState(null, '', `/board/${encodeURIComponent(window.APP_CONFIG.boardDir)}`);
 			}
 			closeModal(false);

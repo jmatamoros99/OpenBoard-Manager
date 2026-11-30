@@ -1,0 +1,40 @@
+{
+  "id": "swot_analysis",
+  "name": "SWOT Analysis",
+  "description": "Project-scoped 2D SWOT Analysis (Strengths, Weaknesses, Opportunities, Threats) stored inside .swot_analysis.",
+  "icon": "🎯",
+  "button_text": "Open SWOT Analysis",
+  "target_url": "/modules/swot_analysis/board/{board_dir}",
+  "version": "1.0.0",
+  "author": "OpenBoard Team",
+  "min_ob_version": "1.0.0",
+  "scope": "board",
+  "ui_extensions": {
+    "scripts": [],
+    "styles": [],
+    "modals": [],
+    "card_properties": [],
+    "buttons": [
+      {
+        "id": "btn_swot_view",
+        "slot": "board_header_actions",
+        "label": "SWOT Analysis",
+        "icon": "🎯",
+        "action_type": "link",
+        "url_template": "/modules/swot_analysis/board/{board_dir}",
+        "class": "header-btn",
+        "order": 45
+      },
+      {
+        "id": "menu_swot_link",
+        "slot": "board_menu",
+        "label": "SWOT Analysis",
+        "icon": "🎯",
+        "action_type": "link",
+        "url_template": "/modules/swot_analysis/board/{board_dir}",
+        "order": 30
+      }
+    ]
+  },
+  "dependencies": []
+}

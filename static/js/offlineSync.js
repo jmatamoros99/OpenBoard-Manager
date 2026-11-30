@@ -416,7 +416,8 @@ class OfflineSyncManager {
                         </div>
                     </div>
                 </div>
-                <div class="list-content-wrapper" style="display: ${isCollapsed ? 'none' : 'flex'}; flex-direction: column; flex: 1; min-height: 0;">
+                <div class="list-content-wrapper" style="display: ${isCollapsed ? 'none' : 'flex'}; flex-direction: column; flex: 1; min-height: 0; position: relative;">
+                    ${list.meta && list.meta.description ? `<div class="list-empty-description" style="display: ${cards.length === 0 ? 'block' : 'none'};">${String(list.meta.description).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>` : ''}
                     <div class="card-slot" data-list="${list.dir}">
                         ${cardListHtml}
                     </div>

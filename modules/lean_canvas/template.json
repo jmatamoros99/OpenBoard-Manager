@@ -1,0 +1,616 @@
+{
+  "board_meta": {
+    "description": "A simple, standard workflow for any basic project.",
+    "display_name": "Lean Canvas",
+    "methodology": "generic",
+    "palette": {
+      "colors": [
+        "#cbcbf4ff",
+        "#ec4899ff"
+      ],
+      "gradient": "radial-gradient(at 69% 42%, #cbcbf4ff 0%, transparent 80%), radial-gradient(at 80% 25%, #ec4899ff 0%, transparent 80%), linear-gradient(0deg, #cbcbf4ff, #cbcbf4ff)",
+      "palette_name": "Mesh 01.scss"
+    },
+    "settings": {
+      "auto_stack_dependencies": false,
+      "canvas_2d_enabled": true,
+      "canvas_gap": 0,
+      "canvas_grid_cols": 5,
+      "canvas_grid_rows": 4,
+      "canvas_padding_y": 2,
+      "card_height_limit": 60,
+      "epic_auto_enabled": true,
+      "epic_color": "#fff9c4",
+      "epic_threshold": 2,
+      "hide_card_ids": true
+    }
+  },
+  "lists": [
+    {
+      "meta": {
+        "color": "#cbcbf4ff",
+        "description": "Top 1–3 high-priority customer problems you intend to solve and how they are currently addressed (existing alternatives).",
+        "grid": {
+          "col": 1,
+          "col_span": 1,
+          "row": 1,
+          "row_span": 8
+        },
+        "order": 0,
+        "title": "Problem"
+      },
+      "cards": [
+        {
+          "meta": {
+            "title": "Top 3 problems we intend to solve",
+            "order": 0,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"background-color: rgb(255, 255, 255); color: rgb(93, 93, 93);\">What are the top problems your product/service aims to solve for your customers?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "title": "How do customers deal with it today?",
+            "order": 1,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">How are these problems currently being addressed by your customers?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "title": "Shortcommings of existing solutions",
+            "order": 2,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"background-color: rgb(255, 255, 255); color: rgb(93, 93, 93);\">What are the key shortcomings of existing solutions in the market?</span></p><p><br></p>"
+        }
+      ]
+    },
+    {
+      "meta": {
+        "color": "#ec4899ff",
+        "description": "Top features or capabilities that directly address each identified problem.",
+        "grid": {
+          "col": 2,
+          "col_span": 1,
+          "row": 1,
+          "row_span": 4
+        },
+        "order": 1,
+        "title": "Solution"
+      },
+      "cards": [
+        {
+          "meta": {
+            "title": "Our top 3 features",
+            "order": 0,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"background-color: rgb(255, 255, 255); color: rgb(93, 93, 93);\">What are the top three features of your product/service that address the identified problems?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "title": "How do we address the friction?",
+            "order": 1,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">How do these features provide value and solve the customer problems?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "title": "How does this benefit the customer?",
+            "order": 2,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"background-color: rgb(255, 255, 255); color: rgb(93, 93, 93);\">What benefits will customers experience from using your solution?</span></p><p><br></p>"
+        }
+      ]
+    },
+    {
+      "meta": {
+        "collapsed": false,
+        "color": "#cbcbf4ff",
+        "grid": {
+          "col": 2,
+          "col_span": 1,
+          "row": 5,
+          "row_span": 4
+        },
+        "order": 2,
+        "title": "Key Metrics",
+        "description": "Key numbers and activities that measure customer acquisition, activation, retention, and business health."
+      },
+      "cards": [
+        {
+          "meta": {
+            "title": "Success metrics",
+            "order": 0,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">What are the most critical metrics that indicate the success of your business?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "title": "Customer Satisfaction Measure",
+            "order": 1,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"background-color: rgb(255, 255, 255); color: rgb(93, 93, 93);\">How will you measure customer satisfaction, success and engagement?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "title": "Growth & Performance Metics",
+            "order": 2,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">What metrics will help you track growth, performance, and overall business health?</span></p><p><br></p>"
+        }
+      ]
+    },
+    {
+      "meta": {
+        "color": "#cbcbf4ff",
+        "description": "Single, clear, compelling message explaining why your product is different and worth buying.",
+        "grid": {
+          "col": 3,
+          "col_span": 1,
+          "row": 1,
+          "row_span": 8
+        },
+        "order": 3,
+        "title": "Unique Value Proposition"
+      },
+      "cards": [
+        {
+          "meta": {
+            "title": "What's Your Promise To Customers?",
+            "order": 0,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">What is your specific, marketable promise to the customer?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "deadline": "",
+            "delay": "0d",
+            "depends_on": [],
+            "duration": "",
+            "labels": [],
+            "order": 1,
+            "progress": "0",
+            "start_date": "",
+            "title": "What's Your Unique Differentiation?",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">What unique benefits does your product/service offer that differentiates it from competitors?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "deadline": "",
+            "delay": "0d",
+            "depends_on": [],
+            "duration": "",
+            "labels": [],
+            "order": 2,
+            "progress": "0",
+            "start_date": "",
+            "title": "Why would they choose us?",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">Why should customers choose your product/service over others in the market?</span></p><p><br></p>"
+        }
+      ]
+    },
+    {
+      "meta": {
+        "collapsed": false,
+        "color": "#ec4899ff",
+        "grid": {
+          "col": 4,
+          "col_span": 1,
+          "row": 1,
+          "row_span": 4
+        },
+        "order": 4,
+        "title": "Unfair Advantage",
+        "description": "Something that cannot be easily copied or bought by competitors (e.g., insider info, network effects, IP, community)."
+      },
+      "cards": [
+        {
+          "meta": {
+            "title": "Our resources to success",
+            "order": 0,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"background-color: rgb(255, 255, 255); color: rgb(93, 93, 93);\">What unique resources do you have access to that will increase your chances of success?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "title": "Why can't competitors catch up easily?",
+            "order": 1,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">What unique advantage do you have that cannot be easily replicated by competitors?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "title": "Can we keep a competitive edge?",
+            "order": 2,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"background-color: rgb(255, 255, 255); color: rgb(93, 93, 93);\">How will this advantage help you maintain a competitive edge in the market?</span></p>"
+        }
+      ]
+    },
+    {
+      "meta": {
+        "collapsed": false,
+        "color": "#ec4899ff",
+        "grid": {
+          "col": 4,
+          "col_span": 1,
+          "row": 5,
+          "row_span": 4
+        },
+        "order": 5,
+        "title": "Channels",
+        "description": "Inbound and outbound pathways to reach, acquire, and deliver value to your customer segments."
+      },
+      "cards": [
+        {
+          "meta": {
+            "title": "How will we reach our customers?",
+            "order": 0,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"background-color: rgb(255, 255, 255); color: rgb(93, 93, 93);\">Through which channels do your customer segments prefer to be reached?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "title": "How do we reach customers now?",
+            "order": 1,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">How are you currently reaching your customers?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "title": "Channel Efficiency",
+            "order": 2,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"background-color: rgb(255, 255, 255); color: rgb(93, 93, 93);\">Which channels are most effective and cost-efficient for customer acquisition and retention?</span></p>"
+        }
+      ]
+    },
+    {
+      "meta": {
+        "collapsed": false,
+        "color": "#cbcbf4ff",
+        "grid": {
+          "col": 5,
+          "col_span": 1,
+          "row": 1,
+          "row_span": 8
+        },
+        "order": 6,
+        "title": "Customer Segments",
+        "description": "Target users, buyers, and early adopters who experience the problem most acutely."
+      },
+      "cards": [
+        {
+          "meta": {
+            "title": "Target Users",
+            "order": 0,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"background-color: rgb(255, 255, 255); color: rgb(93, 93, 93);\">Who are the primary users of your product/service?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "title": "Customer Demographics",
+            "order": 1,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">What are the key characteristics (demographics, behaviors) of your target customer segments?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "title": "Early Adopters",
+            "order": 2,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"background-color: rgb(255, 255, 255); color: rgb(93, 93, 93);\">Who are your early adopters, and why are they likely to use your product/service first?</span></p>"
+        }
+      ]
+    },
+    {
+      "meta": {
+        "collapsed": false,
+        "color": "#cbcbf4ff",
+        "grid": {
+          "col": 1,
+          "col_span": 3,
+          "row": 9,
+          "row_span": 2
+        },
+        "order": 7,
+        "title": "Cost Structure",
+        "description": "Fixed and variable costs required to build, operate, acquire customers, and deliver the solution."
+      },
+      "cards": [
+        {
+          "meta": {
+            "title": "Business Model Costs",
+            "order": 0,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">What are the most significant costs associated with your business model?</span></p>"
+        },
+        {
+          "meta": {
+            "title": "Resource & Activity Costs",
+            "order": 1,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">Which key resources and activities are the most expensive?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "title": "Can We Optimize The Cost Structure?",
+            "order": 2,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"background-color: rgb(255, 255, 255); color: rgb(93, 93, 93);\">How can you optimize your cost structure to improve profitability?</span></p>"
+        }
+      ]
+    },
+    {
+      "meta": {
+        "collapsed": false,
+        "color": "#ec4899ff",
+        "grid": {
+          "col": 4,
+          "col_span": 2,
+          "row": 9,
+          "row_span": 2
+        },
+        "order": 8,
+        "title": "Revenue Streams",
+        "description": "Pricing model, revenue sources, lifetime value, and gross margins."
+      },
+      "cards": [
+        {
+          "meta": {
+            "title": "How Much Can We Charge?",
+            "order": 0,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"background-color: rgb(255, 255, 255); color: rgb(93, 93, 93);\">What value are customers willing to pay for?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "title": "How Much Do They Pay Today?",
+            "order": 1,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">How do customers currently pay for similar solutions, and what are they paying?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "title": "Price Strategy",
+            "order": 2,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"background-color: rgb(255, 255, 255); color: rgb(93, 93, 93);\">What pricing strategies will you implement?</span></p><p><br></p>"
+        },
+        {
+          "meta": {
+            "title": "Expected Revenue",
+            "order": 3,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": ""
+          },
+          "content": "<p><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">How much revenue do you expect from each customer segment and revenue stream?</span></p>"
+        }
+      ]
+    },
+    {
+      "meta": {
+        "collapsed": false,
+        "color": "#ec4899ff",
+        "grid": {
+          "col": 1,
+          "col_span": 5,
+          "row": 11,
+          "row_span": 2
+        },
+        "order": 9,
+        "title": "Brainstorming Space",
+        "description": "Scratchpad for raw ideas, hypotheses, and experiments before placing them into canvas blocks."
+      },
+      "cards": []
+    }
+  ]
+}
