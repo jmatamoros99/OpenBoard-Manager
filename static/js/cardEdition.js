@@ -1377,32 +1377,26 @@ function toggleCardStack(event, cardId) {
 
 /**
  * Updates or creates the stack button in the card header,
- * positioned between the drag handle and the percentage badge.
+ * positioned between the drag handle and the card title.
  */
 function updateStackButton(cardEl, isStacked, count) {
 	if (!cardEl) return;
 	let btn = cardEl.querySelector('.card-stack-btn');
-	const headerActions = cardEl.querySelector('.card-header-actions');
-	const badge = headerActions ? headerActions.querySelector('.percentage-badge') : cardEl.querySelector('.percentage-badge');
+	const headerTop = cardEl.querySelector('.card-header-top');
+	const titleEl = headerTop ? headerTop.querySelector('.card-title-text') : cardEl.querySelector('.card-title-text');
 
 	if (!btn) {
 		btn = document.createElement('div');
 		btn.className = 'card-stack-btn';
-		if (headerActions) {
-			if (badge) {
-				headerActions.insertBefore(btn, badge);
-			} else {
-				headerActions.appendChild(btn);
-			}
+		if (headerTop && titleEl) {
+			headerTop.insertBefore(btn, titleEl);
+		} else if (headerTop) {
+			headerTop.appendChild(btn);
 		} else {
 			cardEl.insertBefore(btn, cardEl.firstChild);
 		}
-	} else if (headerActions && btn.parentElement !== headerActions) {
-		if (badge) {
-			headerActions.insertBefore(btn, badge);
-		} else {
-			headerActions.appendChild(btn);
-		}
+	} else if (headerTop && titleEl && btn.nextElementSibling !== titleEl) {
+		headerTop.insertBefore(btn, titleEl);
 	}
 	const cardId = cardEl.getAttribute('data-id');
 	btn.onclick = (e) => toggleCardStack(e, cardId);

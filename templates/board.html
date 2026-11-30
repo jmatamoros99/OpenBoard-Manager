@@ -241,8 +241,8 @@
 
         .canvas {
             display: flex;
-            padding: 16px 20px;
-            gap: 24px;
+            padding: var(--canvas-padding-y, 2px) var(--canvas-padding-x, 20px);
+            gap: var(--canvas-gap, 8px);
             align-items: stretch; /* Stretches columns to full height of canvas */
             flex: 1;
             min-height: 0;
@@ -1547,23 +1547,14 @@
 						 ondrop="dropLink(event)"
 						 onclick="editCard('{{ board_dir }}', '{{ l.dir }}', '{{ c.filename }}', '{{ c.id }}')">
 						 
-						<div class="card-header-top" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; min-height: 20px;">
-							<div class="card-header-actions" style="display: flex; align-items: center; gap: 5px;">
-								<!-- 1) Drag handle at top-left corner -->
-								<span class="drag-handle" style="cursor: grab; color: var(--muted); font-weight: bold; user-select: none; font-size: 1.1em; line-height: 1; padding: 0 2px;">⠿</span>
-								<!-- 2) Card stacking icon injected dynamically here if dependencies exist -->
-								<!-- 3) Completion percentage badge -->
-								{% set p = (c.meta.progress or 0)|int %}
-								<span class="percentage-badge {% if p <= 25 %}p-low{% elif p <= 50 %}p-med{% elif p <= 75 %}p-high{% else %}p-done{% endif %}"  
-									  style="font-size: 0.7rem; font-weight: bold; padding: 1px 4px; border-radius: 3px; border: 1px solid var(--border); background: #f8f9fa; flex-shrink: 0;">
-									{{ p }}%
-								</span>
-							</div>
-							<span class="card-id">#{{ c.id }}</span>
-						</div>
-
-						<div class="card-title-row" style="margin-bottom: 3px;">
-							<strong class="card-title-text" style="font-size: 0.95em; line-height: 1.25; display: block; word-break: break-word; color: var(--text);">{{ c.title }}</strong>
+						<div class="card-header-top" style="display: flex; align-items: center; gap: 6px; margin-bottom: 4px; min-height: 20px;">
+							<!-- 1) Drag handle at top-left corner -->
+							<span class="drag-handle" style="cursor: grab; color: var(--muted); font-weight: bold; user-select: none; font-size: 1.1em; line-height: 1; padding: 0 2px; flex-shrink: 0;">⠿</span>
+							<!-- 2) Card stacking icon injected dynamically here if dependencies exist -->
+							<!-- 3) Card title occupying the flex area -->
+							<strong class="card-title-text" style="font-size: 0.95em; line-height: 1.25; word-break: break-word; color: var(--text); flex: 1; min-width: 0;">{{ c.title }}</strong>
+							<!-- 4) Card ID on the right (hidden when Hide Card IDs is enabled) -->
+							<span class="card-id" style="margin-left: auto; flex-shrink: 0;">#{{ c.id }}</span>
 						</div>
 
 						<div class="ql-snow-view card-content-snippet" style="font-size: 0.85em; color: var(--muted); pointer-events: none; margin-top: 2px;">
@@ -1571,6 +1562,11 @@
 						</div>
 
 						<div class="card-labels-footer" style="display:flex; gap:5px; flex-wrap:wrap; margin-top:auto; position: absolute; bottom: 5px; align-items: center;">
+							{% set p = (c.meta.progress or 0)|int %}
+							<span class="percentage-badge {% if p <= 25 %}p-low{% elif p <= 50 %}p-med{% elif p <= 75 %}p-high{% else %}p-done{% endif %}"  
+								  style="font-size: 0.7rem; font-weight: bold; padding: 1px 4px; border-radius: 3px; border: 1px solid var(--border); background: #f8f9fa; flex-shrink: 0; height: 16px; line-height: 14px; box-sizing: border-box; display: inline-flex; align-items: center;">
+								{{ p }}%
+							</span>
 							{% if c.meta.deadline %}
 							<div class="badge" style="height: 16px; min-width: 30px; padding: 2px 8px; border-radius: 4px; background: #ababab; font-size: 10px; font-weight: bold; color: white; text-shadow: 0px 1px 1px rgba(0,0,0,0.3); white-space: nowrap;">📅 {{ c.meta.deadline }}</div>
 							{% endif %}
@@ -1821,7 +1817,7 @@
 	</dialog>
 
 	<!-- Settings modal -->
-	<dialog id="boardSettingsDlg" style="width: 320px; border-radius: 8px; border: 1px solid var(--border); padding: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.2);">
+	<dialog id="boardSettingsDlg" style="width: 340px; border-radius: 8px; border: 1px solid var(--border); padding: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.2);">
 		<h3 style="margin-top:0">Board Settings</h3>
 		<div style="margin-bottom: 20px;">
 			<label style="display:block; font-size: 0.9em; margin-bottom: 8px; font-weight: bold;">Max Preview Height (Pixels):</label>
@@ -1862,6 +1858,35 @@
 				When enabled, cards with intra-list dependencies automatically collapse into 3D stacks.
 			</p>
 		</div>
+		<div style="margin-bottom: 20px; border-top: 1px solid var(--border); padding-top: 15px;">
+			<div style="display: flex; align-items: flex-start; gap: 10px;">
+				<input type="checkbox" id="hide-card-ids-check" style="margin-top: 4px;">
+				<label for="hide-card-ids-check" style="font-size: 0.9em; font-weight: bold;">
+					Hide Card IDs
+				</label>
+			</div>
+			<p style="font-size: 0.75em; color: var(--muted); margin-top: 6px; margin-left: 24px;">
+				When enabled, card IDs (e.g. #ab0f23) are hidden from card headers.
+			</p>
+		</div>
+		<div style="margin-bottom: 20px; border-top: 1px solid var(--border); padding-top: 15px;">
+			<label style="display:block; font-size: 0.9em; margin-bottom: 8px; font-weight: bold;">List Spacing & Margins (Pixels):</label>
+			<div style="display: flex; align-items: center; gap: 15px;">
+				<div style="display: flex; align-items: center; gap: 6px;">
+					<span style="font-size: 0.85em; color: var(--muted);">Gap:</span>
+					<input type="number" id="canvas-gap-input" min="0" max="80" value="8" 
+						   style="width: 65px; padding: 6px; border: 1px solid var(--border); border-radius: 4px;">
+					<span style="font-size: 0.85em; color: var(--muted);">px</span>
+				</div>
+				<div style="display: flex; align-items: center; gap: 6px;">
+					<span style="font-size: 0.85em; color: var(--muted);">Top/Bottom:</span>
+					<input type="number" id="canvas-padding-input" min="0" max="80" value="2" 
+						   style="width: 65px; padding: 6px; border: 1px solid var(--border); border-radius: 4px;">
+					<span style="font-size: 0.85em; color: var(--muted);">px</span>
+				</div>
+			</div>
+			<p style="font-size: 0.75em; color: var(--muted); margin-top: 8px;">Controls the separation between lists and the empty space above and below them.</p>
+		</div>
 		<div style="text-align: right; display: flex; justify-content: flex-end; gap: 10px;">
 			<button onclick="document.getElementById('boardSettingsDlg').close()" style="background: #eee; border: none; padding: 8px 15px; border-radius: 4px; cursor: pointer;">Cancel</button>
 			<button onclick="saveBoardSettings()" style="background: #28a745; color: white; border: none; padding: 8px 15px; border-radius: 4px; cursor: pointer; font-weight: bold;">Apply</button>
@@ -1888,6 +1913,7 @@
 			boardDir: "{{ board_dir }}",
 			boardName: "{{ board_name }}",
 			boardGradient: "{{ (board_meta.palette.gradient if board_meta and board_meta.palette and board_meta.palette.gradient) or '' }}",
+			boardSettings: {{ (board_meta.settings if board_meta and board_meta.settings else {}) | tojson }},
 			initialCardId: "{{ initial_card_id or '' }}",
 			initialAction: "{{ initial_action or '' }}",
 			initialList: "{{ initial_list or '' }}"
@@ -1927,13 +1953,13 @@
 			}
 		});
 	</script>
-	<script src="/static/js/offlineSync.js?v=1.1"></script>
-	<script src="/static/js/cardEdition.js?v=3.1"></script>
+	<script src="/static/js/offlineSync.js?v=1.3"></script>
+	<script src="/static/js/cardEdition.js?v=3.2"></script>
 	<script src="/static/js/tagManagement.js?v=2.4"></script>
 	<script src="/static/js/listManagement.js?v=2.3"></script>
-	<script src="/static/js/settingsModal.js?v=2.1"></script>
+	<script src="/static/js/settingsModal.js?v=2.4"></script>
 	<script src="/static/js/cardRecovery.js"></script>
-	<script src="/static/js/eventListeners.js?v=2.5"></script>
+	<script src="/static/js/eventListeners.js?v=2.8"></script>
 	<script src="/static/js/mobileNavigation.js?v=2.7"></script>
 
 	<!-- Dynamic Slot: Injected Module Modals -->

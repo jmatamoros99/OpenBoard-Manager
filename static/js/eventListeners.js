@@ -45,12 +45,24 @@ window.onload = async () => {
 };
 
 document.addEventListener('DOMContentLoaded', () => {
-	/// 1. Retrieve all values (including the new ones)
-	const savedHeight = localStorage.getItem('board_card_height_limit') || 120;
-	const savedColor = localStorage.getItem('board_epic_color') || '#FFF9C4';
-	const savedAuto = localStorage.getItem('board_epic_auto_enabled') !== 'false';
-	const savedThreshold = localStorage.getItem('board_epic_threshold') || 2;
-	const savedAutoStack = localStorage.getItem('board_auto_stack_dependencies') === 'true';
+	/// 1. Retrieve all values (prioritize .board_metadata.md settings, then localStorage, then defaults)
+	const serverSettings = (window.APP_CONFIG && window.APP_CONFIG.boardSettings) ? window.APP_CONFIG.boardSettings : {};
+	const boardKeyPrefix = (window.APP_CONFIG && window.APP_CONFIG.boardDir) ? `${window.APP_CONFIG.boardDir}_` : '';
+
+	const savedHeight = serverSettings.card_height_limit ?? localStorage.getItem(`${boardKeyPrefix}board_card_height_limit`) ?? localStorage.getItem('board_card_height_limit') ?? 120;
+	const savedColor = serverSettings.epic_color ?? localStorage.getItem(`${boardKeyPrefix}board_epic_color`) ?? localStorage.getItem('board_epic_color') ?? '#FFF9C4';
+	const savedAuto = serverSettings.epic_auto_enabled ?? (localStorage.getItem(`${boardKeyPrefix}board_epic_auto_enabled`) !== null ? localStorage.getItem(`${boardKeyPrefix}board_epic_auto_enabled`) !== 'false' : localStorage.getItem('board_epic_auto_enabled') !== 'false');
+	const savedThreshold = serverSettings.epic_threshold ?? localStorage.getItem(`${boardKeyPrefix}board_epic_threshold`) ?? localStorage.getItem('board_epic_threshold') ?? 2;
+	const savedAutoStack = serverSettings.auto_stack_dependencies ?? (localStorage.getItem(`${boardKeyPrefix}board_auto_stack_dependencies`) === 'true' || localStorage.getItem('board_auto_stack_dependencies') === 'true');
+	const savedHideCardIds = serverSettings.hide_card_ids ?? (localStorage.getItem(`${boardKeyPrefix}board_hide_card_ids`) === 'true' || localStorage.getItem('board_hide_card_ids') === 'true');
+	
+	let rawGap = serverSettings.canvas_gap ?? localStorage.getItem(`${boardKeyPrefix}board_canvas_gap`) ?? localStorage.getItem('board_canvas_gap');
+	if (rawGap === null || rawGap === '24') rawGap = 8;
+	const savedCanvasGap = Number(rawGap);
+
+	let rawPadY = serverSettings.canvas_padding_y ?? localStorage.getItem(`${boardKeyPrefix}board_canvas_padding_y`) ?? localStorage.getItem('board_canvas_padding_y');
+	if (rawPadY === null || rawPadY === '16') rawPadY = 2;
+	const savedCanvasPaddingY = Number(rawPadY);
 
 	// 2. Sync Settings UI Inputs
 	const heightInput = document.getElementById('line-limit-input');
@@ -58,6 +70,9 @@ document.addEventListener('DOMContentLoaded', () => {
 	const autoCheck = document.getElementById('epic-auto-check');
 	const thresholdInput = document.getElementById('epic-threshold-input');
 	const autoStackCheck = document.getElementById('auto-stack-check');
+	const hideCardIdsCheck = document.getElementById('hide-card-ids-check');
+	const canvasGapInput = document.getElementById('canvas-gap-input');
+	const canvasPaddingInput = document.getElementById('canvas-padding-input');
 	
 	// 3. Pass arguments to the apply function
 	if(heightInput) heightInput.value = savedHeight;
@@ -65,9 +80,12 @@ document.addEventListener('DOMContentLoaded', () => {
 	if(autoCheck) autoCheck.checked = savedAuto;
 	if(thresholdInput) thresholdInput.value = savedThreshold;
 	if(autoStackCheck) autoStackCheck.checked = savedAutoStack;
+	if(hideCardIdsCheck) hideCardIdsCheck.checked = savedHideCardIds;
+	if(canvasGapInput) canvasGapInput.value = savedCanvasGap;
+	if(canvasPaddingInput) canvasPaddingInput.value = savedCanvasPaddingY;
 	
 	// 4. Resolve IDs to find Epic cards and color them, and initialize card stacking
-	applyBoardSettings(savedHeight, savedColor, savedAuto, savedThreshold, savedAutoStack);
+	applyBoardSettings(savedHeight, savedColor, savedAuto, savedThreshold, savedAutoStack, savedHideCardIds, savedCanvasGap, savedCanvasPaddingY);
 	identifyAndColorEpicCards();
 	if (typeof initCardStacking === 'function') {
 		initCardStacking();

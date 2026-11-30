@@ -1,4 +1,4 @@
-const CACHE_NAME = 'openboard-v38';
+const CACHE_NAME = 'openboard-v41';
 const ASSETS_TO_CACHE = [
   '/',
   '/static/favicon.png',

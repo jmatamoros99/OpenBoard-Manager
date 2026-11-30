@@ -1776,6 +1776,78 @@ def save_board_palette():
 # ----------------------------
 
 # ----------------------------------------
+# ---- START Board Settings (.board_metadata.md) ----
+# ----------------------------------------
+@app.route('/api/board/settings', methods=['POST'])
+def save_board_settings_api():
+    try:
+        data = request.get_json(force=True) or {}
+        board_dir = os.path.basename(str(data.get('board_dir', '')).strip())
+        if not board_dir:
+            return jsonify(status="error", message="Missing board_dir"), 400
+
+        board_path = os.path.join(BASE_DIR, board_dir)
+        if not is_safe_path(BASE_DIR, board_path) or not os.path.isdir(board_path):
+            return jsonify(status="error", message="Invalid board directory"), 400
+
+        settings = data.get('settings', {})
+        if not isinstance(settings, dict):
+            return jsonify(status="error", message="Invalid settings data"), 400
+
+        meta_path = os.path.join(board_path, '.board_metadata.md')
+        if not os.path.exists(meta_path):
+            meta_path = os.path.join(board_path, '.metadata.md')
+
+        if os.path.exists(meta_path):
+            post = frontmatter.load(meta_path)
+        else:
+            post = frontmatter.Post("")
+
+        if 'settings' not in post.metadata or not isinstance(post.metadata['settings'], dict):
+            post.metadata['settings'] = {}
+
+        known_keys = [
+            'card_height_limit',
+            'epic_color',
+            'epic_auto_enabled',
+            'epic_threshold',
+            'auto_stack_dependencies',
+            'hide_card_ids',
+            'canvas_gap',
+            'canvas_padding_y'
+        ]
+        for k in known_keys:
+            if k in settings:
+                post.metadata['settings'][k] = settings[k]
+
+        with open(meta_path, 'w', encoding='utf-8') as f:
+            frontmatter.dump(post, f)
+
+        return jsonify(status="ok", settings=post.metadata['settings'])
+    except Exception as e:
+        return jsonify(status="error", message=str(e)), 500
+
+@app.route('/api/board/settings/<board_dir>', methods=['GET'])
+def get_board_settings_api(board_dir):
+    try:
+        clean_dir = os.path.basename(str(board_dir).strip())
+        board_path = os.path.join(BASE_DIR, clean_dir)
+        if not is_safe_path(BASE_DIR, board_path) or not os.path.isdir(board_path):
+            return jsonify(status="error", message="Invalid board directory"), 400
+
+        meta_path = os.path.join(board_path, '.board_metadata.md')
+        if not os.path.exists(meta_path):
+            meta_path = os.path.join(board_path, '.metadata.md')
+
+        meta = BoardManager.read_meta(meta_path)
+        return jsonify(status="ok", settings=meta.get('settings', {}))
+    except Exception as e:
+        return jsonify(status="error", message=str(e)), 500
+# ----------------------------------------
+# ---- END Board Settings ----------------
+# ----------------------------------------
+
+# ----------------------------------------
 # ---- START Board Background Image ------
 # ----------------------------------------
 ALLOWED_BOARD_BG_EXTENSIONS = {'.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg'}
@@ -2161,6 +2233,6 @@ if __name__ == '__main__':
             "*/boards/*", "*\\boards\\*",
             "*/Backup/*", "*\\Backup\\*",
             "*/backup/*", "*\\backup\\*",
-            "*.zip"
+            "*/*.zip", "*\\*.zip", "*?.zip"
         ]
     )

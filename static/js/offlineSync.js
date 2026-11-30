@@ -324,22 +324,18 @@ class OfflineSyncManager {
                      ondrop="dropLink(event)"
                      onclick="editCard('${boardDir}', '${list.dir}', '${c.filename}', '${c.id}')">
                      
-                    <div class="card-header-top" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; min-height: 20px;">
-                        <div class="card-header-actions" style="display: flex; align-items: center; gap: 5px;">
-                            <span class="drag-handle" style="cursor: grab; color: var(--muted); font-weight: bold; user-select: none; font-size: 1.1em; line-height: 1; padding: 0 2px;">⠿</span>
-                            <span class="percentage-badge ${percentageClass}" style="font-size: 0.7rem; font-weight: bold; padding: 1px 4px; border-radius: 3px; border: 1px solid var(--border); background: #f8f9fa; flex-shrink: 0;">
-                                ${p}%
-                            </span>
-                        </div>
-                        <span class="card-id">#${c.id}</span>
-                    </div>
-                    <div class="card-title-row" style="margin-bottom: 3px;">
-                        <strong class="card-title-text" style="font-size: 0.95em; line-height: 1.25; display: block; word-break: break-word; color: var(--text);">${c.title}</strong>
+                    <div class="card-header-top" style="display: flex; align-items: center; gap: 6px; margin-bottom: 4px; min-height: 20px;">
+                        <span class="drag-handle" style="cursor: grab; color: var(--muted); font-weight: bold; user-select: none; font-size: 1.1em; line-height: 1; padding: 0 2px; flex-shrink: 0;">⠿</span>
+                        <strong class="card-title-text" style="font-size: 0.95em; line-height: 1.25; word-break: break-word; color: var(--text); flex: 1; min-width: 0;">${c.title}</strong>
+                        <span class="card-id" style="margin-left: auto; flex-shrink: 0;">#${c.id}</span>
                     </div>
                     <div class="ql-snow-view card-content-snippet" style="font-size: 0.85em; color: var(--muted); pointer-events: none; margin-top: 2px;">
                         ${c.content}
                     </div>
                     <div class="card-labels-footer" style="display:flex; gap:5px; flex-wrap:wrap; margin-top:auto; position: absolute; bottom: 5px; align-items: center;">
+                        <span class="percentage-badge ${percentageClass}" style="font-size: 0.7rem; font-weight: bold; padding: 1px 4px; border-radius: 3px; border: 1px solid var(--border); background: #f8f9fa; flex-shrink: 0; height: 16px; line-height: 14px; box-sizing: border-box; display: inline-flex; align-items: center;">
+                            ${p}%
+                        </span>
                         ${deadlineHtml}
                         ${labelsHtml}
                     </div>
@@ -541,7 +537,8 @@ class OfflineSyncManager {
                 url.pathname.startsWith('/api/tags/save_order') ||
                 url.pathname.startsWith('/api/workstreams/save/') ||
                 url.pathname.startsWith('/api/milestones/save/') ||
-                url.pathname.startsWith('/api/card/update_roadmap/')
+                url.pathname.startsWith('/api/card/update_roadmap/') ||
+                url.pathname.startsWith('/api/board/settings')
             );
 
             if (isMutation) {
@@ -844,6 +841,12 @@ class OfflineSyncManager {
                 if (data.workstream_id) card.workstream_id = data.workstream_id;
                 await this.saveToStore('cards', card);
             }
+        }
+
+        else if (path.startsWith('/api/board/settings')) {
+            if (!board.board_meta) board.board_meta = {};
+            board.board_meta.settings = { ...(board.board_meta.settings || {}), ...(data.settings || {}) };
+            await this.saveToStore('boards', board);
         }
 
         // Render optimistic update locally if we are offline or if forced
