@@ -1563,20 +1563,20 @@
 			const lists = Array.from(canvas.querySelectorAll('.list:not(.list-ghost)'));
 			if (lists.length === 0) return;
 
-			const firstList = lists[0];
-			const lastList = lists[lists.length - 1];
+			let startX = Infinity;
+			let startY = Infinity;
+			let endX = 0;
+			let endY = 0;
 
-			const startX = firstList.offsetLeft;
-			const endX = lastList.offsetLeft + lastList.offsetWidth;
-			const totalWidth = Math.max(endX - startX, 1);
-
-			let maxHeight = 0;
 			lists.forEach(l => {
-				const h = l.offsetHeight;
-				if (h > maxHeight) maxHeight = h;
+				startX = Math.min(startX, l.offsetLeft);
+				startY = Math.min(startY, l.offsetTop);
+				endX = Math.max(endX, l.offsetLeft + l.offsetWidth);
+				endY = Math.max(endY, l.offsetTop + l.offsetHeight);
 			});
-			const totalHeight = Math.max(maxHeight, canvas.clientHeight || 500);
-			const startY = firstList.offsetTop;
+
+			const totalWidth = Math.max(endX - startX, 1);
+			const totalHeight = Math.max(endY - startY, canvas.clientHeight || 500);
 
 			lists.forEach(list => {
 				const offsetX = Math.max(0, list.offsetLeft - startX);

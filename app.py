@@ -1747,16 +1747,17 @@ def save_tag_order():
 def list_palettes():
     if not os.path.exists(PALETTES_DIR):
         return jsonify([])
-    files = [f for f in os.listdir(PALETTES_DIR) if f.endswith('.scss')]
+    files = sorted([f for f in os.listdir(PALETTES_DIR) if f.endswith('.scss')])
     return jsonify(files)
 
 @app.route('/api/palettes/parse/<filename>')
 def parse_palette(filename):
-    path = os.path.join(PALETTES_DIR, filename)
-    if not os.path.exists(path):
+    clean_name = os.path.basename(str(filename).strip())
+    path = os.path.join(PALETTES_DIR, clean_name)
+    if not is_safe_path(PALETTES_DIR, path) or not os.path.exists(path):
         return jsonify(error="File not found"), 404
     
-    with open(path, 'r') as f:
+    with open(path, 'r', encoding='utf-8') as f:
         content = f.read()
 
     # Extract Hex Colors
@@ -1768,12 +1769,126 @@ def parse_palette(filename):
     gradient_section = re.search(r'/\* SCSS Gradient \*/(.*)', content, re.DOTALL)
     gradients = []
     if gradient_section:
-        # Finds matches like $gradient-top: linear-gradient(...);
         matches = re.findall(r'\$(.*?):\s*(.*?);', gradient_section.group(1))
         for name, value in matches:
             gradients.append({"name": name.replace('gradient-', '').replace('-', ' ').title(), "value": value})
 
-    return jsonify(colors=colors, gradients=gradients)
+    # Optional Studio Meta (preserves exact stops, mode, angle for custom palettes)
+    studio_meta = None
+    meta_match = re.search(r'/\*\s*Studio Meta:\s*(\{.*?\})\s*\*/', content, re.DOTALL)
+    if meta_match:
+        try:
+            studio_meta = json.loads(meta_match.group(1))
+        except Exception:
+            studio_meta = None
+
+    return jsonify(colors=colors, gradients=gradients, studio_meta=studio_meta)
+
+@app.route('/api/palettes/save', methods=['POST'])
+def save_palette_template():
+    data = request.get_json(force=True) or {}
+    raw_name = str(data.get('filename', '')).strip()
+    if not raw_name:
+        return jsonify(status="error", message="Template name is required"), 400
+
+    base_name = os.path.basename(raw_name)
+    if base_name.lower().endswith('.scss'):
+        base_name = base_name[:-5]
+    safe_base = re.sub(r'[<>:"/\\|?*`]', '', base_name).strip()
+    if not safe_base:
+        return jsonify(status="error", message="Invalid template name"), 400
+    filename = f"{safe_base}.scss"
+
+    os.makedirs(PALETTES_DIR, exist_ok=True)
+    target_path = os.path.join(PALETTES_DIR, filename)
+    if not is_safe_path(PALETTES_DIR, target_path):
+        return jsonify(status="error", message="Invalid path"), 400
+
+    stops = data.get('stops', [])
+    colors = data.get('colors', [])
+    if not colors and isinstance(stops, list):
+        colors = [s.get('color') for s in stops if isinstance(s, dict) and s.get('color')]
+    if not colors or not isinstance(colors, list):
+        return jsonify(status="error", message="At least one color is required"), 400
+
+    mode = str(data.get('mode', 'linear'))
+    if mode not in ('solid', 'linear', 'radial', 'mesh'):
+        mode = 'linear'
+    try:
+        angle = int(data.get('angle', 90)) % 360
+    except (ValueError, TypeError):
+        angle = 90
+    try:
+        mesh_blur = max(25, min(95, int(data.get('mesh_blur', 60))))
+    except (ValueError, TypeError):
+        mesh_blur = 60
+
+    # Normalize stops
+    clean_stops = []
+    if isinstance(stops, list) and len(stops) > 0:
+        for i, s in enumerate(stops):
+            if isinstance(s, dict) and s.get('color'):
+                pos = s.get('pos', round(i * 100 / max(len(stops) - 1, 1)))
+                entry = {"color": str(s['color']), "pos": max(0, min(100, int(pos)))}
+                if 'x' in s and 'y' in s:
+                    entry['x'] = max(0, min(100, int(s['x'])))
+                    entry['y'] = max(0, min(100, int(s['y'])))
+                clean_stops.append(entry)
+    else:
+        for i, c in enumerate(colors):
+            pos = round(i * 100 / max(len(colors) - 1, 1)) if len(colors) > 1 else 0
+            clean_stops.append({"color": str(c), "pos": pos})
+
+    hex_lines = [f"--color-{i+1}: {c};" for i, c in enumerate(colors)]
+    stops_str = ", ".join(f"{s['color']} {s['pos']}%" for s in clean_stops)
+    mesh_layers = [
+        f"radial-gradient(at {s.get('x', (i * 37) % 90 + 5)}% {s.get('y', (i * 53) % 85 + 8)}%, {s['color']} 0%, transparent {mesh_blur}%)"
+        for i, s in enumerate(clean_stops)
+    ]
+    mesh_layers.append(f"linear-gradient(0deg, {colors[0]}, {colors[0]})")
+    mesh_str = ", ".join(mesh_layers)
+    studio_meta_json = json.dumps({"mode": mode, "angle": angle, "mesh_blur": mesh_blur, "stops": clean_stops})
+
+    scss_content = (
+        f"/* OpenBoard Palette Studio - {safe_base} */\n"
+        f"/* Studio Meta: {studio_meta_json} */\n\n"
+        f"/* CSS HEX */\n"
+        + "\n".join(hex_lines) + "\n\n"
+        f"/* SCSS HEX */\n"
+        + "\n".join(f"$color-{i+1}: {c};" for i, c in enumerate(colors)) + "\n\n"
+        f"/* SCSS Gradient */\n"
+        f"$gradient-top: linear-gradient(0deg, {stops_str});\n"
+        f"$gradient-right: linear-gradient(90deg, {stops_str});\n"
+        f"$gradient-bottom: linear-gradient(180deg, {stops_str});\n"
+        f"$gradient-left: linear-gradient(270deg, {stops_str});\n"
+        f"$gradient-custom: linear-gradient({angle}deg, {stops_str});\n"
+        f"$gradient-radial: radial-gradient(circle, {stops_str});\n"
+        f"$gradient-mesh: {mesh_str};\n"
+    )
+
+    try:
+        with open(target_path, 'w', encoding='utf-8') as f:
+            f.write(scss_content)
+        return jsonify(status="ok", filename=filename)
+    except Exception as e:
+        return jsonify(status="error", message=str(e)), 500
+
+@app.route('/api/palettes/delete', methods=['POST'])
+def delete_palette_template():
+    data = request.get_json(force=True) or {}
+    filename = os.path.basename(str(data.get('filename', '')).strip())
+    if not filename or not filename.endswith('.scss'):
+        return jsonify(status="error", message="Invalid template filename"), 400
+
+    target_path = os.path.join(PALETTES_DIR, filename)
+    if not is_safe_path(PALETTES_DIR, target_path) or not os.path.exists(target_path):
+        return jsonify(status="error", message="Template not found"), 404
+
+    try:
+        os.remove(target_path)
+        return jsonify(status="ok")
+    except Exception as e:
+        return jsonify(status="error", message=str(e)), 500
 
 @app.route('/api/board/palette/<board_dir>', methods=['GET'])
 def get_board_palette(board_dir):
