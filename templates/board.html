@@ -253,6 +253,131 @@
             position: relative;
             box-sizing: border-box;
         }
+
+        /* 2D Canvas Grid Layout Mode */
+        .canvas.layout-grid {
+            display: grid;
+            grid-template-columns: repeat(var(--grid-cols, 10), minmax(80px, 1fr));
+            grid-template-rows: repeat(var(--grid-rows, 3), minmax(140px, 1fr));
+            grid-auto-rows: minmax(140px, 1fr);
+            overflow-x: auto;
+            overflow-y: auto;
+            align-items: stretch;
+            justify-items: stretch;
+        }
+        .canvas.layout-grid .list {
+            width: 100% !important;
+            min-width: 0 !important;
+            max-width: none !important;
+            height: 100% !important;
+            max-height: 100% !important;
+            flex: none !important;
+            grid-column: var(--grid-col, auto) / span var(--grid-col-span, 2);
+            grid-row: var(--grid-row, auto) / span var(--grid-row-span, 1);
+            transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.2s ease, opacity 0.2s ease, background-color 0.3s ease;
+        }
+        .canvas.layout-grid .toggle-collapse-btn {
+            display: none !important;
+        }
+        .canvas.layout-grid .list.collapsed {
+            width: 100% !important;
+            min-width: 0 !important;
+            max-width: none !important;
+            padding: 0 !important;
+        }
+        .canvas.layout-grid .list.collapsed .expanded-header-content {
+            display: flex !important;
+        }
+        .canvas.layout-grid .list.collapsed .collapsed-header-content {
+            display: none !important;
+        }
+        .canvas.layout-grid .list.collapsed .list-content-wrapper {
+            display: flex !important;
+        }
+        .list-resize-handle {
+            display: none;
+            position: absolute;
+            right: 2px;
+            bottom: 2px;
+            width: 14px;
+            height: 14px;
+            cursor: nwse-resize;
+            z-index: 20;
+            opacity: 0.45;
+            background: linear-gradient(135deg, transparent 50%, var(--muted) 50%, var(--muted) 65%, transparent 65%, transparent 80%, var(--muted) 80%);
+            border-bottom-right-radius: 6px;
+        }
+        .list-resize-handle:hover, .list.is-resizing .list-resize-handle {
+            opacity: 0.95;
+        }
+        .canvas.layout-grid .list-resize-handle {
+            display: block;
+        }
+        .canvas.layout-grid .list.is-resizing {
+            z-index: 50;
+            box-shadow: 0 0 0 2px var(--accent), 0 8px 20px rgba(0,0,0,0.18);
+        }
+        .canvas.layout-grid .list.grid-drag-source {
+            opacity: 0.25;
+            border: 2px dashed var(--accent);
+            box-shadow: none;
+        }
+        .canvas.layout-grid .list.grid-drop-target {
+            box-shadow: 0 0 0 2px #28a745, 0 8px 20px rgba(40,167,69,0.28);
+            transform: scale(0.985);
+        }
+        .list-drag-floating {
+            position: fixed;
+            pointer-events: none;
+            z-index: 9999;
+            opacity: 0.88;
+            transform: scale(0.97) rotate(1deg);
+            box-shadow: 0 18px 40px rgba(0, 0, 0, 0.24) !important;
+            transition: none !important;
+            overflow: hidden;
+            border-radius: 8px;
+        }
+        .grid-drop-preview {
+            border: 2px dashed var(--accent);
+            background: rgba(0, 121, 191, 0.10);
+            border-radius: 8px;
+            pointer-events: none;
+            z-index: 5;
+            transition: all 0.12s ease;
+        }
+        .canvas.layout-grid .add-list-container {
+            grid-column: 1 / -1;
+            grid-row: var(--add-list-row, auto);
+            align-self: start;
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            margin: 4px 0 !important;
+            min-height: 44px;
+        }
+        .canvas.layout-grid .add-list-container button {
+            width: auto !important;
+            padding: 0 16px;
+            height: 38px !important;
+        }
+        .grid-span-controls {
+            display: none;
+        }
+        .canvas.layout-grid .grid-span-controls {
+            display: block;
+        }
+        .canvas.layout-grid .card-slot {
+            display: grid;
+            grid-template-columns: repeat(var(--grid-col-span, 1), minmax(0, 1fr));
+            gap: 8px;
+            padding: 8px;
+            align-content: start;
+            align-items: stretch;
+        }
+        .canvas.layout-grid .card-slot .card {
+            width: 100% !important;
+            margin: 0 !important;
+        }
         
         /* 1. Base List Properties with Smooth Transitions */
         .list { 
@@ -1043,6 +1168,21 @@
 				font-size: 0.8em !important;
 				flex-shrink: 0 !important;
 			}
+			.canvas.layout-grid {
+				display: flex !important;
+				flex-direction: row !important;
+				overflow-x: auto !important;
+				overflow-y: hidden !important;
+			}
+			.canvas.layout-grid .list {
+				min-width: 85vw !important;
+				width: 85vw !important;
+				max-width: 85vw !important;
+				height: 100% !important;
+			}
+			.canvas.layout-grid .list-resize-handle {
+				display: none !important;
+			}
 			.header-roadmap-btn {
 				flex-shrink: 0 !important;
 				display: inline-flex !important;
@@ -1447,17 +1587,25 @@
 	</script>
 
 	{% set has_board_grad = board_meta and board_meta.palette and board_meta.palette.gradient %}
-	<div class="canvas {{ 'has-board-gradient' if has_board_grad else '' }}" 
+	{% set is_2d_grid = board_meta and board_meta.settings and board_meta.settings.canvas_2d_enabled %}
+	{% set grid_cols = (board_meta.settings.canvas_grid_cols if board_meta and board_meta.settings and board_meta.settings.canvas_grid_cols else 10) %}
+	{% set grid_rows = (board_meta.settings.canvas_grid_rows if board_meta and board_meta.settings and board_meta.settings.canvas_grid_rows else 3) %}
+	<div class="canvas {{ 'has-board-gradient' if has_board_grad else '' }} {{ 'layout-grid' if is_2d_grid else '' }}" 
 	     id="canvas"
-	     {% if has_board_grad %}style="--board-gradient: {{ board_meta.palette.gradient }};"{% endif %}>
+	     style="--grid-cols: {{ grid_cols }}; --grid-rows: {{ grid_rows }};{% if has_board_grad %} --board-gradient: {{ board_meta.palette.gradient }};{% endif %}">
 		<svg id="dependency-lines"></svg>
 		{% for l in lists %}
 		{% set total_lists = lists|length %}
 		{% set est_span_w = (total_lists * 344 - 24) if total_lists > 0 else 320 %}
 		{% set est_offset_x = loop.index0 * 344 %}
+		{% set l_grid = l.meta.grid if l.meta.grid else {} %}
 		<div class="list {{ 'collapsed' if l.meta.collapsed }} {{ 'has-color' if l.meta.color }}" 
-			 style="--list-color: {{ l.meta.color or 'transparent' }}; background-color: {{ l.meta.color or 'var(--list-bg)' }}; --board-grad-w: {{ est_span_w }}px; --board-grad-h: 100%; --board-grad-x: -{{ est_offset_x }}px; --board-grad-y: 0px;"
+			 style="--list-color: {{ l.meta.color or 'transparent' }}; background-color: {{ l.meta.color or 'var(--list-bg)' }}; --board-grad-w: {{ est_span_w }}px; --board-grad-h: 100%; --board-grad-x: -{{ est_offset_x }}px; --board-grad-y: 0px;{% if l_grid %} --grid-col: {{ l_grid.col or 'auto' }}; --grid-row: {{ l_grid.row or 'auto' }}; --grid-col-span: {{ l_grid.col_span or 2 }}; --grid-row-span: {{ l_grid.row_span or 1 }};{% endif %}"
 			 data-order="{{ l.meta.order }}" 
+			 data-grid-col="{{ l_grid.col or '' }}"
+			 data-grid-row="{{ l_grid.row or '' }}"
+			 data-grid-col-span="{{ l_grid.col_span or '' }}"
+			 data-grid-row-span="{{ l_grid.row_span or '' }}"
 			 id="list-{{ l.dir }}">
 			<div class="list-h">
 				<div class="list-header-wrapper">
@@ -1500,6 +1648,23 @@
 					<div class="list-menu" id="menu-{{ l.dir }}">
 						<div style="font-size: 0.8em; font-weight: bold; margin-bottom: 8px; color: #5e6c84;">List Actions</div>
 						<button onclick="this.closest('.list').querySelector('.list-title-editable').focus()" style="width: 100%; text-align: left; background: none; border: none; padding: 5px 0; cursor: pointer; font-size: 0.9em;">Rename list...</button>
+						<div class="grid-span-controls" onclick="event.stopPropagation()" style="margin-top: 6px; padding-top: 6px; border-top: 1px solid #eee;">
+							<div style="font-size: 0.75em; margin-bottom: 4px; color: var(--muted);">2D Grid Size:</div>
+							<div style="display: flex; align-items: center; justify-content: space-between; font-size: 0.8em; margin-bottom: 4px;">
+								<span>Width (cols):</span>
+								<span style="display: flex; gap: 4px;">
+									<button type="button" onclick="adjustListSpan('{{ l.dir }}', -1, 0)" style="padding: 1px 7px; border: 1px solid var(--border); background: #f8f9fa; border-radius: 3px; cursor: pointer;">-</button>
+									<button type="button" onclick="adjustListSpan('{{ l.dir }}', 1, 0)" style="padding: 1px 7px; border: 1px solid var(--border); background: #f8f9fa; border-radius: 3px; cursor: pointer;">+</button>
+								</span>
+							</div>
+							<div style="display: flex; align-items: center; justify-content: space-between; font-size: 0.8em;">
+								<span>Height (rows):</span>
+								<span style="display: flex; gap: 4px;">
+									<button type="button" onclick="adjustListSpan('{{ l.dir }}', 0, -1)" style="padding: 1px 7px; border: 1px solid var(--border); background: #f8f9fa; border-radius: 3px; cursor: pointer;">-</button>
+									<button type="button" onclick="adjustListSpan('{{ l.dir }}', 0, 1)" style="padding: 1px 7px; border: 1px solid var(--border); background: #f8f9fa; border-radius: 3px; cursor: pointer;">+</button>
+								</span>
+							</div>
+						</div>
 						<hr style="margin: 10px 0;">
 						<div style="font-size: 0.75em; margin-bottom: 5px; color: var(--muted);">Theme Colors:</div>
 						<div class="color-grid">
@@ -1586,6 +1751,7 @@
 				</div>
 				<button class="add-card-btn" style="width:100%; padding:10px; border:none; cursor:pointer; background:transparent; color:var(--muted);" onclick="showForm('{{ l.dir }}')">+ New Card</button>
 			</div>
+			<div class="list-resize-handle" data-list-dir="{{ l.dir }}" title="Drag to resize width &amp; height"></div>
 		</div>
 		{% endfor %}
 		<div class="add-list-container" id="add-list-wrapper" style="min-width: 150px; margin: 0 10px; flex-shrink: 0;">
@@ -1887,6 +2053,29 @@
 			</div>
 			<p style="font-size: 0.75em; color: var(--muted); margin-top: 8px;">Controls the separation between lists and the empty space above and below them.</p>
 		</div>
+		<div style="margin-bottom: 20px; border-top: 1px solid var(--border); padding-top: 15px;">
+			<div style="display: flex; align-items: flex-start; gap: 10px;">
+				<input type="checkbox" id="canvas-2d-enabled-check" style="margin-top: 4px;" onchange="document.getElementById('canvas-2d-grid-options').style.display = this.checked ? 'flex' : 'none';">
+				<label for="canvas-2d-enabled-check" style="font-size: 0.9em; font-weight: bold;">
+					Enable 2D Canvas Layout
+				</label>
+			</div>
+			<p style="font-size: 0.75em; color: var(--muted); margin-top: 6px; margin-left: 24px;">
+				Allows moving lists horizontally &amp; vertically and resizing them on a configurable 2D grid (e.g. Lean Canvas).
+			</p>
+			<div id="canvas-2d-grid-options" style="display: none; align-items: center; gap: 15px; margin-top: 10px; margin-left: 24px;">
+				<div style="display: flex; align-items: center; gap: 6px;">
+					<span style="font-size: 0.85em; color: var(--muted);">Columns:</span>
+					<input type="number" id="canvas-grid-cols-input" min="2" max="24" value="10" 
+						   style="width: 55px; padding: 5px; border: 1px solid var(--border); border-radius: 4px;">
+				</div>
+				<div style="display: flex; align-items: center; gap: 6px;">
+					<span style="font-size: 0.85em; color: var(--muted);">Rows:</span>
+					<input type="number" id="canvas-grid-rows-input" min="1" max="12" value="3" 
+						   style="width: 55px; padding: 5px; border: 1px solid var(--border); border-radius: 4px;">
+				</div>
+			</div>
+		</div>
 		<div style="text-align: right; display: flex; justify-content: flex-end; gap: 10px;">
 			<button onclick="document.getElementById('boardSettingsDlg').close()" style="background: #eee; border: none; padding: 8px 15px; border-radius: 4px; cursor: pointer;">Cancel</button>
 			<button onclick="saveBoardSettings()" style="background: #28a745; color: white; border: none; padding: 8px 15px; border-radius: 4px; cursor: pointer; font-weight: bold;">Apply</button>
@@ -1953,13 +2142,13 @@
 			}
 		});
 	</script>
-	<script src="/static/js/offlineSync.js?v=1.3"></script>
+	<script src="/static/js/offlineSync.js?v=1.4"></script>
 	<script src="/static/js/cardEdition.js?v=3.2"></script>
 	<script src="/static/js/tagManagement.js?v=2.4"></script>
-	<script src="/static/js/listManagement.js?v=2.3"></script>
-	<script src="/static/js/settingsModal.js?v=2.4"></script>
+	<script src="/static/js/listManagement.js?v=2.8"></script>
+	<script src="/static/js/settingsModal.js?v=2.5"></script>
 	<script src="/static/js/cardRecovery.js"></script>
-	<script src="/static/js/eventListeners.js?v=2.8"></script>
+	<script src="/static/js/eventListeners.js?v=2.9"></script>
 	<script src="/static/js/mobileNavigation.js?v=2.7"></script>
 
 	<!-- Dynamic Slot: Injected Module Modals -->

@@ -1463,6 +1463,48 @@ def reorder_lists():
         print(f"Error reordering lists: {e}")
         return jsonify(status="error", message=str(e)), 500
 
+@app.route('/api/lists/update-grid', methods=['POST'])
+def update_lists_grid():
+    """Batch-update 2D grid coordinates (col, row, col_span, row_span) in .list_metadata.md."""
+    data = request.get_json(force=True) or {}
+    board_dir = os.path.basename(str(data.get('board_dir', '')).strip())
+    updates = data.get('lists', [])
+
+    if not board_dir or not isinstance(updates, list):
+        return jsonify(status="error", message="Missing or invalid data"), 400
+
+    board_path = os.path.join(BASE_DIR, board_dir)
+    if not is_safe_path(BASE_DIR, board_path) or not os.path.isdir(board_path):
+        return jsonify(status="error", message="Invalid board directory"), 400
+
+    try:
+        for item in updates:
+            raw_dir = str(item.get('dir', '')).strip()
+            if not raw_dir:
+                continue
+            resolved_dir = resolve_list_dir(board_dir, raw_dir)
+            list_path = os.path.join(board_path, resolved_dir)
+            if not is_safe_path(board_path, list_path):
+                continue
+            meta_path = os.path.join(list_path, ".list_metadata.md")
+            if os.path.exists(meta_path):
+                grid_data = item.get('grid', {})
+                if not isinstance(grid_data, dict):
+                    continue
+                post = frontmatter.load(meta_path)
+                post.metadata['grid'] = {
+                    'col': max(1, int(grid_data.get('col', 1))),
+                    'row': max(1, int(grid_data.get('row', 1))),
+                    'col_span': max(1, int(grid_data.get('col_span', 2))),
+                    'row_span': max(1, int(grid_data.get('row_span', 1)))
+                }
+                with open(meta_path, 'w', encoding='utf-8') as f:
+                    frontmatter.dump(post, f)
+        return jsonify(status="ok")
+    except Exception as e:
+        print(f"Error updating list grid: {e}")
+        return jsonify(status="error", message=str(e)), 500
+
 @app.route('/api/list/bulk_action', methods=['POST'])
 def list_bulk_action():
     data = request.json
@@ -1814,7 +1856,10 @@ def save_board_settings_api():
             'auto_stack_dependencies',
             'hide_card_ids',
             'canvas_gap',
-            'canvas_padding_y'
+            'canvas_padding_y',
+            'canvas_2d_enabled',
+            'canvas_grid_cols',
+            'canvas_grid_rows'
         ]
         for k in known_keys:
             if k in settings:

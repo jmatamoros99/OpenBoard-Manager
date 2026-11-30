@@ -39,8 +39,11 @@ function saveBoardSettings() {
 	const hideCardIds = autoCheckVal(hideCardIdsCheck);
 	const canvasGap = document.getElementById('canvas-gap-input')?.value ?? 8;
 	const canvasPaddingY = document.getElementById('canvas-padding-input')?.value ?? 2;
+	const canvas2dEnabled = autoCheckVal(document.getElementById('canvas-2d-enabled-check'));
+	const canvasGridCols = Math.max(2, Math.min(24, Number(document.getElementById('canvas-grid-cols-input')?.value ?? 10) || 10));
+	const canvasGridRows = Math.max(1, Math.min(12, Number(document.getElementById('canvas-grid-rows-input')?.value ?? 3) || 3));
 	
-	applyBoardSettings(pixels, epicColor, epicAutoEnabled, epicThreshold, autoStack, hideCardIds, canvasGap, canvasPaddingY);
+	applyBoardSettings(pixels, epicColor, epicAutoEnabled, epicThreshold, autoStack, hideCardIds, canvasGap, canvasPaddingY, canvas2dEnabled, canvasGridCols, canvasGridRows);
 	
 	const boardDir = window.APP_CONFIG?.boardDir;
 	if (boardDir) {
@@ -57,7 +60,10 @@ function saveBoardSettings() {
 					auto_stack_dependencies: Boolean(autoStack),
 					hide_card_ids: Boolean(hideCardIds),
 					canvas_gap: Number(canvasGap),
-					canvas_padding_y: Number(canvasPaddingY)
+					canvas_padding_y: Number(canvasPaddingY),
+					canvas_2d_enabled: Boolean(canvas2dEnabled),
+					canvas_grid_cols: canvasGridCols,
+					canvas_grid_rows: canvasGridRows
 				}
 			})
 		}).catch(err => console.error("Failed to save board settings to metadata:", err));
@@ -71,7 +77,7 @@ function autoCheckVal(el) {
 }
 
 // Save settings to local storage and apply dynamically
-function applyBoardSettings(pixels, epicColor, autoEnabled, threshold, autoStack, hideCardIds, canvasGap, canvasPaddingY) {
+function applyBoardSettings(pixels, epicColor, autoEnabled, threshold, autoStack, hideCardIds, canvasGap, canvasPaddingY, canvas2dEnabled, canvasGridCols, canvasGridRows) {
 	let styleTag = document.getElementById('dynamic-board-settings-style');
 	if (!styleTag) {
 		styleTag = document.createElement('style');
@@ -82,6 +88,9 @@ function applyBoardSettings(pixels, epicColor, autoEnabled, threshold, autoStack
 	const gapVal = (canvasGap !== undefined && canvasGap !== null && canvasGap !== '') ? Number(canvasGap) : 8;
 	const padYVal = (canvasPaddingY !== undefined && canvasPaddingY !== null && canvasPaddingY !== '') ? Number(canvasPaddingY) : 2;
 	const shouldHideIds = hideCardIds === true || hideCardIds === 'true';
+	const is2dEnabled = canvas2dEnabled === true || canvas2dEnabled === 'true';
+	const gridColsVal = Math.max(2, Math.min(24, Number(canvasGridCols) || 10));
+	const gridRowsVal = Math.max(1, Math.min(12, Number(canvasGridRows) || 3));
 
 	styleTag.innerHTML = `
 		/* Card Height Logic */
@@ -129,8 +138,29 @@ function applyBoardSettings(pixels, epicColor, autoEnabled, threshold, autoStack
 		auto_stack_dependencies: Boolean(autoStack),
 		hide_card_ids: shouldHideIds,
 		canvas_gap: gapVal,
-		canvas_padding_y: padYVal
+		canvas_padding_y: padYVal,
+		canvas_2d_enabled: is2dEnabled,
+		canvas_grid_cols: gridColsVal,
+		canvas_grid_rows: gridRowsVal
 	};
+
+	const canvasEl = document.getElementById('canvas');
+	if (canvasEl) {
+		const was2d = canvasEl.classList.contains('layout-grid');
+		canvasEl.style.setProperty('--grid-cols', gridColsVal);
+		canvasEl.style.setProperty('--grid-rows', gridRowsVal);
+		if (is2dEnabled) {
+			canvasEl.classList.add('layout-grid');
+			if (typeof window.ensure2DGridPositions === 'function') {
+				window.ensure2DGridPositions();
+			}
+		} else {
+			canvasEl.classList.remove('layout-grid');
+		}
+		if (was2d !== is2dEnabled && typeof window.initBoardInteractivity === 'function') {
+			window.initBoardInteractivity();
+		}
+	}
 
 	// Save to localStorage (board-specific and legacy fallback)
 	localStorage.setItem(`${boardKeyPrefix}board_card_height_limit`, pixels);

@@ -102,7 +102,29 @@ function toggleMenu(event, listDir) {
 	const menu = document.getElementById(`menu-${listDir}`);
 	const isVisible = menu.style.display === 'block';
 	document.querySelectorAll('.list-menu').forEach(m => m.style.display = 'none');
-	menu.style.display = isVisible ? 'none' : 'block';
+	if (isVisible) return;
+
+	menu.style.position = 'fixed';
+	menu.style.display = 'block';
+	const trigger = event.currentTarget || event.target;
+	const btnRect = trigger.getBoundingClientRect();
+	const menuRect = menu.getBoundingClientRect();
+
+	let top = btnRect.bottom + 4;
+	if (top + menuRect.height > window.innerHeight - 10) {
+		top = Math.max(10, btnRect.top - menuRect.height - 4);
+	}
+	let left = btnRect.right - menuRect.width;
+	if (left < 10) left = 10;
+	if (left + menuRect.width > window.innerWidth - 10) {
+		left = window.innerWidth - menuRect.width - 10;
+	}
+
+	menu.style.top = `${top}px`;
+	menu.style.left = `${left}px`;
+	menu.style.right = 'auto';
+	menu.style.maxHeight = `${window.innerHeight - 20}px`;
+	menu.style.overflowY = 'auto';
 }
 
 // Update list color
@@ -202,42 +224,48 @@ function submitInlineList() {
 
 // Reusable function to initialize or re-initialize all board drag-and-drop and event listeners
 window.initBoardInteractivity = function() {
-	// Initialize Sortable for Lists (Horizontal reordering)
+	// Initialize List Reordering (Horizontal Sortable in Kanban, 2D Drag/Swap & Resize in Grid)
 	const canvasEl = document.getElementById('canvas');
 	if (canvasEl) {
 		// Destroy existing Sortable if it already exists to avoid leaks/multi-binding
 		if (typeof Sortable !== 'undefined' && Sortable.get(canvasEl)) {
 			Sortable.get(canvasEl).destroy();
 		}
-		
-		new Sortable(canvasEl, {
-			group: 'board-lists',
-			animation: 150,
-			handle: '.list-drag-handle', // Drag from the handle only
-			draggable: '.list',         // Work only on class = "list"
-			filter: 'svg, .add-list-container', // Ignore the SVG and the + Add List button
-			direction: 'horizontal',
-			ghostClass: 'list-ghost',    // Visual style class while dragging the list
-			onSort: function (evt) {
-				if (typeof window.updateBoardGradientSpan === "function") {
-					window.updateBoardGradientSpan();
-				}
-			},
-			onEnd: function (evt) {
-				if (typeof window.updateBoardGradientSpan === "function") {
-					window.updateBoardGradientSpan();
-				}
-				setTimeout(() => {
-					if (typeof drawDependencies === "function") {
-						drawDependencies();
-					}
+
+		if (canvasEl.classList.contains('layout-grid')) {
+			if (typeof window.init2DGridDragAndResize === 'function') {
+				window.init2DGridDragAndResize(canvasEl);
+			}
+		} else {
+			new Sortable(canvasEl, {
+				group: 'board-lists',
+				animation: 150,
+				handle: '.list-drag-handle', // Drag from the handle only
+				draggable: '.list',         // Work only on class = "list"
+				filter: 'svg, .add-list-container', // Ignore the SVG and the + Add List button
+				direction: 'horizontal',
+				ghostClass: 'list-ghost',    // Visual style class while dragging the list
+				onSort: function (evt) {
 					if (typeof window.updateBoardGradientSpan === "function") {
 						window.updateBoardGradientSpan();
 					}
-				}, 160);
-				saveListsOrder();
-			}
-		});
+				},
+				onEnd: function (evt) {
+					if (typeof window.updateBoardGradientSpan === "function") {
+						window.updateBoardGradientSpan();
+					}
+					setTimeout(() => {
+						if (typeof drawDependencies === "function") {
+							drawDependencies();
+						}
+						if (typeof window.updateBoardGradientSpan === "function") {
+							window.updateBoardGradientSpan();
+						}
+					}, 160);
+					saveListsOrder();
+				}
+			});
+		}
 	}
 
 	// Initialize Sortable for card slots in the lists
@@ -375,20 +403,20 @@ if (typeof window.updateBoardGradientSpan !== 'function') {
 		const lists = Array.from(canvas.querySelectorAll('.list:not(.list-ghost)'));
 		if (lists.length === 0) return;
 
-		const firstList = lists[0];
-		const lastList = lists[lists.length - 1];
+		let startX = Infinity;
+		let startY = Infinity;
+		let endX = 0;
+		let endY = 0;
 
-		const startX = firstList.offsetLeft;
-		const endX = lastList.offsetLeft + lastList.offsetWidth;
-		const totalWidth = Math.max(endX - startX, 1);
-
-		let maxHeight = 0;
 		lists.forEach(l => {
-			const h = l.offsetHeight;
-			if (h > maxHeight) maxHeight = h;
+			startX = Math.min(startX, l.offsetLeft);
+			startY = Math.min(startY, l.offsetTop);
+			endX = Math.max(endX, l.offsetLeft + l.offsetWidth);
+			endY = Math.max(endY, l.offsetTop + l.offsetHeight);
 		});
-		const totalHeight = Math.max(maxHeight, canvas.clientHeight || 500);
-		const startY = firstList.offsetTop;
+
+		const totalWidth = Math.max(endX - startX, 1);
+		const totalHeight = Math.max(endY - startY, canvas.clientHeight || 500);
 
 		lists.forEach(list => {
 			const offsetX = Math.max(0, list.offsetLeft - startX);
@@ -559,6 +587,405 @@ function filterCards() {
 		drawDependencies();
 	}
 }
+
+// -----------------------------------------
+// ---- START 2D Grid Drag, Swap & Resize --
+// -----------------------------------------
+
+function getGridConfig(canvasEl) {
+	const el = canvasEl || document.getElementById('canvas');
+	const cols = el ? (parseInt(el.style.getPropertyValue('--grid-cols')) || 10) : 10;
+	const rows = el ? (parseInt(el.style.getPropertyValue('--grid-rows')) || 3) : 3;
+	return { cols, rows };
+}
+
+function getListGrid(listEl) {
+	return {
+		col: parseInt(listEl.dataset.gridCol) || 1,
+		row: parseInt(listEl.dataset.gridRow) || 1,
+		col_span: parseInt(listEl.dataset.gridColSpan) || 2,
+		row_span: parseInt(listEl.dataset.gridRowSpan) || 1
+	};
+}
+
+function updateAddListGridRow(canvasEl) {
+	const canvas = canvasEl || document.getElementById('canvas');
+	if (!canvas) return;
+	const lists = Array.from(canvas.querySelectorAll('.list'));
+	let maxRowEnd = 1;
+	lists.forEach(el => {
+		const g = getListGrid(el);
+		maxRowEnd = Math.max(maxRowEnd, g.row + g.row_span);
+	});
+	canvas.style.setProperty('--add-list-row', maxRowEnd);
+}
+
+function applyListGrid(listEl, grid) {
+	listEl.dataset.gridCol = grid.col;
+	listEl.dataset.gridRow = grid.row;
+	listEl.dataset.gridColSpan = grid.col_span;
+	listEl.dataset.gridRowSpan = grid.row_span;
+	listEl.style.setProperty('--grid-col', grid.col);
+	listEl.style.setProperty('--grid-row', grid.row);
+	listEl.style.setProperty('--grid-col-span', grid.col_span);
+	listEl.style.setProperty('--grid-row-span', grid.row_span);
+	updateAddListGridRow(listEl.closest('#canvas'));
+}
+
+function persistListsGrid(listEls) {
+	const boardDir = window.APP_CONFIG?.boardDir;
+	if (!boardDir || !listEls || listEls.length === 0) return;
+
+	const payload = listEls.map(el => ({
+		dir: el.id.replace('list-', ''),
+		grid: getListGrid(el)
+	}));
+
+	if (typeof window.updateBoardGradientSpan === 'function') {
+		window.updateBoardGradientSpan();
+	}
+	if (typeof drawDependencies === 'function') {
+		setTimeout(drawDependencies, 60);
+	}
+
+	fetch('/api/lists/update-grid', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ board_dir: boardDir, lists: payload })
+	}).catch(err => console.error("Error saving 2D grid layout:", err));
+}
+
+window.ensure2DGridPositions = function() {
+	const canvasEl = document.getElementById('canvas');
+	if (!canvasEl) return;
+	const { cols } = getGridConfig(canvasEl);
+	const lists = Array.from(canvasEl.querySelectorAll('.list'));
+	const updated = [];
+	const occupied = [];
+
+	// 1. Record all lists that already have valid grid coordinates
+	const unplaced = [];
+	lists.forEach(listEl => {
+		const hasCol = Boolean(listEl.dataset.gridCol);
+		const hasRow = Boolean(listEl.dataset.gridRow);
+		if (hasCol && hasRow) {
+			const g = getListGrid(listEl);
+			applyListGrid(listEl, g);
+			occupied.push(g);
+		} else {
+			unplaced.push(listEl);
+		}
+	});
+
+	// 2. Place any new/unplaced lists into the first non-overlapping slot
+	const defaultSpan = Math.min(2, cols);
+	unplaced.forEach(listEl => {
+		const colSpan = Math.min(parseInt(listEl.dataset.gridColSpan) || defaultSpan, cols);
+		const rowSpan = parseInt(listEl.dataset.gridRowSpan) || 1;
+		let placedGrid = null;
+
+		for (let r = 1; r <= 50 && !placedGrid; r++) {
+			for (let c = 1; c <= cols - colSpan + 1; c++) {
+				const candidate = { col: c, row: r, col_span: colSpan, row_span: rowSpan };
+				if (!occupied.some(o => gridsOverlap(candidate, o))) {
+					placedGrid = candidate;
+					break;
+				}
+			}
+		}
+
+		if (!placedGrid) {
+			placedGrid = { col: 1, row: 1, col_span: colSpan, row_span: rowSpan };
+		}
+
+		applyListGrid(listEl, placedGrid);
+		occupied.push(placedGrid);
+		updated.push(listEl);
+	});
+
+	if (updated.length > 0) {
+		persistListsGrid(updated);
+	}
+	updateAddListGridRow(canvasEl);
+};
+
+function gridsOverlap(a, b) {
+	return (
+		a.col < b.col + b.col_span &&
+		a.col + a.col_span > b.col &&
+		a.row < b.row + b.row_span &&
+		a.row + a.row_span > b.row
+	);
+}
+
+/**
+ * Resolves any 2D grid overlaps after a move, swap, or resize.
+ * Anchored lists stay at their new coordinates; colliding lists are pushed down cleanly.
+ * Returns all list elements whose grid coordinates changed.
+ */
+function resolveGridCollisions(canvasEl, anchorEls) {
+	const allLists = Array.from(canvasEl.querySelectorAll('.list'));
+	const anchorSet = new Set(anchorEls);
+	const beforeMap = new Map();
+	const gridMap = new Map();
+
+	allLists.forEach(el => {
+		const g = getListGrid(el);
+		beforeMap.set(el, { ...g });
+		gridMap.set(el, { ...g });
+	});
+
+	const placed = [];
+	// Place anchors first (if multiple anchors overlap each other, push subsequent anchors down)
+	anchorEls.forEach(el => {
+		const g = gridMap.get(el);
+		if (!g) return;
+		while (placed.some(p => gridsOverlap(g, p))) {
+			const blocker = placed.find(p => gridsOverlap(g, p));
+			g.row = blocker.row + blocker.row_span;
+		}
+		placed.push(g);
+	});
+
+	// Sort remaining lists top-to-bottom, left-to-right so pushing cascades naturally
+	const others = allLists
+		.filter(el => !anchorSet.has(el))
+		.sort((a, b) => {
+			const ga = gridMap.get(a);
+			const gb = gridMap.get(b);
+			return (ga.row - gb.row) || (ga.col - gb.col);
+		});
+
+	others.forEach(el => {
+		const g = gridMap.get(el);
+		while (placed.some(p => gridsOverlap(g, p))) {
+			const blocker = placed.find(p => gridsOverlap(g, p));
+			g.row = blocker.row + blocker.row_span;
+		}
+		placed.push(g);
+	});
+
+	const changed = [];
+	allLists.forEach(el => {
+		const prev = beforeMap.get(el);
+		const next = gridMap.get(el);
+		if (
+			anchorSet.has(el) ||
+			prev.col !== next.col ||
+			prev.row !== next.row ||
+			prev.col_span !== next.col_span ||
+			prev.row_span !== next.row_span
+		) {
+			applyListGrid(el, next);
+			changed.push(el);
+		}
+	});
+	return changed;
+}
+
+window.adjustListSpan = function(listDir, dCol, dRow) {
+	const listEl = document.getElementById(`list-${listDir}`);
+	const canvasEl = document.getElementById('canvas');
+	if (!listEl || !canvasEl) return;
+	const { cols } = getGridConfig(canvasEl);
+	const grid = getListGrid(listEl);
+	grid.col_span = Math.max(1, Math.min(cols - grid.col + 1, grid.col_span + dCol));
+	grid.row_span = Math.max(1, Math.min(12, grid.row_span + dRow));
+	applyListGrid(listEl, grid);
+	const changed = resolveGridCollisions(canvasEl, [listEl]);
+	persistListsGrid(changed);
+};
+
+window.init2DGridDragAndResize = function(canvasEl) {
+	if (!canvasEl || canvasEl.dataset.gridBound === 'true') return;
+	canvasEl.dataset.gridBound = 'true';
+
+	let dragState = null;
+	let resizeState = null;
+
+	function getGridMetrics() {
+		const { cols, rows } = getGridConfig(canvasEl);
+		const style = getComputedStyle(canvasEl);
+		const padLeft = parseFloat(style.paddingLeft) || 0;
+		const padRight = parseFloat(style.paddingRight) || 0;
+		const padTop = parseFloat(style.paddingTop) || 0;
+		const gap = parseFloat(style.columnGap || style.gap) || 8;
+		const innerW = Math.max(canvasEl.clientWidth - padLeft - padRight, 200);
+		const colW = (innerW - gap * (cols - 1)) / cols;
+		const rowGap = parseFloat(style.rowGap || style.gap) || 8;
+		const innerH = Math.max(canvasEl.clientHeight - padTop * 2, 140 * rows);
+		const rowH = Math.max(140, (innerH - rowGap * (rows - 1)) / rows);
+		return { cols, rows, padLeft, padTop, gap, rowGap, colW, rowH };
+	}
+
+	function createFloatingGhost(listEl) {
+		const rect = listEl.getBoundingClientRect();
+		const ghost = listEl.cloneNode(true);
+		ghost.id = '';
+		ghost.classList.remove('grid-drag-source', 'grid-drop-target');
+		ghost.classList.add('list-drag-floating');
+		ghost.style.width = `${rect.width}px`;
+		ghost.style.height = `${rect.height}px`;
+		ghost.style.left = `${rect.left}px`;
+		ghost.style.top = `${rect.top}px`;
+		ghost.style.margin = '0';
+		document.body.appendChild(ghost);
+		return ghost;
+	}
+
+	canvasEl.addEventListener('pointerdown', (e) => {
+		if (!canvasEl.classList.contains('layout-grid')) return;
+
+		const resizeHandle = e.target.closest('.list-resize-handle');
+		if (resizeHandle) {
+			const listEl = resizeHandle.closest('.list');
+			if (!listEl) return;
+			e.preventDefault();
+			e.stopPropagation();
+			const metrics = getGridMetrics();
+			const startGrid = getListGrid(listEl);
+			listEl.classList.add('is-resizing');
+			resizeState = {
+				listEl,
+				startX: e.clientX,
+				startY: e.clientY,
+				startGrid,
+				currentGrid: { ...startGrid },
+				metrics
+			};
+			return;
+		}
+
+		const dragHandle = e.target.closest('.list-drag-handle');
+		if (dragHandle) {
+			const listEl = dragHandle.closest('.list');
+			if (!listEl) return;
+			e.preventDefault();
+			const rect = listEl.getBoundingClientRect();
+			const metrics = getGridMetrics();
+			const grid = getListGrid(listEl);
+			const preview = document.createElement('div');
+			preview.className = 'grid-drop-preview';
+			preview.style.gridColumn = `${grid.col} / span ${grid.col_span}`;
+			preview.style.gridRow = `${grid.row} / span ${grid.row_span}`;
+			canvasEl.appendChild(preview);
+
+			const floatingEl = createFloatingGhost(listEl);
+			listEl.classList.add('grid-drag-source');
+			dragState = {
+				listEl,
+				floatingEl,
+				offsetX: e.clientX - rect.left,
+				offsetY: e.clientY - rect.top,
+				preview,
+				startGrid: grid,
+				targetList: null,
+				targetCol: grid.col,
+				targetRow: grid.row,
+				metrics
+			};
+		}
+	});
+
+	window.addEventListener('pointermove', (e) => {
+		if (resizeState) {
+			const { listEl, startX, startY, startGrid, metrics } = resizeState;
+			const dx = e.clientX - startX;
+			const dy = e.clientY - startY;
+			const dCols = Math.round(dx / (metrics.colW + metrics.gap));
+			const dRows = Math.round(dy / (metrics.rowH + metrics.rowGap));
+			const newColSpan = Math.max(1, Math.min(metrics.cols - startGrid.col + 1, startGrid.col_span + dCols));
+			const newRowSpan = Math.max(1, Math.min(12, startGrid.row_span + dRows));
+			if (newColSpan !== resizeState.currentGrid.col_span || newRowSpan !== resizeState.currentGrid.row_span) {
+				resizeState.currentGrid.col_span = newColSpan;
+				resizeState.currentGrid.row_span = newRowSpan;
+				applyListGrid(listEl, resizeState.currentGrid);
+			}
+			return;
+		}
+
+		if (dragState) {
+			const { listEl, floatingEl, offsetX, offsetY, preview, startGrid, metrics } = dragState;
+			if (floatingEl) {
+				floatingEl.style.left = `${e.clientX - offsetX}px`;
+				floatingEl.style.top = `${e.clientY - offsetY}px`;
+			}
+
+			canvasEl.querySelectorAll('.list.grid-drop-target').forEach(el => el.classList.remove('grid-drop-target'));
+			dragState.targetList = null;
+
+			const els = document.elementsFromPoint(e.clientX, e.clientY);
+			const overList = els.find(el => el.classList && el.classList.contains('list') && el !== listEl);
+			if (overList) {
+				overList.classList.add('grid-drop-target');
+				dragState.targetList = overList;
+				const tGrid = getListGrid(overList);
+				const previewCol = Math.max(1, Math.min(metrics.cols - startGrid.col_span + 1, tGrid.col));
+				preview.style.display = 'block';
+				preview.style.gridColumn = `${previewCol} / span ${startGrid.col_span}`;
+				preview.style.gridRow = `${tGrid.row} / span ${startGrid.row_span}`;
+			} else {
+				preview.style.display = 'block';
+				const rect = canvasEl.getBoundingClientRect();
+				const relX = e.clientX - rect.left + canvasEl.scrollLeft - metrics.padLeft;
+				const relY = e.clientY - rect.top + canvasEl.scrollTop - metrics.padTop;
+				const rawCol = Math.floor(relX / (metrics.colW + metrics.gap)) + 1;
+				const rawRow = Math.floor(relY / (metrics.rowH + metrics.rowGap)) + 1;
+				const targetCol = Math.max(1, Math.min(metrics.cols - startGrid.col_span + 1, rawCol));
+				const targetRow = Math.max(1, Math.min(12, rawRow));
+				dragState.targetCol = targetCol;
+				dragState.targetRow = targetRow;
+				preview.style.gridColumn = `${targetCol} / span ${startGrid.col_span}`;
+				preview.style.gridRow = `${targetRow} / span ${startGrid.row_span}`;
+			}
+		}
+	});
+
+	window.addEventListener('pointerup', () => {
+		if (resizeState) {
+			const { listEl, startGrid, currentGrid } = resizeState;
+			listEl.classList.remove('is-resizing');
+			resizeState = null;
+			if (currentGrid.col_span !== startGrid.col_span || currentGrid.row_span !== startGrid.row_span) {
+				const changed = resolveGridCollisions(canvasEl, [listEl]);
+				persistListsGrid(changed);
+			}
+			return;
+		}
+
+		if (dragState) {
+			const { listEl, floatingEl, preview, startGrid, targetList, targetCol, targetRow, metrics } = dragState;
+			listEl.classList.remove('grid-drag-source');
+			canvasEl.querySelectorAll('.list.grid-drop-target').forEach(el => el.classList.remove('grid-drop-target'));
+			if (preview && preview.parentNode) preview.parentNode.removeChild(preview);
+			if (floatingEl && floatingEl.parentNode) floatingEl.parentNode.removeChild(floatingEl);
+			dragState = null;
+
+			if (targetList) {
+				const targetGrid = getListGrid(targetList);
+				const newDraggedGrid = {
+					...startGrid,
+					col: Math.max(1, Math.min(metrics.cols - startGrid.col_span + 1, targetGrid.col)),
+					row: targetGrid.row
+				};
+				const newTargetGrid = {
+					...targetGrid,
+					col: Math.max(1, Math.min(metrics.cols - targetGrid.col_span + 1, startGrid.col)),
+					row: startGrid.row
+				};
+				applyListGrid(listEl, newDraggedGrid);
+				applyListGrid(targetList, newTargetGrid);
+				const changed = resolveGridCollisions(canvasEl, [listEl, targetList]);
+				persistListsGrid(changed);
+			} else if (targetCol !== startGrid.col || targetRow !== startGrid.row) {
+				const movedGrid = { ...startGrid, col: targetCol, row: targetRow };
+				applyListGrid(listEl, movedGrid);
+				const changed = resolveGridCollisions(canvasEl, [listEl]);
+				persistListsGrid(changed);
+			}
+		}
+	});
+};
 
 // -----------------------------------------
 // ---- END In-List Card Slot functions ----

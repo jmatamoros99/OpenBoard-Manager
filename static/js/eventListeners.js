@@ -64,6 +64,10 @@ document.addEventListener('DOMContentLoaded', () => {
 	if (rawPadY === null || rawPadY === '16') rawPadY = 2;
 	const savedCanvasPaddingY = Number(rawPadY);
 
+	const saved2dEnabled = Boolean(serverSettings.canvas_2d_enabled);
+	const savedGridCols = Number(serverSettings.canvas_grid_cols) || 10;
+	const savedGridRows = Number(serverSettings.canvas_grid_rows) || 3;
+
 	// 2. Sync Settings UI Inputs
 	const heightInput = document.getElementById('line-limit-input');
 	const colorInput = document.getElementById('epic-color-input');
@@ -73,6 +77,10 @@ document.addEventListener('DOMContentLoaded', () => {
 	const hideCardIdsCheck = document.getElementById('hide-card-ids-check');
 	const canvasGapInput = document.getElementById('canvas-gap-input');
 	const canvasPaddingInput = document.getElementById('canvas-padding-input');
+	const canvas2dCheck = document.getElementById('canvas-2d-enabled-check');
+	const canvas2dGridOpts = document.getElementById('canvas-2d-grid-options');
+	const gridColsInput = document.getElementById('canvas-grid-cols-input');
+	const gridRowsInput = document.getElementById('canvas-grid-rows-input');
 	
 	// 3. Pass arguments to the apply function
 	if(heightInput) heightInput.value = savedHeight;
@@ -83,9 +91,13 @@ document.addEventListener('DOMContentLoaded', () => {
 	if(hideCardIdsCheck) hideCardIdsCheck.checked = savedHideCardIds;
 	if(canvasGapInput) canvasGapInput.value = savedCanvasGap;
 	if(canvasPaddingInput) canvasPaddingInput.value = savedCanvasPaddingY;
+	if(canvas2dCheck) canvas2dCheck.checked = saved2dEnabled;
+	if(canvas2dGridOpts) canvas2dGridOpts.style.display = saved2dEnabled ? 'flex' : 'none';
+	if(gridColsInput) gridColsInput.value = savedGridCols;
+	if(gridRowsInput) gridRowsInput.value = savedGridRows;
 	
 	// 4. Resolve IDs to find Epic cards and color them, and initialize card stacking
-	applyBoardSettings(savedHeight, savedColor, savedAuto, savedThreshold, savedAutoStack, savedHideCardIds, savedCanvasGap, savedCanvasPaddingY);
+	applyBoardSettings(savedHeight, savedColor, savedAuto, savedThreshold, savedAutoStack, savedHideCardIds, savedCanvasGap, savedCanvasPaddingY, saved2dEnabled, savedGridCols, savedGridRows);
 	identifyAndColorEpicCards();
 	if (typeof initCardStacking === 'function') {
 		initCardStacking();

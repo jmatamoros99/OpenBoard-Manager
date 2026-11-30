@@ -344,10 +344,19 @@ class OfflineSyncManager {
             `;
         });
 
+        const lGrid = list.meta && list.meta.grid ? list.meta.grid : null;
+        const gridStyle = lGrid
+            ? `--grid-col: ${lGrid.col || 'auto'}; --grid-row: ${lGrid.row || 'auto'}; --grid-col-span: ${lGrid.col_span || 2}; --grid-row-span: ${lGrid.row_span || 1};`
+            : '';
+
         return `
             <div class="list ${isCollapsed ? 'collapsed' : ''} ${color ? 'has-color' : ''}" 
-                 style="--list-color: ${color || 'transparent'}; background-color: ${color || 'var(--list-bg)'};"
+                 style="--list-color: ${color || 'transparent'}; background-color: ${color || 'var(--list-bg)'}; ${gridStyle}"
                  data-order="${list.meta.order || 0}" 
+                 data-grid-col="${lGrid ? (lGrid.col || '') : ''}"
+                 data-grid-row="${lGrid ? (lGrid.row || '') : ''}"
+                 data-grid-col-span="${lGrid ? (lGrid.col_span || '') : ''}"
+                 data-grid-row-span="${lGrid ? (lGrid.row_span || '') : ''}"
                  id="list-${list.dir}">
                 <div class="list-h">
                     <div class="list-header-wrapper">
@@ -413,6 +422,7 @@ class OfflineSyncManager {
                     </div>
                     <button class="add-card-btn" style="width:100%; padding:10px; border:none; cursor:pointer; background:transparent; color:var(--muted);" onclick="showForm('${list.dir}')">+ New Card</button>
                 </div>
+                <div class="list-resize-handle" data-list-dir="${list.dir}" title="Drag to resize width & height"></div>
             </div>
         `;
     }
@@ -531,6 +541,7 @@ class OfflineSyncManager {
                 url.pathname.startsWith('/api/list/rename') ||
                 url.pathname.startsWith('/api/list/update-meta') ||
                 url.pathname.startsWith('/api/lists/reorder') ||
+                url.pathname.startsWith('/api/lists/update-grid') ||
                 url.pathname.startsWith('/api/list/bulk_action') ||
                 url.pathname.startsWith('/api/move') ||
                 url.pathname.startsWith('/api/tags/save') ||
@@ -812,6 +823,17 @@ class OfflineSyncManager {
                 }
             });
             board.lists.sort((a, b) => (a.meta.order || 0) - (b.meta.order || 0));
+            await this.saveToStore('boards', board);
+        }
+
+        else if (path.startsWith('/api/lists/update-grid')) {
+            const updates = data.lists || [];
+            board.lists.forEach(l => {
+                const item = updates.find(u => u.dir === l.dir);
+                if (item && item.grid) {
+                    l.meta.grid = item.grid;
+                }
+            });
             await this.saveToStore('boards', board);
         }
 
