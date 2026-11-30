@@ -239,6 +239,53 @@
 			background: #f8f9fa;
 		}
 
+		.header-dropdown {
+			position: relative;
+			display: inline-flex;
+			flex-shrink: 0;
+		}
+
+		.header-dropdown-menu {
+			display: none;
+			position: fixed;
+			min-width: 190px;
+			background: #ffffff;
+			border: 1px solid var(--border);
+			border-radius: 8px;
+			box-shadow: 0 10px 26px rgba(0, 0, 0, 0.18);
+			padding: 6px;
+			z-index: 3000;
+			flex-direction: column;
+			gap: 2px;
+		}
+
+		.header-dropdown-menu.open {
+			display: flex;
+		}
+
+		.header-dropdown-item {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			width: 100%;
+			padding: 8px 10px;
+			border: none;
+			border-radius: 5px;
+			background: transparent;
+			color: var(--text);
+			font-size: 0.88em;
+			font-weight: 600;
+			text-decoration: none;
+			text-align: left;
+			cursor: pointer;
+			box-sizing: border-box;
+		}
+
+		.header-dropdown-item:hover {
+			background: #f1f5f9;
+			color: var(--accent);
+		}
+
         .canvas {
             display: flex;
             padding: var(--canvas-padding-y, 2px) var(--canvas-padding-x, 20px);
@@ -1492,24 +1539,70 @@
 			</button>
 			<button onclick="document.getElementById('boardSettingsDlg').showModal()" class="list-btn header-btn" title="Board Settings">⚙️</button>
 			
-			<!-- Dynamic Slot: Injected by Active Modules -->
+			<!-- Dynamic Slot: Consolidated Module Picklists (Views & Tools) -->
 			{% if module_ui and module_ui.slots and module_ui.slots.board_header_actions %}
-				{% for btn in module_ui.slots.board_header_actions %}
-					{% if btn.action_type == 'modal' %}
-						<button class="{{ btn.class or 'list-btn header-btn' }}" onclick="{% if btn.onclick %}{{ btn.onclick }}{% else %}const dlg = document.getElementById('{{ btn.target_modal_id }}'); if (dlg) dlg.showModal();{% endif %}" title="{{ btn.label }}" style="font-weight: bold;">
-							{{ btn.icon or '' }} <span class="btn-text">{{ btn.label }}</span>
-						</button>
-					{% elif btn.action_type == 'javascript' %}
-						<button class="{{ btn.class or 'list-btn header-btn' }}" onclick="{{ btn.onclick }}" title="{{ btn.label }}" style="font-weight: bold;">
-							{{ btn.icon or '' }} <span class="btn-text">{{ btn.label }}</span>
-						</button>
-					{% elif btn.action_type == 'link' %}
-						<a href="{{ btn.url_template | replace('{board_dir}', board_dir) }}" class="{{ btn.class or 'list-btn header-btn' }}" title="{{ btn.label }}">
-							{{ btn.icon or '' }} <span class="btn-text">{{ btn.label }}</span>
+				{% set page_actions = module_ui.slots.board_header_actions | selectattr('action_type', 'equalto', 'link') | list %}
+				{% set tool_actions = module_ui.slots.board_header_actions | rejectattr('action_type', 'equalto', 'link') | list %}
+
+				{% if page_actions|length > 0 %}
+				<div class="header-dropdown">
+					<button type="button" class="list-btn header-btn" onclick="toggleHeaderDropdown(event, 'headerViewsMenu')" title="Views">
+						📄 <span class="btn-text">Views</span> <span style="font-size:0.75em; opacity:0.7;">▾</span>
+					</button>
+					<div id="headerViewsMenu" class="header-dropdown-menu" onclick="event.stopPropagation()">
+						{% for btn in page_actions %}
+						<a href="{{ btn.url_template | replace('{board_dir}', board_dir) }}" class="header-dropdown-item" title="{{ btn.label }}">
+							<span>{{ btn.icon or '📄' }}</span>
+							<span>{{ btn.label }}</span>
 						</a>
-					{% endif %}
-				{% endfor %}
+						{% endfor %}
+					</div>
+				</div>
+				{% endif %}
+
+				{% if tool_actions|length > 0 %}
+				<div class="header-dropdown">
+					<button type="button" class="list-btn header-btn" onclick="toggleHeaderDropdown(event, 'headerToolsMenu')" title="Tools">
+						🧰 <span class="btn-text">Tools</span> <span style="font-size:0.75em; opacity:0.7;">▾</span>
+					</button>
+					<div id="headerToolsMenu" class="header-dropdown-menu" onclick="event.stopPropagation()">
+						{% for btn in tool_actions %}
+						<button type="button" class="header-dropdown-item"
+							onclick="closeHeaderDropdowns(); {% if btn.onclick %}{{ btn.onclick }}{% else %}const dlg = document.getElementById('{{ btn.target_modal_id }}'); if (dlg) dlg.showModal();{% endif %}"
+							title="{{ btn.label }}">
+							<span>{{ btn.icon or '⚙️' }}</span>
+							<span>{{ btn.label }}</span>
+						</button>
+						{% endfor %}
+					</div>
+				</div>
+				{% endif %}
 			{% endif %}
+			<script>
+				function closeHeaderDropdowns() {
+					document.querySelectorAll('.header-dropdown-menu.open').forEach(m => m.classList.remove('open'));
+				}
+				function toggleHeaderDropdown(event, menuId) {
+					event.stopPropagation();
+					const menu = document.getElementById(menuId);
+					if (!menu) return;
+					const wasOpen = menu.classList.contains('open');
+					closeHeaderDropdowns();
+					if (wasOpen) return;
+
+					const btnRect = (event.currentTarget || event.target).getBoundingClientRect();
+					menu.classList.add('open');
+					const menuRect = menu.getBoundingClientRect();
+					let left = btnRect.left;
+					if (left + menuRect.width > window.innerWidth - 10) {
+						left = Math.max(10, window.innerWidth - menuRect.width - 10);
+					}
+					menu.style.top = `${btnRect.bottom + 6}px`;
+					menu.style.left = `${left}px`;
+				}
+				document.addEventListener('click', closeHeaderDropdowns);
+				document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeHeaderDropdowns(); });
+			</script>
 		</div>
 
 		<div class="header-right">
