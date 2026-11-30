@@ -874,7 +874,7 @@ async function saveRoadmapCardModifications(cardObj) {
 			activeTargetCard = null;
 			renderRoadmapView();
 		} else {
-			alert("Error syncing data attributes: " + res.message);
+			showInlineToast("Error syncing data attributes: " + res.message, "error");
 		}
 	} catch(err) { console.error(err); }
 }
@@ -898,7 +898,7 @@ async function saveScheduleModalValues() {
 	const startDate = document.getElementById('schedule-start-date').value;
 	const endDate = document.getElementById('schedule-end-date').value;
 	
-	if (!startDate || !endDate) { alert("Start and end dates are required."); return; }
+	if (!startDate || !endDate) { showInlineToast("Start and end dates are required.", "warning"); return; }
 	
 	const cardObj = cachedCards.find(c => c.id === cardId);
 	const boardDir = window.APP_CONFIG.boardDir;
@@ -923,7 +923,7 @@ async function saveScheduleModalValues() {
 			}
 			closeScheduleModal();
 			renderRoadmapView();
-		} else { alert("Error saving properties: " + res.message); }
+		} else { showInlineToast("Error saving properties: " + res.message, "error"); }
 	} catch(err) { console.error(err); }
 }
 
@@ -1303,7 +1303,7 @@ async function saveRoadmapCardModifications(cardObj) {
 			activeTargetCard = null;
 			renderRoadmapView();
 		} else {
-			alert("Error syncing data attributes: " + res.message);
+			showInlineToast("Error syncing data attributes: " + res.message, "error");
 		}
 	} catch(err) { console.error(err); }
 }
@@ -1324,7 +1324,7 @@ async function saveScheduleModalValues() {
 	const startDate = document.getElementById('schedule-start-date').value;
 	const endDate = document.getElementById('schedule-end-date').value;
 	
-	if (!startDate || !endDate) { alert("Start and end dates are required."); return; }
+	if (!startDate || !endDate) { showInlineToast("Start and end dates are required.", "warning"); return; }
 	
 	const cardObj = cachedCards.find(c => c.id === cardId);
 	const boardDir = window.APP_CONFIG.boardDir;
@@ -1349,7 +1349,7 @@ async function saveScheduleModalValues() {
 			}
 			closeScheduleModal();
 			renderRoadmapView();
-		} else { alert("Error saving properties: " + res.message); }
+		} else { showInlineToast("Error saving properties: " + res.message, "error"); }
 	} catch(err) { console.error(err); }
 }
 

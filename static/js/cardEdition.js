@@ -98,7 +98,7 @@ if (typeof quill !== 'undefined') {
 		if (src.startsWith('data:image/')) {
 			const sizeInMB = getBase64SizeInMB(src);
 			if (sizeInMB > 128.0) {
-				alert(`This screenshot is too large (${sizeInMB.toFixed(2)} MB). Please crop it or compress it below 3 MB before pasting.`);
+				showInlineToast(`This screenshot is too large (${sizeInMB.toFixed(2)} MB). Please crop it or compress it below 3 MB before pasting.`, 'error');
 				return new Delta(); // Returns an empty delta, cancelling the insert action
 			}
 		}
@@ -131,7 +131,7 @@ async function imageHandler() {
 			const range = quill.getSelection();
 			quill.insertEmbed(range.index, 'image', data.url);
 		} else {
-			alert("Upload failed");
+			showInlineToast("Upload failed", "error");
 		}
 	};
 }
@@ -790,7 +790,7 @@ document.getElementById('cardForm').onsubmit = async function(e) {
 				}
 			}
 		} else {
-			alert("Error saving card details.");
+			showInlineToast("Error saving card details.", "error");
 		}
 	} catch (err) {
 		console.error("Card form submit error:", err);
@@ -945,8 +945,9 @@ function toggleCardPropertiesArea(forceState = null) {
 // --------------------------------------
 
 // Archive card function
-function archiveCurrentCard() {
-	if (!confirm("Are you sure you want to archive this card?")) return;
+async function archiveCurrentCard() {
+	const confirmed = await showInlineConfirm("Are you sure you want to archive this card?", { confirmText: "Archive" });
+	if (!confirmed) return;
 
 	const boardDir = window.APP_CONFIG.boardDir;
 	const listDir = document.getElementById('list_dir').value;
@@ -970,11 +971,12 @@ function archiveCurrentCard() {
 }
 
 // Delete card function
-function deleteCurrentCard() {
+async function deleteCurrentCard() {
 	const filename = document.getElementById('card_filename').value;
 	const listDir = document.getElementById('list_dir').value;
 
-	if (!confirm("Are you sure you want to PERMANENTLY delete this card?")) return;
+	const confirmed = await showInlineConfirm("Are you sure you want to PERMANENTLY delete this card?", { danger: true, confirmText: "Delete" });
+	if (!confirmed) return;
 
 	fetch('/api/delete_card', {
 		method: 'POST',
@@ -996,7 +998,7 @@ function deleteCurrentCard() {
 				location.reload();
 			}
 		} else {
-			alert("Error deleting card: " + data.message);
+			showInlineToast("Error deleting card: " + data.message, "error");
 		}
 	})
 	.catch(err => console.error("Delete failed:", err));
@@ -1031,8 +1033,9 @@ function showDepMenu(event, depPath, listDir, cardFile) {
 
 	const deleteBtn = document.createElement('button');
 	deleteBtn.innerHTML = "🗑️ Remove Dependency";
-	deleteBtn.onclick = () => {
-		if (confirm("Remove this dependency?")) {
+	deleteBtn.onclick = async () => {
+		const confirmed = await showInlineConfirm("Remove this dependency?", { danger: true, confirmText: "Remove" });
+		if (confirmed) {
 			fetch('/api/card/remove-dependency', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
@@ -1259,7 +1262,7 @@ function copyCardLink() {
 			}, 2000);
 		}
 	}).catch(() => {
-		prompt("Copy card link:", window.location.href);
+		showInlinePrompt("Copy card link:", window.location.href);
 	});
 }
 

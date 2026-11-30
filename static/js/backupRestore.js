@@ -253,7 +253,7 @@ async function runBackupNow() {
 	const selected = Array.from(cbs).map(cb => cb.value);
 
 	if (selected.length === 0) {
-		alert("Please select at least one board to back up.");
+		showInlineToast("Please select at least one board to back up.", "warning");
 		return;
 	}
 

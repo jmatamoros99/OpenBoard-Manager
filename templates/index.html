@@ -251,6 +251,7 @@
 			flex: 1;
 		}
 	</style>
+	<script src="/static/js/uiFeedback.js?v=1.0"></script>
 	<script src="/static/js/offlineSync.js"></script>
 	<script>
 		if ('serviceWorker' in navigator) {
@@ -1132,7 +1133,8 @@
 		// ---- START Board Delete / Archive ----
 
 		async function archiveBoard(boardDir) {
-			if (confirm(`Are you sure you want to archive "${boardDir}"? It will be moved to the archive folder.`)) {
+			const confirmed = await showInlineConfirm(`Are you sure you want to archive "${boardDir}"? It will be moved to the archive folder.`, { confirmText: 'Archive' });
+			if (confirmed) {
 				const response = await fetch('/api/board/archive', {
 					method: 'POST',
 					headers: { 'Content-Type': 'application/json' },
@@ -1143,7 +1145,8 @@
 		}
 
 		async function deleteBoard(boardDir) {
-			if (confirm(`PERMANENT DELETE: Are you sure you want to delete "${boardDir}" and all its contents? This cannot be undone.`)) {
+			const confirmed = await showInlineConfirm(`PERMANENT DELETE: Are you sure you want to delete "${boardDir}" and all its contents? This cannot be undone.`, { danger: true, confirmText: 'Delete' });
+			if (confirmed) {
 				const response = await fetch('/api/board/delete', {
 					method: 'POST',
 					headers: { 'Content-Type': 'application/json' },
@@ -1185,7 +1188,7 @@
 
 		async function submitBoardRecovery() {
 			const selected = document.querySelector('input[name="archivedBoard"]:checked');
-			if (!selected) return alert("Please select a board to recover.");
+			if (!selected) { showInlineToast("Please select a board to recover.", "warning"); return; }
 
 			const response = await fetch('/api/board/recover', {
 				method: 'POST',
@@ -1196,7 +1199,7 @@
 			if (response.ok) {
 				location.reload();
 			} else {
-				alert("Error recovering board.");
+				showInlineToast("Error recovering board.", "error");
 			}
 		}
 
@@ -1322,11 +1325,11 @@
 					});
 					const data = await res.json();
 					if (!res.ok) {
-						alert(data.message || "Failed to activate module.");
+						showInlineToast(data.message || "Failed to activate module.", "error");
 					}
 					await loadAndRenderModules();
 				} catch (err) {
-					alert("Network error activating module: " + err.message);
+					showInlineToast("Network error activating module: " + err.message, "error");
 					await loadAndRenderModules();
 				}
 			} else {
@@ -1349,10 +1352,10 @@
 				});
 				const data = await res.json();
 				if (!res.ok) {
-					alert(data.message || "Failed to deactivate module.");
+					showInlineToast(data.message || "Failed to deactivate module.", "error");
 				}
 			} catch (err) {
-				alert("Network error deactivating module: " + err.message);
+				showInlineToast("Network error deactivating module: " + err.message, "error");
 			} finally {
 				closeDeactivateModal();
 				window.location.reload();
@@ -1384,7 +1387,7 @@
 						if (res.ok) {
 							window.location.reload();
 						} else {
-							alert("Failed to create board.");
+							showInlineToast("Failed to create board.", "error");
 						}
 					} catch (err) {
 						console.error("Board form submission error", err);

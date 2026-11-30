@@ -85,8 +85,8 @@ function toggleCollapse(listDir) {
 }
 
 // Submit new name to backend
-function promptRename(listDir, oldName) {
-	const newName = prompt("Rename list:", oldName);
+async function promptRename(listDir, oldName) {
+	const newName = await showInlinePrompt("Rename list:", oldName);
 	if (newName && newName !== oldName) {
 		fetch('/api/list/rename', {
 			method: 'POST',
@@ -144,8 +144,8 @@ function setListColor(listDir, color) {
 document.addEventListener('click', () => document.querySelectorAll('.list-menu').forEach(m => m.style.display = 'none'));
 
 // Create a new list
-function createNewList() {
-	const listName = prompt("Nombre de la nueva lista:");
+async function createNewList() {
+	const listName = await showInlinePrompt("New list name:");
 	
 	// Si el usuario cancela o deja el nombre vacío, no hacemos nada
 	if (!listName || listName.trim() === "") return;
@@ -164,7 +164,7 @@ function createNewList() {
 			// Recargamos la página para que Flask detecte la nueva carpeta y la dibuje
 			window.location.reload();
 		} else {
-			alert("Error al crear la lista: " + data.error);
+			showInlineToast("Error creating list: " + data.error, "error");
 		}
 	})
 	.catch(err => console.error("Error:", err));
@@ -216,7 +216,7 @@ function submitInlineList() {
 		if (data.status === 'ok') {
 			window.location.reload();
 		} else {
-			alert("Error: " + data.message);
+			showInlineToast("Error: " + data.message, "error");
 		}
 	})
 	.catch(err => console.error("Error:", err));
@@ -491,7 +491,7 @@ function saveInlineRename(el, oldDir, oldName) {
 		if (response.ok) {
 			window.location.reload();
 		} else {
-			alert("Error al renombrar la lista");
+			showInlineToast("Error renaming list", "error");
 			el.innerText = oldName;
 		}
 	})
@@ -502,7 +502,7 @@ function saveInlineRename(el, oldDir, oldName) {
 }
 
 // Submit Delete / Archive actions to the backend
-function bulkListAction(action, listDir) {
+async function bulkListAction(action, listDir) {
 	const messages = {
 		'archive_cards': 'Archive all cards in this list?',
 		'archive_list': 'Archive this list and all its cards?',
@@ -510,7 +510,12 @@ function bulkListAction(action, listDir) {
 		'delete_list': 'Permanently DELETE this entire list and its cards? This cannot be undone.'
 	};
 
-	if (!confirm(messages[action])) return;
+	const isDanger = action.startsWith('delete');
+	const confirmed = await showInlineConfirm(messages[action], {
+		danger: isDanger,
+		confirmText: isDanger ? 'Delete' : 'Archive'
+	});
+	if (!confirmed) return;
 
 	fetch('/api/list/bulk_action', {
 		method: 'POST',
@@ -526,7 +531,7 @@ function bulkListAction(action, listDir) {
 		if (data.status === 'ok') {
 			location.reload();
 		} else {
-			alert('Error: ' + data.message);
+			showInlineToast('Error: ' + data.message, 'error');
 		}
 	});
 }

@@ -184,8 +184,9 @@ function loadMilestoneIntoForm(id) {
 /**
  * Destroys data object elements within tracking arrays
  */
-function deleteMilestoneRecord(id) {
-	if (!confirm("Are you sure you want to remove this milestone permanently?")) return;
+async function deleteMilestoneRecord(id) {
+	const confirmed = await showInlineConfirm("Are you sure you want to remove this milestone permanently?", { danger: true, confirmText: "Remove" });
+	if (!confirmed) return;
 
 	localMilestonesArray = localMilestonesArray.filter(item => item.unique_ID !== id);
 	commitMilestonesToBackend();

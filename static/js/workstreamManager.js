@@ -327,7 +327,7 @@ async function addWorkstream() {
 	const color = colorInput ? colorInput.value : '#007bff';
 
 	if (!title) {
-		alert("Please enter a workstream title.");
+		showInlineToast("Please enter a workstream title.", "warning");
 		return;
 	}
 
@@ -371,7 +371,7 @@ async function saveInlineStreamEdit(idx) {
 	const updatedColor = document.getElementById(`edit-stream-color-${idx}`).value;
 
 	if (!updatedTitle) {
-		alert("Please provide a valid stream title.");
+		showInlineToast("Please provide a valid stream title.", "warning");
 		return;
 	}
 
@@ -385,7 +385,8 @@ async function saveInlineStreamEdit(idx) {
 
 // Action: Delete workstream from structural registry
 async function deleteWorkstream(idx) {
-	if (confirm("Are you sure you want to delete this workstream?")) {
+	const confirmed = await showInlineConfirm("Are you sure you want to delete this workstream?", { danger: true, confirmText: "Delete" });
+	if (confirmed) {
 		localWorkstreams.streams.splice(idx, 1);
 		// Reset indexes based on new length boundaries
 		localWorkstreams.streams.forEach((stream, i) => stream.index = i);

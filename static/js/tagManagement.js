@@ -41,7 +41,7 @@ function addCategory() {
 	const name = input.value.trim();
 	
 	if (!name) {
-		alert("Please enter a category name.");
+		showInlineToast("Please enter a category name.", "warning");
 		return;
 	}
 
@@ -73,7 +73,7 @@ function addTag(catId) {
 	const color = colorInput.value;
 
 	if (!name) {
-		alert("Please enter a tag name.");
+		showInlineToast("Please enter a tag name.", "warning");
 		return;
 	}
 
@@ -298,7 +298,7 @@ function addTag(catId) {
 	const color = colorInput.value;
 
 	if (!name) {
-		alert("Please enter a tag name.");
+		showInlineToast("Please enter a tag name.", "warning");
 		return;
 	}
 

@@ -56,7 +56,7 @@ function closeRecoverModal() {
 function submitRecovery() {
 	const selected = Array.from(document.querySelectorAll('.archive-check:checked')).map(cb => cb.value);
 	
-	if (selected.length === 0) return alert("Please select at least one item.");
+	if (selected.length === 0) { showInlineToast("Please select at least one item.", "warning"); return; }
 
 	fetch('/api/list/bulk_action', {
 		method: 'POST',
