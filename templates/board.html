@@ -369,6 +369,7 @@
         .canvas.layout-grid .card-slot {
             display: grid;
             grid-template-columns: repeat(var(--grid-col-span, 1), minmax(0, 1fr));
+            grid-auto-rows: max-content;
             gap: 8px;
             padding: 8px;
             align-content: start;
@@ -377,6 +378,7 @@
         .canvas.layout-grid .card-slot .card {
             width: 100% !important;
             margin: 0 !important;
+            min-height: max-content;
         }
         
         /* 1. Base List Properties with Smooth Transitions */
@@ -603,6 +605,8 @@
 			width: calc(100% - 20px);  /* Matches explicit margin widths safely */
 			box-sizing: border-box;    /* Keeps padding and borders within calculated bounds */
 			overflow: hidden;          /* Clips any elements pushing past card corner radiuses */
+			content-visibility: auto;
+			contain-intrinsic-size: auto 120px;
         }
         .card-id { 
             font-size: 0.7em; 
@@ -2143,11 +2147,11 @@
 		});
 	</script>
 	<script src="/static/js/offlineSync.js?v=1.4"></script>
-	<script src="/static/js/cardEdition.js?v=3.2"></script>
-	<script src="/static/js/tagManagement.js?v=2.4"></script>
-	<script src="/static/js/listManagement.js?v=2.8"></script>
-	<script src="/static/js/settingsModal.js?v=2.5"></script>
-	<script src="/static/js/cardRecovery.js"></script>
+	<script src="/static/js/cardEdition.js?v=3.3"></script>
+	<script src="/static/js/tagManagement.js?v=2.5"></script>
+	<script src="/static/js/listManagement.js?v=2.9"></script>
+	<script src="/static/js/settingsModal.js?v=2.6"></script>
+	<script src="/static/js/cardRecovery.js?v=1.1"></script>
 	<script src="/static/js/eventListeners.js?v=2.9"></script>
 	<script src="/static/js/mobileNavigation.js?v=2.7"></script>
 

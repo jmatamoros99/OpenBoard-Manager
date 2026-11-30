@@ -584,6 +584,133 @@ async function editCard(boardDir, listDir, filename, cardId = null, updateHistor
 }
 
 // Submit changes in the Card New/Edit modal
+function escapeHtmlAttr(val) {
+	return String(val ?? '')
+		.replace(/&/g, '&amp;')
+		.replace(/"/g, '&quot;')
+		.replace(/</g, '&lt;')
+		.replace(/>/g, '&gt;');
+}
+
+function escapeHtmlText(val) {
+	return String(val ?? '')
+		.replace(/&/g, '&amp;')
+		.replace(/</g, '&lt;')
+		.replace(/>/g, '&gt;');
+}
+
+function buildCardElement(c, boardDir, listDir) {
+	const p = parseInt(c.progress, 10) || 0;
+	const pClass = p <= 25 ? 'p-low' : (p <= 50 ? 'p-med' : (p <= 75 ? 'p-high' : 'p-done'));
+	const labels = Array.isArray(c.labels) ? c.labels : [];
+	const deps = Array.isArray(c.depends_on) ? c.depends_on : [];
+
+	const cardEl = document.createElement('div');
+	cardEl.className = 'card';
+	cardEl.id = `card-${c.id}`;
+	cardEl.dataset.file = c.filename;
+	cardEl.dataset.id = c.id;
+	cardEl.dataset.title = c.title;
+	cardEl.dataset.labels = labels.join(',');
+	cardEl.dataset.deps = deps.join(',');
+	cardEl.dataset.startDate = c.start_date || '';
+	cardEl.dataset.deadline = c.deadline || '';
+	cardEl.dataset.duration = c.duration || '0d';
+	cardEl.dataset.progress = String(p);
+	cardEl.dataset.workstreamId = c.workstream_id || '0';
+	cardEl.dataset.listDir = listDir;
+	cardEl.setAttribute('ondragover', 'allowDrop(event)');
+	cardEl.setAttribute('ondrop', 'dropLink(event)');
+	cardEl.onclick = () => editCard(boardDir, listDir, c.filename, c.id);
+
+	const labelsHtml = labels.map(tagId => `
+		<div class="tag-pill js-tag-pill"
+			 data-tag-id="${escapeHtmlAttr(tagId)}"
+			 style="height: 16px; min-width: 30px; padding: 2px 8px; border-radius: 4px; background: #eee; font-size: 10px; font-weight: bold; color: white; text-shadow: 0px 1px 1px rgba(0,0,0,0.3); white-space: nowrap;">
+		</div>
+	`).join('');
+
+	const deadlineHtml = c.deadline ? `
+		<div class="badge" style="height: 16px; min-width: 30px; padding: 2px 8px; border-radius: 4px; background: #ababab; font-size: 10px; font-weight: bold; color: white; text-shadow: 0px 1px 1px rgba(0,0,0,0.3); white-space: nowrap;">📅 ${escapeHtmlText(c.deadline)}</div>
+	` : '';
+
+	cardEl.innerHTML = `
+		<div class="card-header-top" style="display: flex; align-items: center; gap: 6px; margin-bottom: 4px; min-height: 20px;">
+			<span class="drag-handle" style="cursor: grab; color: var(--muted); font-weight: bold; user-select: none; font-size: 1.1em; line-height: 1; padding: 0 2px; flex-shrink: 0;">⠿</span>
+			<strong class="card-title-text" style="font-size: 0.95em; line-height: 1.25; word-break: break-word; color: var(--text); flex: 1; min-width: 0;">${escapeHtmlText(c.title)}</strong>
+			<span class="card-id" style="margin-left: auto; flex-shrink: 0;">#${escapeHtmlText(c.id)}</span>
+		</div>
+		<div class="ql-snow-view card-content-snippet" style="font-size: 0.85em; color: var(--muted); pointer-events: none; margin-top: 2px;">
+			${c.html || ''}
+		</div>
+		<div class="card-labels-footer" style="display:flex; gap:5px; flex-wrap:wrap; margin-top:auto; position: absolute; bottom: 5px; align-items: center;">
+			<span class="percentage-badge ${pClass}"
+				  style="font-size: 0.7rem; font-weight: bold; padding: 1px 4px; border-radius: 3px; border: 1px solid var(--border); background: #f8f9fa; flex-shrink: 0; height: 16px; line-height: 14px; box-sizing: border-box; display: inline-flex; align-items: center;">
+				${p}%
+			</span>
+			${deadlineHtml}
+			${labelsHtml}
+		</div>
+		<div class="link-anchor" draggable="true" ondragstart="startLinkDrag(event, '${escapeHtmlAttr(c.id)}')">⚓</div>
+	`;
+
+	return cardEl;
+}
+
+function upsertCardInDOM(cardData) {
+	if (!cardData || !cardData.id) return false;
+	const boardDir = window.APP_CONFIG?.boardDir || '';
+	const listDir = cardData.list_dir;
+	const existing = document.getElementById(`card-${cardData.id}`);
+	const newEl = buildCardElement(cardData, boardDir, listDir);
+
+	let targetListEl = null;
+	if (existing) {
+		targetListEl = existing.closest('.list');
+		existing.replaceWith(newEl);
+	} else if (listDir) {
+		const slot = document.querySelector(`.card-slot[data-list="${CSS.escape(listDir)}"]`);
+		if (!slot) return false;
+		targetListEl = slot.closest('.list');
+		slot.appendChild(newEl);
+	} else {
+		return false;
+	}
+
+	if (typeof colorizeCardPills === 'function') colorizeCardPills(newEl);
+	if (typeof identifyAndColorEpicCards === 'function') identifyAndColorEpicCards(newEl);
+	if (typeof updateListCardCounters === 'function') updateListCardCounters(targetListEl);
+
+	const hasDeps = (cardData.depends_on && cardData.depends_on.length > 0) || document.querySelector('.leader-line');
+	if (hasDeps) {
+		if (typeof initCardStacking === 'function') initCardStacking();
+		if (typeof drawDependencies === 'function') setTimeout(drawDependencies, 60);
+	}
+	return true;
+}
+
+function removeCardFromDOM(cardId, filename) {
+	let cardEl = cardId ? document.getElementById(`card-${cardId}`) : null;
+	if (!cardEl && filename) {
+		cardEl = Array.from(document.querySelectorAll('.card')).find(el => el.dataset.file === filename);
+	}
+	if (!cardEl) return false;
+
+	const targetListEl = cardEl.closest('.list');
+	const hadStackOrDeps = Boolean(cardEl.dataset.deps) || cardEl.classList.contains('is-stacked') || cardEl.classList.contains('is-stacked-child') || Boolean(document.querySelector('.leader-line'));
+	cardEl.remove();
+
+	if (typeof updateListCardCounters === 'function') updateListCardCounters(targetListEl);
+	if (hadStackOrDeps) {
+		if (typeof initCardStacking === 'function') initCardStacking();
+		if (typeof drawDependencies === 'function') setTimeout(drawDependencies, 60);
+	}
+	return true;
+}
+
+window.upsertCardInDOM = upsertCardInDOM;
+window.removeCardFromDOM = removeCardFromDOM;
+
 document.getElementById('cardForm').onsubmit = async function(e) {
 	e.preventDefault();
 
@@ -651,13 +778,16 @@ document.getElementById('cardForm').onsubmit = async function(e) {
 		});
 
 		if (res.ok) {
+			const data = await res.json().catch(() => ({}));
 			if (window.APP_CONFIG && window.APP_CONFIG.boardDir) {
 				history.replaceState(null, '', `/board/${encodeURIComponent(window.APP_CONFIG.boardDir)}`);
 			}
 			closeModal(false);
-			// Only reload if we are online. If offline, the optimistic DOM render was already fired in fetch interceptor.
+			// Only patch/reload if online. When offline, the fetch interceptor handles optimistic DOM render.
 			if (navigator.onLine) {
-				window.location.reload();
+				if (!data.card || !upsertCardInDOM(data.card)) {
+					window.location.reload();
+				}
 			}
 		} else {
 			alert("Error saving card details.");
@@ -832,7 +962,9 @@ function archiveCurrentCard() {
 				history.replaceState(null, '', `/board/${encodeURIComponent(window.APP_CONFIG.boardDir)}`);
 			}
 			closeModal(false);
-			location.reload();
+			if (navigator.onLine && !removeCardFromDOM(null, filename)) {
+				location.reload();
+			}
 		}
 	});
 }
@@ -860,7 +992,9 @@ function deleteCurrentCard() {
 				history.replaceState(null, '', `/board/${encodeURIComponent(window.APP_CONFIG.boardDir)}`);
 			}
 			closeModal(false);
-			location.reload();
+			if (navigator.onLine && !removeCardFromDOM(null, filename)) {
+				location.reload();
+			}
 		} else {
 			alert("Error deleting card: " + data.message);
 		}

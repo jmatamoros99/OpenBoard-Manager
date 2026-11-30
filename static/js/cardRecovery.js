@@ -70,7 +70,20 @@ function submitRecovery() {
 	.then(res => res.json())
 	.then(data => {
 		if (data.status === "ok") {
-			location.reload(); // Refresh to see recovered lists/cards
+			if (data.list_restored || !Array.isArray(data.recovered_cards)) {
+				location.reload();
+				return;
+			}
+			closeRecoverModal();
+			let allInserted = true;
+			data.recovered_cards.forEach(card => {
+				if (typeof window.upsertCardInDOM !== 'function' || !window.upsertCardInDOM(card)) {
+					allInserted = false;
+				}
+			});
+			if (!allInserted) {
+				location.reload();
+			}
 		}
 	});
 }

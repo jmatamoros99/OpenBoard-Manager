@@ -532,8 +532,9 @@ function bulkListAction(action, listDir) {
 }
 
 // Used to update card counter when a card is moved across lists or filtered
-function updateListCardCounters() {
-    document.querySelectorAll('.list').forEach(listEl => {
+function updateListCardCounters(targetListEl) {
+    const listsToUpdate = targetListEl ? [targetListEl] : Array.from(document.querySelectorAll('.list'));
+    listsToUpdate.forEach(listEl => {
         const totalCards = listEl.querySelectorAll('.card-slot .card');
         const visibleCount = Array.from(totalCards).filter(c => c.style.display !== 'none' || c.classList.contains('is-stacked-child')).length;
         

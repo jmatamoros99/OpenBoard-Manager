@@ -490,9 +490,9 @@ function updateActiveLabelsDisplay() {
 	container.innerHTML = html || '<span style="color:#999; font-size:0.8em;">No labels</span>';
 }
 
-function colorizeCardPills() {
+function colorizeCardPills(scopeEl) {
 	if (!globalTags || !globalTags.categories) return;
-	const pills = document.querySelectorAll('.js-tag-pill');
+	const pills = (scopeEl || document).querySelectorAll('.js-tag-pill');
 	pills.forEach(pill => {
 		const tagId = pill.getAttribute('data-tag-id');
 		

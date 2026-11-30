@@ -652,6 +652,30 @@ def get_card(board_dir, list_dir, filename):
         'workstream_id': post.metadata.get('workstream_id', '0') # Return workstream ID
     })
 
+def serialize_card_for_ui(post, filename, list_dir):
+    """Serialize a card frontmatter Post into the JSON shape expected by the board UI."""
+    meta = dict(post.metadata) if post.metadata else {}
+    card_id = meta.get('id') or (filename.rsplit('-', 1)[-1].replace('.md', '') if '-' in filename else '')
+    try:
+        order_val = int(meta.get('order', 0) or 0)
+    except (ValueError, TypeError):
+        order_val = 0
+    return {
+        "id": card_id,
+        "filename": filename,
+        "list_dir": list_dir,
+        "title": meta.get('title', filename.rsplit('-', 1)[0]),
+        "html": render_card_content(post.content or ''),
+        "order": order_val,
+        "progress": meta.get('progress', 0),
+        "deadline": meta.get('deadline', ''),
+        "start_date": meta.get('start_date', ''),
+        "duration": meta.get('duration', '0d'),
+        "workstream_id": meta.get('workstream_id', '0'),
+        "labels": meta.get('labels', []) or [],
+        "depends_on": meta.get('depends_on', []) or []
+    }
+
 @app.route('/api/card/update', methods=['POST'])
 def update_card():
     if request.is_json:
@@ -734,7 +758,7 @@ def update_card():
             }), 401
         
     if request.is_json or request.headers.get('Accept') == 'application/json':
-        return jsonify(status="ok", filename=final_filename)
+        return jsonify(status="ok", filename=final_filename, card=serialize_card_for_ui(post, final_filename, resolved_list_dir))
     return redirect(url_for('board', dir_name=board_dir))
 
 @app.route('/api/card/update_roadmap/<board_dir>/<list_dir>/<card_id>', methods=['POST'])
@@ -876,7 +900,7 @@ def create_card():
             }), 401
         
     if request.is_json or request.headers.get('Accept') == 'application/json':
-        return jsonify(status="ok", filename=new_filename, id=card_id)
+        return jsonify(status="ok", filename=new_filename, id=card_id, card=serialize_card_for_ui(post, new_filename, resolved_list_dir))
     return redirect(url_for('board', dir_name=board_dir))
 
 @app.route('/api/move', methods=['POST'])
@@ -1523,6 +1547,8 @@ def list_bulk_action():
         # This handles moving files back from .archive/List/Card.md to /List/Card.md
         if action == "recover_archives":
             files_to_recover = data.get('files', [])
+            recovered_cards = []
+            list_restored = False
             for rel_path in files_to_recover:
                 # Strip leading slash to ensure os.path.join works correctly
                 clean_rel_path = rel_path.lstrip('/')
@@ -1530,10 +1556,22 @@ def list_bulk_action():
                 dest = os.path.join(board_base, clean_rel_path)
 
                 if os.path.exists(src):
+                    dest_dir = os.path.dirname(dest)
+                    if not os.path.exists(dest_dir):
+                        list_restored = True
                     # Ensure the List folder exists on the board before moving card into it
-                    os.makedirs(os.path.dirname(dest), exist_ok=True)
+                    os.makedirs(dest_dir, exist_ok=True)
                     shutil.move(src, dest)
-            return jsonify(status="ok")
+                    if os.path.basename(dest) == ".list_metadata.md":
+                        list_restored = True
+                    elif dest.endswith(".md") and not os.path.basename(dest).startswith("."):
+                        try:
+                            post = frontmatter.load(dest)
+                            target_list_dir = os.path.basename(dest_dir)
+                            recovered_cards.append(serialize_card_for_ui(post, os.path.basename(dest), target_list_dir))
+                        except Exception as e:
+                            print(f"Error serializing recovered card {dest}: {e}")
+            return jsonify(status="ok", recovered_cards=recovered_cards, list_restored=list_restored)
 
         # --- VALIDATION FOR ALL OTHER ACTIONS ---
         # If it's not recovery, we MUST have a list_dir to proceed.

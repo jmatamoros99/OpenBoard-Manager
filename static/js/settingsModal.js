@@ -203,27 +203,38 @@ function applyBoardSettings(pixels, epicColor, autoEnabled, threshold, autoStack
 	}
 }
 
-// Identify and re-color cards when the color setting is modified
-async function identifyAndColorEpicCards() {
+// Identify and re-color cards when the color setting is modified (optionally scoped to one card or container)
+async function identifyAndColorEpicCards(scopeEl) {
 	try {
-		const response = await fetch('/api/tags/get');
-		const data = await response.json();
-		let epicId = null;
-
-		// Find the ID where name is "Epic"
-		data.categories.forEach(cat => {
-			cat.tags.forEach(tag => {
-				if (tag.name === 'Epic') epicId = tag.id;
+		let epicId = window._epicTagId || null;
+		if (!epicId && typeof globalTags !== 'undefined' && globalTags && Array.isArray(globalTags.categories)) {
+			globalTags.categories.forEach(cat => {
+				(cat.tags || []).forEach(tag => {
+					if (tag.name === 'Epic') epicId = tag.id;
+				});
 			});
-		});
-
+		}
+		if (!epicId) {
+			const response = await fetch('/api/tags/get');
+			const data = await response.json();
+			(data.categories || []).forEach(cat => {
+				(cat.tags || []).forEach(tag => {
+					if (tag.name === 'Epic') epicId = tag.id;
+				});
+			});
+		}
 		if (!epicId) return;
+		window._epicTagId = epicId;
 
-		// Scan all cards and add class if they contain the Epic ID
-		document.querySelectorAll('.card').forEach(card => {
+		const cards = (scopeEl && scopeEl.classList && scopeEl.classList.contains('card'))
+			? [scopeEl]
+			: (scopeEl || document).querySelectorAll('.card');
+		cards.forEach(card => {
 			const labels = card.getAttribute('data-labels') || '';
 			if (labels.split(',').includes(epicId)) {
 				card.classList.add('is-epic');
+			} else {
+				card.classList.remove('is-epic');
 			}
 		});
 	} catch (e) {
