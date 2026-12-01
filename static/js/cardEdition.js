@@ -679,6 +679,7 @@ function upsertCardInDOM(cardData) {
 
 	if (typeof colorizeCardPills === 'function') colorizeCardPills(newEl);
 	if (typeof identifyAndColorEpicCards === 'function') identifyAndColorEpicCards(newEl);
+	if (typeof updateDependencyBorderIndicators === 'function') updateDependencyBorderIndicators();
 	if (typeof updateListCardCounters === 'function') updateListCardCounters(targetListEl);
 
 	const hasDeps = (cardData.depends_on && cardData.depends_on.length > 0) || document.querySelector('.leader-line');
@@ -700,6 +701,7 @@ function removeCardFromDOM(cardId, filename) {
 	const hadStackOrDeps = Boolean(cardEl.dataset.deps) || cardEl.classList.contains('is-stacked') || cardEl.classList.contains('is-stacked-child') || Boolean(document.querySelector('.leader-line'));
 	cardEl.remove();
 
+	if (typeof updateDependencyBorderIndicators === 'function') updateDependencyBorderIndicators();
 	if (typeof updateListCardCounters === 'function') updateListCardCounters(targetListEl);
 	if (hadStackOrDeps) {
 		if (typeof initCardStacking === 'function') initCardStacking();
@@ -1124,6 +1126,11 @@ function drawDependencies() {
 	const svg = document.getElementById('dependency-lines');
 	const canvas = document.getElementById('canvas');
 	if (!svg || !canvas) return;
+
+	if (window.APP_CONFIG && window.APP_CONFIG.boardSettings && window.APP_CONFIG.boardSettings.hide_dependency_lines) {
+		svg.innerHTML = '';
+		return;
+	}
 
 	// Expand SVG to match the total scrollable width/height
 	svg.setAttribute('width', canvas.scrollWidth);

@@ -42,8 +42,11 @@ function saveBoardSettings() {
 	const canvas2dEnabled = autoCheckVal(document.getElementById('canvas-2d-enabled-check'));
 	const canvasGridCols = Math.max(2, Math.min(24, Number(document.getElementById('canvas-grid-cols-input')?.value ?? 10) || 10));
 	const canvasGridRows = Math.max(1, Math.min(12, Number(document.getElementById('canvas-grid-rows-input')?.value ?? 3) || 3));
+	const hideDepLines = autoCheckVal(document.getElementById('hide-dep-lines-check'));
+	const depAssignedColor = document.getElementById('dep-assigned-color-input')?.value || '#0079bf';
+	const depTargetColor = document.getElementById('dep-target-color-input')?.value || '#f59e0b';
 	
-	applyBoardSettings(pixels, epicColor, epicAutoEnabled, epicThreshold, autoStack, hideCardIds, canvasGap, canvasPaddingY, canvas2dEnabled, canvasGridCols, canvasGridRows);
+	applyBoardSettings(pixels, epicColor, epicAutoEnabled, epicThreshold, autoStack, hideCardIds, canvasGap, canvasPaddingY, canvas2dEnabled, canvasGridCols, canvasGridRows, hideDepLines, depAssignedColor, depTargetColor);
 	
 	const boardDir = window.APP_CONFIG?.boardDir;
 	if (boardDir) {
@@ -63,7 +66,10 @@ function saveBoardSettings() {
 					canvas_padding_y: Number(canvasPaddingY),
 					canvas_2d_enabled: Boolean(canvas2dEnabled),
 					canvas_grid_cols: canvasGridCols,
-					canvas_grid_rows: canvasGridRows
+					canvas_grid_rows: canvasGridRows,
+					hide_dependency_lines: Boolean(hideDepLines),
+					dep_assigned_color: depAssignedColor,
+					dep_target_color: depTargetColor
 				}
 			})
 		}).catch(err => console.error("Failed to save board settings to metadata:", err));
@@ -77,7 +83,7 @@ function autoCheckVal(el) {
 }
 
 // Save settings to local storage and apply dynamically
-function applyBoardSettings(pixels, epicColor, autoEnabled, threshold, autoStack, hideCardIds, canvasGap, canvasPaddingY, canvas2dEnabled, canvasGridCols, canvasGridRows) {
+function applyBoardSettings(pixels, epicColor, autoEnabled, threshold, autoStack, hideCardIds, canvasGap, canvasPaddingY, canvas2dEnabled, canvasGridCols, canvasGridRows, hideDepLines, depAssignedColor, depTargetColor) {
 	let styleTag = document.getElementById('dynamic-board-settings-style');
 	if (!styleTag) {
 		styleTag = document.createElement('style');
@@ -91,6 +97,9 @@ function applyBoardSettings(pixels, epicColor, autoEnabled, threshold, autoStack
 	const is2dEnabled = canvas2dEnabled === true || canvas2dEnabled === 'true';
 	const gridColsVal = Math.max(2, Math.min(24, Number(canvasGridCols) || 10));
 	const gridRowsVal = Math.max(1, Math.min(12, Number(canvasGridRows) || 3));
+	const shouldHideDepLines = hideDepLines === true || hideDepLines === 'true';
+	const assignedCol = depAssignedColor || '#0079bf';
+	const targetCol = depTargetColor || '#f59e0b';
 
 	styleTag.innerHTML = `
 		/* Card Height Logic */
@@ -126,6 +135,17 @@ function applyBoardSettings(pixels, epicColor, autoEnabled, threshold, autoStack
 
 		/* Hide Card IDs */
 		${shouldHideIds ? '.card-id { display: none !important; }' : ''}
+
+		/* Hide Dependency Lines */
+		${shouldHideDepLines ? '#dependency-lines { display: none !important; }' : ''}
+
+		/* Dependency Border Indicators */
+		.card.has-dependencies {
+			border-left: 8px solid ${assignedCol} !important;
+		}
+		.card.is-dependency-target {
+			border-right: 8px solid ${targetCol} !important;
+		}
 	`;
 
 	const boardKeyPrefix = (window.APP_CONFIG && window.APP_CONFIG.boardDir) ? `${window.APP_CONFIG.boardDir}_` : '';
@@ -141,8 +161,15 @@ function applyBoardSettings(pixels, epicColor, autoEnabled, threshold, autoStack
 		canvas_padding_y: padYVal,
 		canvas_2d_enabled: is2dEnabled,
 		canvas_grid_cols: gridColsVal,
-		canvas_grid_rows: gridRowsVal
+		canvas_grid_rows: gridRowsVal,
+		hide_dependency_lines: shouldHideDepLines,
+		dep_assigned_color: assignedCol,
+		dep_target_color: targetCol
 	};
+
+	if (typeof window.updateDependencyBorderIndicators === 'function') {
+		window.updateDependencyBorderIndicators();
+	}
 
 	const canvasEl = document.getElementById('canvas');
 	if (canvasEl) {
@@ -202,6 +229,30 @@ function applyBoardSettings(pixels, epicColor, autoEnabled, threshold, autoStack
 		setTimeout(drawDependencies, 50);
 	}
 }
+
+// Identify and apply left/right border indicators for dependency relationships
+window.updateDependencyBorderIndicators = function() {
+	const cards = Array.from(document.querySelectorAll('.card'));
+	const targetIds = new Set();
+
+	cards.forEach(card => {
+		const deps = (card.getAttribute('data-deps') || '').trim();
+		if (deps) {
+			deps.split(',').forEach(id => {
+				const clean = id.trim();
+				if (clean) targetIds.add(clean);
+			});
+		}
+	});
+
+	cards.forEach(card => {
+		const cardId = card.getAttribute('data-id');
+		const hasDeps = Boolean((card.getAttribute('data-deps') || '').trim());
+		const isTarget = Boolean(cardId && targetIds.has(cardId));
+		card.classList.toggle('has-dependencies', hasDeps);
+		card.classList.toggle('is-dependency-target', isTarget);
+	});
+};
 
 // Identify and re-color cards when the color setting is modified (optionally scoped to one card or container)
 async function identifyAndColorEpicCards(scopeEl) {

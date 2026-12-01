@@ -421,7 +421,7 @@
             grid-template-columns: repeat(var(--grid-col-span, 1), minmax(0, 1fr));
             grid-auto-rows: max-content;
             gap: 8px;
-            padding: 8px;
+            padding: 8px 4px;
             align-content: start;
             align-items: stretch;
         }
@@ -712,13 +712,13 @@
         .card { 
             position: relative;
             z-index: 10;
-            background: white; padding: 8px 10px 24px 10px; margin: 10px; border-radius: 6px; 
+            background: white; padding: 8px 10px 24px 10px; margin: 10px 6px; border-radius: 6px; 
             border: 1px solid var(--border); cursor: grab;
             transition: border-color 0.2s, box-shadow 0.2s, opacity 0.2s ease;
             box-shadow: 0 1px 3px rgba(0,0,0,0.05);
 			
 			/* --- STRUCTURAL SAFETY RULES --- */
-			width: calc(100% - 20px);  /* Matches explicit margin widths safely */
+			width: calc(100% - 12px);  /* Matches explicit margin widths safely */
 			box-sizing: border-box;    /* Keeps padding and borders within calculated bounds */
 			overflow: hidden;          /* Clips any elements pushing past card corner radiuses */
 			content-visibility: auto;
@@ -742,8 +742,8 @@
 				6px 6px 0 0 #cbd5e1,
 				7px 7px 2px 0 rgba(0,0,0,0.08) !important;
 			border-color: #94a3b8 !important;
-			margin-right: 18px !important;
-			width: calc(100% - 28px) !important;
+			margin-right: 6px !important;
+			width: calc(100% - 12px) !important;
 			transition: box-shadow 0.2s ease, width 0.2s ease, margin 0.2s ease;
 		}
 		.card.is-stacked-child {
@@ -2195,6 +2195,24 @@
 			<p style="font-size: 0.75em; color: var(--muted); margin-top: 6px; margin-left: 24px;">
 				When enabled, cards with intra-list dependencies automatically collapse into 3D stacks.
 			</p>
+			<div style="display: flex; align-items: flex-start; gap: 10px; margin-top: 12px;">
+				<input type="checkbox" id="hide-dep-lines-check" style="margin-top: 4px;">
+				<label for="hide-dep-lines-check" style="font-size: 0.9em; font-weight: bold;">
+					Hide Dependency Lines
+				</label>
+			</div>
+			<div style="display: flex; flex-direction: column; gap: 8px; margin-top: 12px; margin-left: 4px;">
+				<div style="display: flex; align-items: center; gap: 10px;">
+					<input type="color" id="dep-assigned-color-input" value="#0079bf"
+						   style="width: 36px; height: 26px; border: 1px solid var(--border); cursor: pointer; padding: 0; border-radius: 4px; flex-shrink: 0;">
+					<span style="font-size: 0.8em; color: var(--muted);">Has dependencies (Left border)</span>
+				</div>
+				<div style="display: flex; align-items: center; gap: 10px;">
+					<input type="color" id="dep-target-color-input" value="#f59e0b"
+						   style="width: 36px; height: 26px; border: 1px solid var(--border); cursor: pointer; padding: 0; border-radius: 4px; flex-shrink: 0;">
+					<span style="font-size: 0.8em; color: var(--muted);">Dependency for another (Right border)</span>
+				</div>
+			</div>
 		</div>
 		<div style="margin-bottom: 20px; border-top: 1px solid var(--border); padding-top: 15px;">
 			<div style="display: flex; align-items: flex-start; gap: 10px;">
@@ -2316,12 +2334,12 @@
 	</script>
 	<script src="/static/js/uiFeedback.js?v=1.0"></script>
 	<script src="/static/js/offlineSync.js?v=1.6"></script>
-	<script src="/static/js/cardEdition.js?v=3.5"></script>
+	<script src="/static/js/cardEdition.js?v=3.6"></script>
 	<script src="/static/js/tagManagement.js?v=2.6"></script>
 	<script src="/static/js/listManagement.js?v=3.3"></script>
-	<script src="/static/js/settingsModal.js?v=2.6"></script>
+	<script src="/static/js/settingsModal.js?v=2.8"></script>
 	<script src="/static/js/cardRecovery.js?v=1.2"></script>
-	<script src="/static/js/eventListeners.js?v=2.9"></script>
+	<script src="/static/js/eventListeners.js?v=3.0"></script>
 	<script src="/static/js/mobileNavigation.js?v=2.7"></script>
 
 	<!-- Dynamic Slot: Injected Module Modals -->

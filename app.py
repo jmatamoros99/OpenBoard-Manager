@@ -2030,7 +2030,10 @@ def save_board_settings_api():
             'canvas_padding_y',
             'canvas_2d_enabled',
             'canvas_grid_cols',
-            'canvas_grid_rows'
+            'canvas_grid_rows',
+            'hide_dependency_lines',
+            'dep_assigned_color',
+            'dep_target_color'
         ]
         for k in known_keys:
             if k in settings:
