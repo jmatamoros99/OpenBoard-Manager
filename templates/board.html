@@ -430,6 +430,55 @@
             margin: 0 !important;
             min-height: max-content;
         }
+
+        /* Maximized List Focus Mode (works in both 1D and 2D boards) */
+        .list-maximize-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.35);
+            backdrop-filter: blur(2px);
+            z-index: 3990;
+            opacity: 0;
+            transition: opacity 0.22s ease;
+            pointer-events: auto;
+        }
+        .list-maximize-backdrop.visible {
+            opacity: 1;
+        }
+        .list.is-maximized {
+            position: fixed !important;
+            top: var(--max-top, 60px) !important;
+            left: 14px !important;
+            right: 14px !important;
+            bottom: 14px !important;
+            width: auto !important;
+            min-width: 0 !important;
+            max-width: none !important;
+            height: auto !important;
+            max-height: none !important;
+            flex: none !important;
+            z-index: 4000 !important;
+            box-shadow: 0 22px 50px rgba(0, 0, 0, 0.28) !important;
+            transform-origin: top left;
+        }
+        .list.is-maximized .toggle-collapse-btn,
+        .list.is-maximized .list-resize-handle {
+            display: none !important;
+        }
+        .list.is-maximized .card-slot {
+            display: grid !important;
+            grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)) !important;
+            grid-auto-rows: max-content !important;
+            gap: 10px !important;
+            padding: 12px !important;
+            align-content: start !important;
+            align-items: stretch !important;
+        }
+        .list.is-maximized .card-slot .card {
+            width: 100% !important;
+            margin: 0 !important;
+            min-height: max-content !important;
+        }
         
         /* 1. Base List Properties with Smooth Transitions */
         .list { 
@@ -1746,6 +1795,9 @@
 						</div>
 
 						<div class="header-actions" style="display: flex; gap: 5px; flex-shrink: 0;">
+							<button class="list-btn toggle-maximize-btn" onclick="toggleMaximizeList('{{ l.dir }}')" title="Maximize / Restore List (←/→ to switch, Esc to exit)">
+								⛶
+							</button>
 							<button class="list-btn toggle-collapse-btn" onclick="toggleCollapse('{{ l.dir }}')" title="Toggle Collapse">
 								⇲
 							</button>
@@ -2263,10 +2315,10 @@
 		});
 	</script>
 	<script src="/static/js/uiFeedback.js?v=1.0"></script>
-	<script src="/static/js/offlineSync.js?v=1.5"></script>
+	<script src="/static/js/offlineSync.js?v=1.6"></script>
 	<script src="/static/js/cardEdition.js?v=3.5"></script>
 	<script src="/static/js/tagManagement.js?v=2.6"></script>
-	<script src="/static/js/listManagement.js?v=3.2"></script>
+	<script src="/static/js/listManagement.js?v=3.3"></script>
 	<script src="/static/js/settingsModal.js?v=2.6"></script>
 	<script src="/static/js/cardRecovery.js?v=1.2"></script>
 	<script src="/static/js/eventListeners.js?v=2.9"></script>

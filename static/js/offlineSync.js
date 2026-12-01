@@ -375,6 +375,7 @@ class OfflineSyncManager {
                                 </span>
                             </div>
                             <div class="header-actions" style="display: flex; gap: 5px; flex-shrink: 0;">
+                                <button class="list-btn toggle-maximize-btn" onclick="toggleMaximizeList('${list.dir}')" title="Maximize / Restore List (←/→ to switch, Esc to exit)">⛶</button>
                                 <button class="list-btn toggle-collapse-btn" onclick="toggleCollapse('${list.dir}')" title="Toggle Collapse">⇲</button>
                                 <button onclick="toggleMenu(event, '${list.dir}')" class="list-btn menu-trigger-btn">•••</button>
                             </div>

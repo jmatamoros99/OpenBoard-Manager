@@ -1003,6 +1003,223 @@ window.init2DGridDragAndResize = function(canvasEl) {
 	});
 };
 
+// ------------------------------------------------
+// ---- START List Maximize / Restore & Nav -------
+// ------------------------------------------------
+
+let maximizedListEl = null;
+let maximizePlaceholder = null;
+let maximizeBackdrop = null;
+
+function getOrderedListsForNav() {
+	const canvas = document.getElementById('canvas');
+	if (!canvas) return [];
+	const lists = Array.from(canvas.querySelectorAll('.list'));
+	if (canvas.classList.contains('layout-grid')) {
+		return lists.sort((a, b) => {
+			const ga = getListGrid(a);
+			const gb = getListGrid(b);
+			return (ga.row - gb.row) || (ga.col - gb.col);
+		});
+	}
+	return lists;
+}
+
+function setMaximizeButtonState(listEl, isMax) {
+	const btn = listEl ? listEl.querySelector('.toggle-maximize-btn') : null;
+	if (!btn) return;
+	btn.textContent = isMax ? '⤡' : '⛶';
+	btn.title = isMax ? 'Restore List (Esc)' : 'Maximize / Restore List (←/→ to switch, Esc to exit)';
+}
+
+function runFlipTransition(el, fromRect, toRect, duration = 240, onDone = null) {
+	const dx = fromRect.left - toRect.left;
+	const dy = fromRect.top - toRect.top;
+	const sx = toRect.width > 0 ? fromRect.width / toRect.width : 1;
+	const sy = toRect.height > 0 ? fromRect.height / toRect.height : 1;
+
+	el.style.transition = 'none';
+	el.style.transform = `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`;
+	el.offsetWidth; // Force reflow
+
+	el.style.transition = `transform ${duration}ms cubic-bezier(0.2, 0.8, 0.2, 1)`;
+	el.style.transform = 'translate(0px, 0px) scale(1, 1)';
+
+	setTimeout(() => {
+		el.style.transition = '';
+		el.style.transform = '';
+		if (onDone) onDone();
+	}, duration + 20);
+}
+
+function createMaximizePlaceholder(listEl, rect) {
+	const ph = document.createElement('div');
+	ph.className = 'list-maximize-placeholder';
+	ph.style.visibility = 'hidden';
+	ph.style.pointerEvents = 'none';
+	ph.style.width = `${rect.width}px`;
+	ph.style.minWidth = `${rect.width}px`;
+	ph.style.height = `${rect.height}px`;
+	ph.style.flex = '0 0 auto';
+	if (listEl.closest('.canvas.layout-grid')) {
+		const g = getListGrid(listEl);
+		ph.style.width = '100%';
+		ph.style.minWidth = '0';
+		ph.style.height = '100%';
+		ph.style.gridColumn = `${g.col} / span ${g.col_span}`;
+		ph.style.gridRow = `${g.row} / span ${g.row_span}`;
+	}
+	return ph;
+}
+
+window.toggleMaximizeList = function(listDir) {
+	const listEl = document.getElementById(`list-${listDir}`);
+	if (!listEl) return;
+
+	// Restore if clicking the currently maximized list
+	if (maximizedListEl === listEl) {
+		const fromRect = listEl.getBoundingClientRect();
+		listEl.classList.remove('is-maximized');
+		setMaximizeButtonState(listEl, false);
+		if (maximizePlaceholder && maximizePlaceholder.parentNode) {
+			maximizePlaceholder.parentNode.removeChild(maximizePlaceholder);
+		}
+		maximizePlaceholder = null;
+		if (maximizeBackdrop) {
+			maximizeBackdrop.classList.remove('visible');
+			const bd = maximizeBackdrop;
+			maximizeBackdrop = null;
+			setTimeout(() => bd.remove(), 220);
+		}
+		maximizedListEl = null;
+
+		const toRect = listEl.getBoundingClientRect();
+		runFlipTransition(listEl, fromRect, toRect, 220, () => {
+			if (typeof drawDependencies === 'function') {
+				drawDependencies();
+			}
+			document.body.classList.remove('lines-hidden');
+			document.querySelectorAll('.leader-line').forEach(line => {
+				line.style.display = 'block';
+			});
+		});
+		return;
+	}
+
+	// If another list was maximized, restore it immediately first
+	if (maximizedListEl) {
+		const prev = maximizedListEl;
+		prev.classList.remove('is-maximized');
+		setMaximizeButtonState(prev, false);
+		if (maximizePlaceholder && maximizePlaceholder.parentNode) {
+			maximizePlaceholder.parentNode.removeChild(maximizePlaceholder);
+		}
+		maximizePlaceholder = null;
+		maximizedListEl = null;
+	}
+
+	// Hide dependency lines while maximized
+	document.body.classList.add('lines-hidden');
+	document.querySelectorAll('.leader-line').forEach(line => {
+		line.style.display = 'none';
+	});
+
+	if (!maximizeBackdrop) {
+		maximizeBackdrop = document.createElement('div');
+		maximizeBackdrop.className = 'list-maximize-backdrop';
+		maximizeBackdrop.onclick = () => {
+			if (maximizedListEl) {
+				window.toggleMaximizeList(maximizedListEl.id.replace('list-', ''));
+			}
+		};
+		document.body.appendChild(maximizeBackdrop);
+		requestAnimationFrame(() => {
+			if (maximizeBackdrop) maximizeBackdrop.classList.add('visible');
+		});
+	}
+
+	const firstRect = listEl.getBoundingClientRect();
+	const headerEl = document.querySelector('.header');
+	const topOffset = headerEl ? Math.round(headerEl.getBoundingClientRect().bottom + 8) : 60;
+	listEl.style.setProperty('--max-top', `${topOffset}px`);
+
+	maximizePlaceholder = createMaximizePlaceholder(listEl, firstRect);
+	listEl.parentNode.insertBefore(maximizePlaceholder, listEl);
+
+	listEl.classList.add('is-maximized');
+	setMaximizeButtonState(listEl, true);
+	maximizedListEl = listEl;
+
+	const lastRect = listEl.getBoundingClientRect();
+	runFlipTransition(listEl, firstRect, lastRect, 240);
+};
+
+function switchMaximizedList(delta) {
+	if (!maximizedListEl) return;
+	const lists = getOrderedListsForNav();
+	if (lists.length <= 1) return;
+	const curIdx = lists.indexOf(maximizedListEl);
+	if (curIdx === -1) return;
+
+	const nextIdx = (curIdx + delta + lists.length) % lists.length;
+	const nextList = lists[nextIdx];
+	if (!nextList || nextList === maximizedListEl) return;
+
+	// Restore previous silently
+	const prev = maximizedListEl;
+	prev.classList.remove('is-maximized');
+	setMaximizeButtonState(prev, false);
+	if (maximizePlaceholder && maximizePlaceholder.parentNode) {
+		maximizePlaceholder.parentNode.removeChild(maximizePlaceholder);
+	}
+
+	const nextRect = nextList.getBoundingClientRect();
+	const headerEl = document.querySelector('.header');
+	const topOffset = headerEl ? Math.round(headerEl.getBoundingClientRect().bottom + 8) : 60;
+	nextList.style.setProperty('--max-top', `${topOffset}px`);
+
+	maximizePlaceholder = createMaximizePlaceholder(nextList, nextRect);
+	nextList.parentNode.insertBefore(maximizePlaceholder, nextList);
+
+	nextList.classList.add('is-maximized');
+	setMaximizeButtonState(nextList, true);
+	maximizedListEl = nextList;
+
+	// Smooth directional slide-in animation
+	const slideX = delta > 0 ? 56 : -56;
+	nextList.style.transition = 'none';
+	nextList.style.opacity = '0.4';
+	nextList.style.transform = `translateX(${slideX}px)`;
+	nextList.offsetWidth;
+
+	nextList.style.transition = 'transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 220ms ease';
+	nextList.style.opacity = '1';
+	nextList.style.transform = 'translateX(0px)';
+
+	setTimeout(() => {
+		nextList.style.transition = '';
+		nextList.style.transform = '';
+		nextList.style.opacity = '';
+	}, 240);
+}
+
+document.addEventListener('keydown', (e) => {
+	if (!maximizedListEl) return;
+	if (document.querySelector('dialog[open]')) return;
+	if (e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
+
+	if (e.key === 'Escape') {
+		e.preventDefault();
+		window.toggleMaximizeList(maximizedListEl.id.replace('list-', ''));
+	} else if (e.key === 'ArrowRight') {
+		e.preventDefault();
+		switchMaximizedList(1);
+	} else if (e.key === 'ArrowLeft') {
+		e.preventDefault();
+		switchMaximizedList(-1);
+	}
+});
+
 // -----------------------------------------
 // ---- END In-List Card Slot functions ----
 // -----------------------------------------

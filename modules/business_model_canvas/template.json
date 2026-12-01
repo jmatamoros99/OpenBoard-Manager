@@ -252,7 +252,7 @@
             "delay": "0d",
             "workstream_id": ""
           },
-          "content": "<ol><li data-list=\"bullet\"><span class=\"ql-ui\" contenteditable=\"false\"></span><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">What key resources do our revenue streams require?</span></li></ol><p><br></p>"
+          "content": "<p><span style=\"color: rgb(93, 93, 93); background-color: rgb(255, 255, 255);\">What key resources do our revenue streams require?</span></p>"
         }
       ]
     },
