@@ -1,4 +1,5 @@
 __pycache__/
+Backup/
 Boards/*
 !Boards/global_tags.json
 build/
@@ -7,10 +8,12 @@ dist/
 modules/modules.json
 _createInstaller.cmd
 _google_instructions.txt
+_BackupAndLaunchAppServer.cmd
+AGENTS.md
 app.spec
 credentials.json
 Design.txt
 token.json
 
-Backup/
+
 
