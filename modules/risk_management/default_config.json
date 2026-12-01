@@ -1,0 +1,37 @@
+{
+  "objective_weights": {
+    "time_weight": 50,
+    "cost_weight": 50
+  },
+  "cost_currency": "€",
+  "cost_mode": "pct",
+  "project_budget": 100000,
+  "likelihood_levels": [
+    { "level": 1, "key": "very_unlikely", "label": "Very Unlikely", "probability_pct": 10 },
+    { "level": 2, "key": "unlikely",      "label": "Unlikely",      "probability_pct": 30 },
+    { "level": 3, "key": "possible",      "label": "Possible",      "probability_pct": 50 },
+    { "level": 4, "key": "likely",        "label": "Likely",        "probability_pct": 70 },
+    { "level": 5, "key": "very_likely",   "label": "Very Likely",   "probability_pct": 90 }
+  ],
+  "impact_levels": [
+    { "level": 1, "key": "negligible",  "label": "Negligible",  "time_days": 2,  "cost_pct": 2,  "cost_amount": 1000 },
+    { "level": 2, "key": "minor",       "label": "Minor",       "time_days": 5,  "cost_pct": 5,  "cost_amount": 5000 },
+    { "level": 3, "key": "moderate",    "label": "Moderate",    "time_days": 15, "cost_pct": 12, "cost_amount": 15000 },
+    { "level": 4, "key": "significant", "label": "Significant", "time_days": 30, "cost_pct": 25, "cost_amount": 35000 },
+    { "level": 5, "key": "severe",      "label": "Severe",      "time_days": 60, "cost_pct": 45, "cost_amount": 75000 }
+  ],
+  "matrix_tiers": {
+    "5": ["Low Med", "Medium", "Med Hi", "High", "High"],
+    "4": ["Low", "Low Med", "Medium", "Med Hi", "High"],
+    "3": ["Low", "Low Med", "Medium", "Med Hi", "Med Hi"],
+    "2": ["Low", "Low Med", "Low Med", "Medium", "Med Hi"],
+    "1": ["Low", "Low", "Low Med", "Medium", "Medium"]
+  },
+  "tier_colors": {
+    "Low": "#00a651",
+    "Low Med": "#8dc63f",
+    "Medium": "#fff200",
+    "Med Hi": "#f7941d",
+    "High": "#ed1c24"
+  }
+}

@@ -1,0 +1,978 @@
+{
+  "board_meta": {
+    "description": "Risk Register",
+    "display_name": "Risk Register",
+    "methodology": "generic",
+    "palette": {
+      "colors": [
+        "#a2ff20ff",
+        "#fff237ff",
+        "#fe0019ff"
+      ],
+      "gradient": "radial-gradient(at 47% 10%, #a2ff20ff 0%, transparent 91%), radial-gradient(at 16% 70%, #fff237ff 0%, transparent 91%), radial-gradient(at 72% 35%, #fe0019ff 0%, transparent 91%), linear-gradient(0deg, #a2ff20ff, #a2ff20ff)",
+      "palette_name": "custom"
+    }
+  },
+  "lists": [
+    {
+      "meta": {
+        "title": "Technical Risk",
+        "description": "Risks related to architecture, integrations, security, performance, and technical debt.",
+        "order": 0,
+        "collapsed": false
+      },
+      "cards": [
+        {
+          "meta": {
+            "title": "Integration & Third-Party API Instability",
+            "order": 0,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>External APIs, SDKs, or legacy systems may change, throttle, or fail during integration, causing rework.</p>"
+        },
+        {
+          "meta": {
+            "title": "Performance & Scalability Bottlenecks",
+            "order": 1,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>System latency, database locks, or memory usage may degrade under realistic production load.</p>"
+        },
+        {
+          "meta": {
+            "title": "Security Vulnerabilities & Data Exposure",
+            "order": 2,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Misconfigured permissions, unvalidated inputs, or outdated dependencies could expose sensitive data.</p>"
+        },
+        {
+          "meta": {
+            "title": "Data Migration & Integrity Loss",
+            "order": 3,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Schema mismatches or incomplete ETL scripts may corrupt or lose records during migration.</p>"
+        },
+        {
+          "meta": {
+            "title": "Single-Vendor Technology Lock-In",
+            "order": 4,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Heavy reliance on proprietary services may restrict portability or increase long-term switching costs.</p>"
+        }
+      ]
+    },
+    {
+      "meta": {
+        "title": "Schedule & Scope Risk",
+        "description": "Risks affecting timelines, critical path dependencies, estimation accuracy, and scope control.",
+        "order": 1,
+        "collapsed": false
+      },
+      "cards": [
+        {
+          "meta": {
+            "title": "Uncontrolled Scope Creep",
+            "order": 0,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Unapproved feature additions or shifting requirements during execution may delay milestones without budget adjustments.</p>"
+        },
+        {
+          "meta": {
+            "title": "Underestimated Task Complexity",
+            "order": 1,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Key deliverables may take significantly longer than estimated due to hidden edge cases or technical debt.</p>"
+        },
+        {
+          "meta": {
+            "title": "Critical-Path Dependency Delays",
+            "order": 2,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Upstream deliverables, vendor handoffs, or stakeholder sign-offs may slip and block downstream work.</p>"
+        },
+        {
+          "meta": {
+            "title": "Ambiguous Acceptance Criteria",
+            "order": 3,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Unclear definition of done may trigger late-stage rework during QA or user acceptance testing.</p>"
+        },
+        {
+          "meta": {
+            "title": "Compressed Testing & Release Window",
+            "order": 4,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Schedule compression earlier in the project may squeeze QA/validation time before launch.</p>"
+        }
+      ]
+    },
+    {
+      "meta": {
+        "title": "Financial Risk",
+        "description": "Risks impacting project budget, operational costs, vendor pricing, and return on investment.",
+        "order": 2,
+        "collapsed": false
+      },
+      "cards": [
+        {
+          "meta": {
+            "title": "Budget Overrun & Hidden Operational Costs",
+            "order": 0,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Unplanned infrastructure, licensing, or overtime expenses may exceed the approved project budget.</p>"
+        },
+        {
+          "meta": {
+            "title": "Vendor Pricing or Licensing Changes",
+            "order": 1,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Third-party cloud, SaaS, or contractor rates may increase mid-project.</p>"
+        },
+        {
+          "meta": {
+            "title": "Delayed ROI / Value Realization",
+            "order": 2,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Expected cost savings or revenue gains may take longer to materialize than projected in the business case.</p>"
+        },
+        {
+          "meta": {
+            "title": "Unforeseen Rework & Defect Cost",
+            "order": 3,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Late discovery of architectural flaws or compliance gaps may require expensive remediation.</p>"
+        },
+        {
+          "meta": {
+            "title": "Currency or Procurement Delays",
+            "order": 4,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Purchasing approvals, contract negotiations, or FX fluctuations may stall or inflate vendor spend.</p>"
+        }
+      ]
+    },
+    {
+      "meta": {
+        "title": "Resource & Skills Risk",
+        "description": "Risks related to team availability, specialized knowledge, turnover, and competing priorities.",
+        "order": 3,
+        "collapsed": false
+      },
+      "cards": [
+        {
+          "meta": {
+            "title": "Key Person Dependency",
+            "order": 0,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Loss or unavailability of a lead specialist could stall critical work due to undocumented knowledge.</p>"
+        },
+        {
+          "meta": {
+            "title": "Skill Gaps in New Technologies",
+            "order": 1,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Team unfamiliarity with required frameworks or tools may slow velocity and increase defect rates.</p>"
+        },
+        {
+          "meta": {
+            "title": "Competing Priorities & Reallocation",
+            "order": 2,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Shared team members may be pulled onto urgent support or higher-priority initiatives.</p>"
+        },
+        {
+          "meta": {
+            "title": "Onboarding & Ramp-Up Delays",
+            "order": 3,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>New hires or external contractors may take longer than planned to become productive.</p>"
+        },
+        {
+          "meta": {
+            "title": "Team Burnout & Turnover",
+            "order": 4,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Sustained crunch periods may increase attrition and reduce overall delivery quality.</p>"
+        }
+      ]
+    },
+    {
+      "meta": {
+        "title": "Compliance & Legal Risk",
+        "description": "Risks involving regulations, data privacy, intellectual property, licensing, and auditability.",
+        "order": 4,
+        "collapsed": false
+      },
+      "cards": [
+        {
+          "meta": {
+            "title": "Data Privacy & Regulatory Non-Compliance",
+            "order": 0,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Handling of user data may fail to meet GDPR, SOC 2, or industry-specific audit requirements.</p>"
+        },
+        {
+          "meta": {
+            "title": "Third-Party Licensing & IP Conflicts",
+            "order": 1,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Open-source licenses or vendor IP terms may restrict commercial distribution or require legal review.</p>"
+        },
+        {
+          "meta": {
+            "title": "Missing Audit Trail & Documentation",
+            "order": 2,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Insufficient change logs or approval records may delay compliance sign-off before release.</p>"
+        },
+        {
+          "meta": {
+            "title": "Contractual SLA Breach",
+            "order": 3,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Delivery delays or service interruptions may violate customer or partner service-level agreements.</p>"
+        },
+        {
+          "meta": {
+            "title": "Cross-Border Data Residency Issues",
+            "order": 4,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Hosting or transferring data across regions may conflict with local legal mandates.</p>"
+        }
+      ]
+    },
+    {
+      "meta": {
+        "title": "Feasibility Risk",
+        "description": "Risks questioning whether the proposed solution works in real-world technical and user environments.",
+        "order": 5,
+        "collapsed": false
+      },
+      "cards": [
+        {
+          "meta": {
+            "title": "Unvalidated Technical Assumptions",
+            "order": 0,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Core architecture or algorithm choices may prove impractical once tested against real-world data.</p>"
+        },
+        {
+          "meta": {
+            "title": "Environment & Legacy Constraints",
+            "order": 1,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Target deployment environments may lack the compute, network, or OS capabilities assumed in design.</p>"
+        },
+        {
+          "meta": {
+            "title": "Low User Adoption & Workflow Friction",
+            "order": 2,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>End users may resist the new workflow if onboarding is complex or misaligned with daily habits.</p>"
+        },
+        {
+          "meta": {
+            "title": "Insufficient Prototype Validation",
+            "order": 3,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Building full features before validating with users risks delivering a non-viable solution.</p>"
+        },
+        {
+          "meta": {
+            "title": "Hardware or Network Availability Limits",
+            "order": 4,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Offline, low-bandwidth, or constrained client devices may degrade usability.</p>"
+        }
+      ]
+    },
+    {
+      "meta": {
+        "title": "Strategic Risk",
+        "description": "Risks tied to business alignment, market shifts, executive sponsorship, and stakeholder goals.",
+        "order": 6,
+        "collapsed": false
+      },
+      "cards": [
+        {
+          "meta": {
+            "title": "Shifting Business Priorities",
+            "order": 0,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Executive sponsorship or company strategy may pivot, reducing funding or relevance for the project.</p>"
+        },
+        {
+          "meta": {
+            "title": "Market or Competitor Disruption",
+            "order": 1,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>A competitor release or market shift may make planned features obsolete before launch.</p>"
+        },
+        {
+          "meta": {
+            "title": "Stakeholder Misalignment",
+            "order": 2,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Conflicting goals across departments may cause contradictory requirements or stalled decisions.</p>"
+        },
+        {
+          "meta": {
+            "title": "Lack of Clear Product Ownership",
+            "order": 3,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Delayed or fragmented decision-making may leave critical trade-offs unresolved.</p>"
+        },
+        {
+          "meta": {
+            "title": "Dependency on Unconfirmed Partner Strategy",
+            "order": 4,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Strategic assumptions about partner roadmaps may change outside our control.</p>"
+        }
+      ]
+    },
+    {
+      "meta": {
+        "title": "Reputational Risk",
+        "description": "Risks that could harm customer trust, brand credibility, or leadership confidence.",
+        "order": 7,
+        "collapsed": false
+      },
+      "cards": [
+        {
+          "meta": {
+            "title": "Production Outage or Failed Release",
+            "order": 0,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Severe bugs or downtime after launch could damage customer trust and brand credibility.</p>"
+        },
+        {
+          "meta": {
+            "title": "Poor Stakeholder Communication",
+            "order": 1,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Surprise delays or uncommunicated trade-offs may erode confidence among leadership or clients.</p>"
+        },
+        {
+          "meta": {
+            "title": "Data Breach or Privacy Incident",
+            "order": 2,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Public exposure of customer or internal records could trigger lasting reputational and PR damage.</p>"
+        },
+        {
+          "meta": {
+            "title": "Degraded Customer Experience",
+            "order": 3,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Regression in core workflows or UI responsiveness may drive negative reviews and churn.</p>"
+        },
+        {
+          "meta": {
+            "title": "Missed Public Commitment",
+            "order": 4,
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+              "likelihood": "",
+              "impact": "",
+              "time_impact": "",
+              "cost_impact": "",
+              "requires_mitigation": false
+            }
+          },
+          "content": "<p>Failing to hit an externally announced launch date may undermine market credibility.</p>"
+        }
+      ]
+    }
+  ]
+}

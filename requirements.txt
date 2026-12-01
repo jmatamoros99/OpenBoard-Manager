@@ -6,3 +6,5 @@ html2text
 google-api-python-client
 google-auth-httplib2
 google-auth-oauthlib
+python-docx
+python-pptx

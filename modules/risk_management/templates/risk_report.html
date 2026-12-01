@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>{{ board_name }} — OpenBoard</title>
+	<link rel="icon" type="image/png" href="/static/favicon.png">
+	<link rel="stylesheet" href="/static/css/style.css?v=1.1">
+	<style>
+		:root {
+			--bg: #f1f5f9;
+			--panel: #ffffff;
+			--border: #cbd5e1;
+			--text: #0f172a;
+			--muted: #64748b;
+			--accent: #0284c7;
+		}
+		* { box-sizing: border-box; }
+		body {
+			margin: 0;
+			font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+			background: var(--bg);
+			color: var(--text);
+			min-height: 100vh;
+			display: flex;
+			flex-direction: column;
+		}
+		.rr-header {
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+			padding: 10px 18px;
+			background: var(--panel);
+			border-bottom: 1px solid var(--border);
+			gap: 12px;
+			flex-wrap: wrap;
+		}
+		.rr-header-left, .rr-header-actions {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			flex-wrap: wrap;
+		}
+		.rr-btn {
+			padding: 6px 12px;
+			border-radius: 6px;
+			border: 1px solid var(--border);
+			background: #f8fafc;
+			color: var(--text);
+			text-decoration: none;
+			font-size: 0.85em;
+			font-weight: 600;
+			cursor: pointer;
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+		}
+		.rr-btn:hover { background: #e2e8f0; }
+		.rr-container {
+			width: min(1240px, 96vw);
+			margin: 18px auto 32px auto;
+			display: flex;
+			flex-direction: column;
+			gap: 16px;
+		}
+		.rr-toolbar {
+			display: flex;
+			gap: 12px;
+			align-items: center;
+			flex-wrap: wrap;
+			background: var(--panel);
+			padding: 12px 16px;
+			border-radius: 10px;
+			border: 1px solid var(--border);
+		}
+	</style>
+</head>
+<body>
+	<div class="rr-header">
+		<div class="rr-header-left">
+			<a href="/board/{{ board_dir }}" class="rr-btn" title="Back to Project Board">↩️</a>
+			<div>
+				<strong style="font-size: 1.08em;">📈 {{ board_name }}</strong>
+				<div style="font-size: 0.76em; color: var(--muted);">Probabilistic Schedule &amp; Cost Exposure (Acebes et al., 2024)</div>
+			</div>
+		</div>
+		<div class="rr-header-actions">
+			<a href="/modules/risk_management/matrix/{{ board_dir }}" class="rr-btn">📊 Risk Matrix</a>
+			<a href="/modules/risk_management/board/{{ board_dir }}" class="rr-btn">🛡️ Risk Register</a>
+			<button type="button" onclick="openRiskWeightsModal()" class="rr-btn">⚖️ Model Weights</button>
+		</div>
+	</div>
+
+	<div class="rr-container">
+		<div class="rr-toolbar">
+			<label style="font-size:0.84em; font-weight:700;">Iterations:
+				<select id="rsim-iterations" style="padding:5px 8px; border:1px solid var(--border); border-radius:5px; margin-left:4px;">
+					<option value="1000">1,000</option>
+					<option value="3000" selected>3,000</option>
+					<option value="5000">5,000</option>
+				</select>
+			</label>
+			<label style="display:flex; align-items:center; gap:6px; font-size:0.84em; font-weight:600; cursor:pointer;">
+				<input type="checkbox" id="rsim-apply-mitigation" checked>
+				Factor in Mitigation Progress (Residual Risk)
+			</label>
+			<div style="margin-left:auto; display:flex; gap:8px; align-items:center;">
+				<div style="position:relative;">
+					<button type="button" id="rsim-export-btn" onclick="toggleRiskExportMenu(event)" class="rr-btn" title="Export Report">
+						<span>📤</span><span>Export ▾</span>
+					</button>
+					<div id="rsim-export-menu" style="display:none; position:absolute; right:0; top:calc(100% + 4px); background:#fff; border:1px solid var(--border); border-radius:7px; box-shadow:0 8px 20px rgba(0,0,0,0.14); min-width:185px; z-index:20; overflow:hidden;">
+						<button type="button" onclick="exportRiskReport('md')" style="width:100%; text-align:left; padding:8px 12px; border:none; background:#fff; cursor:pointer; font-size:0.82em; display:flex; align-items:center; gap:7px;" onmouseover="this.style.background='#f1f5f9'" onmouseout="this.style.background='#fff'">📝 Markdown (.md)</button>
+						<button type="button" onclick="exportRiskReport('pdf')" style="width:100%; text-align:left; padding:8px 12px; border:none; border-top:1px solid #f1f5f9; background:#fff; cursor:pointer; font-size:0.82em; display:flex; align-items:center; gap:7px;" onmouseover="this.style.background='#f1f5f9'" onmouseout="this.style.background='#fff'">📄 PDF (.pdf)</button>
+						<button type="button" onclick="exportRiskReport('docx')" style="width:100%; text-align:left; padding:8px 12px; border:none; border-top:1px solid #f1f5f9; background:#fff; cursor:pointer; font-size:0.82em; display:flex; align-items:center; gap:7px;" onmouseover="this.style.background='#f1f5f9'" onmouseout="this.style.background='#fff'">📘 Word (.docx)</button>
+						<button type="button" onclick="exportRiskReport('pptx')" style="width:100%; text-align:left; padding:8px 12px; border:none; border-top:1px solid #f1f5f9; background:#fff; cursor:pointer; font-size:0.82em; display:flex; align-items:center; gap:7px;" onmouseover="this.style.background='#f1f5f9'" onmouseout="this.style.background='#fff'">📊 PowerPoint (.pptx)</button>
+					</div>
+				</div>
+				<button type="button" onclick="runRiskSimulation()" style="padding:7px 14px; border:none; background:#0284c7; color:#fff; font-weight:700; border-radius:6px; cursor:pointer; font-size:0.85em;">▶ Run Simulation</button>
+			</div>
+		</div>
+
+		<div id="rsim-results" style="display:flex; flex-direction:column; gap:16px;">
+			<div style="color:var(--muted); font-size:0.9em;">Running simulation...</div>
+		</div>
+	</div>
+
+	{% include 'risk_management/templates/modals.html' %}
+
+	<script>
+		window.APP_CONFIG = {
+			boardDir: "{{ board_dir }}",
+			riskConfig: {{ risk_config | tojson }}
+		};
+	</script>
+	<script src="/static/js/uiFeedback.js?v=1.0"></script>
+	<script src="/modules/risk_management/static/riskWeights.js?v=1.3"></script>
+	<script src="/modules/risk_management/static/riskReport.js?v=1.6"></script>
+</body>
+</html>

@@ -1,0 +1,66 @@
+# Risk Management Module — Architecture & Technical Specification
+
+## 1. Overview
+The **Risk Management** module implements a project-scoped quantitative risk workflow modeled on Acebes et al. (2024, `s41599-024-03180-5`) while keeping day-to-day usage simple:
+- Pre-seeded **Risk Register** (8 risk categories × 5 starter risks = 40 cards) inside `.risk_management/`.
+- Configurable **Model Weights** (Figure 3 semantic-to-numeric Probability %, Time days, Cost % Budget, Currency Amount, and Project Budget anchor with inline recalculation prompts).
+- Interactive **5×5 Risk Matrix** with drag-and-drop classification, full card preview (`#<id>`, rendered HTML, deep-link to register), and shared search/category filtering.
+- **Parent-Board Mitigation Linking** where a linked card's live `progress` drives mitigation status and residual probability.
+- **Monte Carlo Simulation & Criticality Report** (`P50 / P80 / P95` distributions, automated Key Insights, Reading Guide, and Markdown/PDF exports).
+
+---
+
+## 2. Directory Layout
+```
+modules/risk_management/
+├── module.json                  # Manifest & Declarative UI Extensions
+├── module.py                    # Flask Blueprint (/modules/risk_management)
+├── default_config.json          # Default Figure 3 weights, budget, and 5x5 tier map
+├── template.json                # 8 category lists & 40 starter risk cards
+├── Architecture Design.md       # Module specification (this document)
+├── templates/
+│   ├── modals.html              # Model Weights & Criteria modal (#riskWeightsDlg)
+│   ├── risk_matrix.html         # 5x5 Risk Matrix, Unassigned drawer & Detail modal
+│   └── risk_report.html         # Dedicated Monte Carlo Simulation & Criticality Report page
+└── static/
+    ├── riskWeights.js           # Weights modal controller & inline budget/cost recalculation
+    ├── riskMatrix.js            # Matrix renderer, drag-drop & mitigation linking
+    ├── riskRegisterExport.js    # Risk Register Export modal, PDF print & Canvas PNG renderer
+    └── riskReport.js            # Monte Carlo simulation, insights, reading guide & MD/PDF/DOCX/PPTX export
+```
+
+---
+
+## 3. Board Data Encapsulation
+All module data is confined inside `/Boards/<board_dir>/.risk_management/`:
+- `.board_metadata.md` — Sub-board metadata (`id`, `display_name`).
+- `risk_config.json` — `project_budget`, `cost_currency`, `cost_mode` (`pct` | `amount`), `objective_weights`, `likelihood_levels`, `impact_levels`, and `matrix_tiers`.
+- `<Category>-<id>/*.md` — Risk cards storing `risk` metadata (`likelihood`, `impact`, `time_impact`, `cost_impact`, `response_strategy` (`accept` | `mitigate` | `transfer` | `avoid`), `requires_mitigation`, `mitigation_link`) in YAML frontmatter.
+
+---
+
+## 4. Routes & API Endpoints
+- `GET /modules/risk_management/board/<board_dir>` and `/board/<board_dir>/card/<card_id>`: Auto-seeds `.risk_management/` on first visit and renders `board.html`.
+- `GET /modules/risk_management/matrix/<board_dir>`: Renders the 5×5 Risk Matrix (`risk_matrix.html`).
+- `GET /modules/risk_management/report/<board_dir>`: Renders the dedicated Monte Carlo Simulation & Criticality Report page (`risk_report.html`).
+- `GET / POST /modules/risk_management/api/config/<board_dir>`: Reads, updates, or resets `risk_config.json`.
+- `POST /modules/risk_management/api/card/classify`: Updates risk classification and `requires_mitigation` in card frontmatter.
+- `GET /modules/risk_management/api/parent_lists/<board_dir>`: Lists parent-board lists and cards for mitigation linking.
+- `POST /modules/risk_management/api/mitigation/create` & `/api/mitigation/unlink`: Creates/links or unlinks parent-board mitigation cards.
+- `POST /modules/risk_management/api/simulate/<board_dir>`: Runs Monte Carlo simulation (`200–10,000` iterations) and returns `P50/P80/P95` stats and criticality rankings.
+- `POST /modules/risk_management/api/report/export/<board_dir>`: Generates native editable Word (`.docx`) and PowerPoint (`.pptx`) reports with native tables, charts, and clickable risk card hyperlinks.
+- `GET /modules/risk_management/api/register/export_data/<board_dir>` & `POST /modules/risk_management/api/register/export/<board_dir>`: Exports Risk Register sections (Summary, Risk Matrix, Assigned Risks, Mitigation Cards, Unassigned Risks) to `.md`, `.docx`, `.pptx`, and frontend `.pdf`/`.png`.
+
+---
+
+## 5. UI Extension Declarations
+- `board_header_actions`: `🛡️ Risk Register` (link), `📊 Risk Matrix` (link), `📈 Risk Report` (link), `⚖️ Risk Model Weights` (modal).
+- `board_menu`: `🛡️ Risk Register` link.
+- `modals`: `risk_management/templates/modals.html`.
+- `scripts`: `/modules/risk_management/static/riskWeights.js`.
+
+---
+
+## 6. Security Controls
+- All board, list, card, and config paths are validated via `is_safe_path()` and `os.path.basename()`.
+- Untrusted card titles, categories, and IDs are HTML-escaped (`escHtml()`) before DOM interpolation or PDF export.

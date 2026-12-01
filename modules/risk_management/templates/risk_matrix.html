@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>{{ board_name }}</title>
+	<link rel="icon" type="image/png" href="/static/favicon.png">
+	<style>
+		:root {
+			--bg: #f1f5f9;
+			--panel: #ffffff;
+			--border: #cbd5e1;
+			--text: #0f172a;
+			--muted: #64748b;
+			--accent: #0079bf;
+		}
+		* { box-sizing: border-box; }
+		html, body {
+			margin: 0;
+			padding: 0;
+			height: 100%;
+			font-family: Arial, sans-serif;
+			background: var(--bg);
+			color: var(--text);
+			display: flex;
+			flex-direction: column;
+			overflow: hidden;
+		}
+		.rm-header {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			padding: 10px 18px;
+			background: #fff;
+			border-bottom: 1px solid var(--border);
+			gap: 12px;
+			flex-shrink: 0;
+		}
+		.rm-header-left { display: flex; align-items: center; gap: 12px; }
+		.rm-header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+		.rm-btn {
+			padding: 6px 12px;
+			border-radius: 6px;
+			border: 1px solid var(--border);
+			background: #fff;
+			color: var(--text);
+			font-size: 0.85em;
+			font-weight: 600;
+			text-decoration: none;
+			cursor: pointer;
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+		}
+		.rm-btn:hover { background: #f8fafc; border-color: #94a3b8; }
+		.rm-kpi-bar {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 10px;
+			padding: 10px 18px;
+			background: #fff;
+			border-bottom: 1px solid #e2e8f0;
+			flex-shrink: 0;
+		}
+		.rm-kpi {
+			background: #f8fafc;
+			border: 1px solid #e2e8f0;
+			border-radius: 8px;
+			padding: 6px 12px;
+			display: flex;
+			align-items: baseline;
+			gap: 6px;
+			font-size: 0.82em;
+		}
+		.rm-kpi strong { font-size: 1.15em; }
+		.rm-workspace {
+			flex: 1;
+			min-height: 0;
+			display: grid;
+			grid-template-columns: 1fr 330px;
+			gap: 12px;
+			padding: 12px 18px;
+			overflow: hidden;
+		}
+		@media (max-width: 980px) {
+			.rm-workspace { grid-template-columns: 1fr; overflow-y: auto; }
+		}
+		.rm-matrix-panel {
+			background: var(--panel);
+			border: 1px solid var(--border);
+			border-radius: 10px;
+			padding: 14px;
+			display: flex;
+			flex-direction: column;
+			min-height: 0;
+			overflow: auto;
+		}
+		.rm-matrix-grid {
+			display: grid;
+			grid-template-columns: 110px repeat(5, minmax(120px, 1fr));
+			grid-template-rows: 48px repeat(5, minmax(95px, 1fr));
+			gap: 4px;
+			flex: 1;
+			min-height: 520px;
+		}
+		.rm-axis-corner {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			font-size: 0.72em;
+			font-weight: 700;
+			color: var(--muted);
+			text-align: center;
+		}
+		.rm-col-header {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			font-size: 0.8em;
+			font-weight: 700;
+			background: #f8fafc;
+			border: 1px solid #e2e8f0;
+			border-radius: 6px;
+			padding: 4px;
+			text-align: center;
+		}
+		.rm-col-header small { color: var(--muted); font-weight: normal; font-size: 0.85em; }
+		.rm-row-header {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			font-size: 0.78em;
+			font-weight: 700;
+			background: #f8fafc;
+			border: 1px solid #e2e8f0;
+			border-radius: 6px;
+			padding: 4px;
+			text-align: center;
+		}
+		.rm-row-header small { color: var(--muted); font-weight: normal; font-size: 0.85em; }
+		.rm-cell {
+			border-radius: 6px;
+			border: 1px solid rgba(0,0,0,0.12);
+			padding: 5px;
+			display: flex;
+			flex-direction: column;
+			gap: 4px;
+			overflow-y: auto;
+			position: relative;
+			transition: box-shadow 0.15s ease, transform 0.1s ease;
+		}
+		.rm-cell.drag-over {
+			box-shadow: inset 0 0 0 3px #0f172a;
+			transform: scale(0.99);
+		}
+		.rm-cell-tier {
+			font-size: 0.68em;
+			font-weight: 800;
+			text-transform: uppercase;
+			opacity: 0.85;
+			pointer-events: none;
+			display: flex;
+			justify-content: space-between;
+		}
+		.rm-chip {
+			background: rgba(255, 255, 255, 0.94);
+			border: 1px solid rgba(15, 23, 42, 0.15);
+			border-radius: 5px;
+			padding: 5px 7px;
+			font-size: 0.76em;
+			cursor: grab;
+			box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+			display: flex;
+			flex-direction: column;
+			gap: 3px;
+		}
+		.rm-chip:hover { border-color: var(--accent); box-shadow: 0 2px 6px rgba(0,0,0,0.14); }
+		.rm-chip-title { font-weight: 700; line-height: 1.25; color: #0f172a; }
+		.rm-chip-meta {
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+			font-size: 0.85em;
+			color: var(--muted);
+			gap: 4px;
+		}
+		.rm-score-pill {
+			background: #0f172a;
+			color: #fff;
+			border-radius: 4px;
+			padding: 1px 5px;
+			font-weight: 700;
+			font-size: 0.88em;
+		}
+		.rm-unassigned-panel {
+			background: var(--panel);
+			border: 1px solid var(--border);
+			border-radius: 10px;
+			padding: 12px;
+			display: flex;
+			flex-direction: column;
+			gap: 10px;
+			min-height: 0;
+		}
+		.rm-unassigned-list {
+			flex: 1;
+			overflow-y: auto;
+			display: flex;
+			flex-direction: column;
+			gap: 7px;
+			padding: 4px;
+			border: 2px dashed transparent;
+			border-radius: 8px;
+		}
+		.rm-unassigned-list.drag-over {
+			border-color: var(--accent);
+			background: #f0f9ff;
+		}
+	</style>
+</head>
+<body>
+	<div class="rm-header">
+		<div class="rm-header-left">
+			<a href="/board/{{ board_dir }}" class="rm-btn" title="Back to Project Board">↩️</a>
+			<strong style="font-size: 1.08em;">{{ board_name }}</strong>
+		</div>
+		<div class="rm-header-actions">
+			<a href="/modules/risk_management/board/{{ board_dir }}" class="rm-btn">🛡️ Risk Register</a>
+			<button type="button" onclick="openRiskRegisterExportModal()" class="rm-btn">📤 Risk Register Export</button>
+			<a href="/modules/risk_management/report/{{ board_dir }}" class="rm-btn">📈 Risk Report</a>
+			<button type="button" onclick="openRiskWeightsModal()" class="rm-btn">⚖️ Model Weights</button>
+		</div>
+	</div>
+
+	<div class="rm-kpi-bar" id="rm-kpi-bar"></div>
+
+	<div class="rm-workspace">
+		<div class="rm-matrix-panel">
+			<div class="rm-matrix-grid" id="rm-matrix-grid"></div>
+		</div>
+
+		<div class="rm-unassigned-panel">
+			<div style="display:flex; justify-content:space-between; align-items:center;">
+				<strong style="font-size:0.95em;">📥 Unassigned Risks (<span id="rm-unassigned-count">0</span>)</strong>
+			</div>
+			<input type="text" id="rm-search-input" placeholder="Search risks..." oninput="applyRiskFilters()"
+				   style="width:100%; padding:6px 10px; border:1px solid var(--border); border-radius:6px; font-size:0.85em;">
+			<select id="rm-cat-filter" onchange="applyRiskFilters()"
+					style="width:100%; padding:6px 10px; border:1px solid var(--border); border-radius:6px; font-size:0.85em;">
+				<option value="">All Categories</option>
+			</select>
+			<div class="rm-unassigned-list" id="rm-unassigned-list"></div>
+		</div>
+	</div>
+
+	<!-- Risk Card Preview & Mitigation Modal -->
+	<dialog id="riskCardDetailDlg" style="width: min(680px, 95vw); border-radius: 10px; border: 1px solid var(--border); padding: 0; box-shadow: 0 18px 45px rgba(0,0,0,0.25); overflow: hidden;">
+		<div style="display:flex; justify-content:space-between; align-items:center; padding: 14px 18px; border-bottom: 1px solid var(--border); background: #f8fafc; gap: 10px;">
+			<div style="display:flex; align-items:center; gap:8px; min-width:0;">
+				<span id="rcd-card-id" style="font-size:0.78em; font-weight:700; color:var(--muted); background:#e2e8f0; padding:2px 7px; border-radius:4px; flex-shrink:0;">#000000</span>
+				<strong id="rcd-title" style="font-size:1.02em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Risk Details</strong>
+			</div>
+			<div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+				<a id="rcd-open-register" href="/modules/risk_management/board/{{ board_dir }}" class="rm-btn" style="padding:4px 9px; font-size:0.78em;" title="Open in Risk Register">Edit in Register ↗</a>
+				<button type="button" onclick="document.getElementById('riskCardDetailDlg').close()" style="background:none; border:none; font-size:1.2em; cursor:pointer;">✕</button>
+			</div>
+		</div>
+		<div style="padding: 16px 18px; display:flex; flex-direction:column; gap:12px; max-height: 78vh; overflow-y: auto;">
+			<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+				<div id="rcd-category" style="font-size:0.8em; font-weight:700; color:var(--accent);"></div>
+				<div id="rcd-deploy-hint" style="display:none; font-size:0.78em; color:#0369a1; background:#f0f9ff; border:1px solid #bae6fd; padding:4px 10px; border-radius:6px;">
+					💡 Drag this risk onto a cell in the 5×5 matrix to classify and include it in calculations.
+				</div>
+			</div>
+			<div id="rcd-desc" class="ql-snow-view" style="font-size:0.92em; color:#1e293b; background:#fff; padding:14px 16px; border-radius:8px; border:1px solid #cbd5e1; min-height:180px; max-height:48vh; overflow-y:auto; line-height:1.5;"></div>
+			<div style="display:flex; flex-direction:column; gap:6px; padding-top:4px; border-top:1px solid #e2e8f0;">
+				<div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+					<label for="rcd-response-strategy" style="font-size:0.86em; font-weight:700;">Risk Response</label>
+					<select id="rcd-response-strategy" onchange="onResponseStrategyChange()" style="flex:1; max-width:260px; padding:6px 8px; border:1px solid var(--border); border-radius:6px; font-size:0.86em; font-weight:600;">
+						<option value="accept">Accept (Default — Count 100%)</option>
+						<option value="mitigate">Mitigate (Requires Risk Mitigation Card)</option>
+						<option value="transfer">Transfer (Requires Risk Transfer Card)</option>
+						<option value="avoid">Avoid (Requires Risk Avoid Card)</option>
+					</select>
+				</div>
+				<div id="rcd-strategy-desc" style="font-size:0.78em; color:#334155; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:7px 10px; line-height:1.4;"></div>
+			</div>
+			<div id="rcd-mitigation-box" style="display:none; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:12px; flex-direction:column; gap:8px;">
+				<div id="rcd-mit-linked" style="display:none; flex-direction:column; gap:6px;">
+					<div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+						<strong id="rcd-mit-title" style="font-size:0.86em; color:#0f172a;">Linked Card</strong>
+						<span id="rcd-mit-status" style="font-size:0.75em; font-weight:700; padding:2px 7px; border-radius:999px; background:#e2e8f0;">Planned · 0%</span>
+					</div>
+					<div style="width:100%; height:7px; background:#e2e8f0; border-radius:999px; overflow:hidden;">
+						<div id="rcd-mit-bar" style="height:100%; width:0%; background:#16a34a; transition:width 0.2s;"></div>
+					</div>
+					<div style="display:flex; justify-content:space-between; align-items:center; font-size:0.78em; color:var(--muted);">
+						<span id="rcd-mit-list">List: —</span>
+						<div style="display:flex; gap:8px;">
+							<a id="rcd-mit-open" href="/board/{{ board_dir }}" class="rm-btn" style="padding:3px 8px; font-size:0.9em;">Open on Board ↗</a>
+							<button type="button" onclick="unlinkMitigationCard()" style="padding:3px 8px; border:1px solid #fecaca; background:#fef2f2; color:#dc2626; border-radius:5px; cursor:pointer;">Unlink</button>
+						</div>
+					</div>
+				</div>
+				<div id="rcd-mit-create" style="display:flex; flex-direction:column; gap:8px;">
+					<div id="rcd-mit-create-heading" style="font-size:0.8em; font-weight:700; color:#334155;">Create Linked Action Card on Project Board</div>
+					<div style="display:grid; grid-template-columns: 1fr 1.4fr; gap:8px;">
+						<select id="rcd-mit-target-list" style="padding:6px; border:1px solid var(--border); border-radius:5px; font-size:0.82em;"></select>
+						<input type="text" id="rcd-mit-new-title" placeholder="Mitigation card title..." style="padding:6px 8px; border:1px solid var(--border); border-radius:5px; font-size:0.82em;">
+					</div>
+					<div style="display:flex; flex-direction:column; gap:6px;">
+						<input type="text" id="rcd-mit-existing-search" placeholder="Search existing board cards by title, list, or #id..." oninput="filterExistingMitigationCards()" style="width:100%; padding:5px 8px; border:1px solid var(--border); border-radius:5px; font-size:0.78em;">
+						<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+							<select id="rcd-mit-existing" style="flex:1; min-width:180px; padding:5px; border:1px solid var(--border); border-radius:5px; font-size:0.78em;">
+								<option value="">Or link existing board card...</option>
+							</select>
+							<button type="button" onclick="createOrLinkMitigation()" style="padding:6px 12px; border:none; background:#0284c7; color:#fff; font-weight:700; border-radius:6px; cursor:pointer; font-size:0.82em;">+ Create / Link Mitigation</button>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+		<div style="padding: 12px 18px; border-top: 1px solid var(--border); display:flex; justify-content:space-between; background:#fff;">
+			<button type="button" id="rcd-unassign-btn" onclick="clearRiskClassification()" style="padding:7px 12px; border:1px solid #fecaca; background:#fef2f2; color:#dc2626; border-radius:6px; cursor:pointer; font-size:0.84em;">Unassign</button>
+			<div style="display:flex; gap:8px;">
+				<button type="button" onclick="document.getElementById('riskCardDetailDlg').close()" style="padding:7px 14px; border:1px solid var(--border); background:#f1f5f9; border-radius:6px; cursor:pointer;">Cancel</button>
+				<button type="button" onclick="saveRiskCardDetail()" style="padding:7px 16px; border:none; background:#28a745; color:#fff; font-weight:bold; border-radius:6px; cursor:pointer;">Save</button>
+			</div>
+		</div>
+	</dialog>
+
+	{% include 'risk_management/templates/modals.html' %}
+
+	<!-- Risk Register Export Modal -->
+	<dialog id="riskRegisterExportDlg" style="width: min(500px, 94vw); border-radius: 10px; border: 1px solid var(--border); padding: 0; box-shadow: 0 18px 45px rgba(0,0,0,0.25); overflow: hidden;">
+		<div style="display:flex; justify-content:space-between; align-items:center; padding: 14px 18px; border-bottom: 1px solid var(--border); background: #f8fafc;">
+			<strong style="font-size:1.02em;">📤 Risk Register Export</strong>
+			<button type="button" onclick="document.getElementById('riskRegisterExportDlg').close()" style="background:none; border:none; font-size:1.2em; cursor:pointer;">✕</button>
+		</div>
+		<div style="padding: 16px 18px; display:flex; flex-direction:column; gap:14px;">
+			<div>
+				<div style="font-size:0.84em; font-weight:700; margin-bottom:8px; color:#334155;">Select sections to include:</div>
+				<div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; font-size:0.86em;">
+					<label style="display:flex; align-items:center; gap:7px; cursor:pointer;"><input type="checkbox" class="rre-sec" value="summary" checked onchange="syncRegisterPngState()"> Summary</label>
+					<label style="display:flex; align-items:center; gap:7px; cursor:pointer;"><input type="checkbox" class="rre-sec" value="matrix" checked onchange="syncRegisterPngState()"> Risk Matrix</label>
+					<label style="display:flex; align-items:center; gap:7px; cursor:pointer;"><input type="checkbox" class="rre-sec" value="assigned" checked> Assigned Risks</label>
+					<label style="display:flex; align-items:center; gap:7px; cursor:pointer;"><input type="checkbox" class="rre-sec" value="mitigation" checked> Mitigation Cards</label>
+					<label style="display:flex; align-items:center; gap:7px; cursor:pointer;"><input type="checkbox" class="rre-sec" value="unassigned" checked> Unassigned Risks</label>
+				</div>
+			</div>
+			<div style="border-top: 1px solid #e2e8f0; padding-top: 12px;">
+				<div style="font-size:0.84em; font-weight:700; margin-bottom:8px; color:#334155;">Download format:</div>
+				<div style="display:flex; flex-wrap:wrap; gap:8px;">
+					<button type="button" onclick="exportRiskRegister('md')" class="rm-btn">📝 Markdown (.md)</button>
+					<button type="button" onclick="exportRiskRegister('pdf')" class="rm-btn">📄 PDF (.pdf)</button>
+					<button type="button" onclick="exportRiskRegister('docx')" class="rm-btn">📘 Word (.docx)</button>
+					<button type="button" onclick="exportRiskRegister('pptx')" class="rm-btn">📊 PowerPoint (.pptx)</button>
+					<button type="button" id="rre-png-btn" onclick="exportRiskRegister('png')" class="rm-btn" title="PNG exports Summary and/or Risk Matrix">🖼️ PNG (.png)</button>
+				</div>
+				<div style="font-size:0.75em; color:var(--muted); margin-top:6px;">Note: PNG exports <strong>Summary</strong> and/or <strong>Risk Matrix</strong> only.</div>
+			</div>
+		</div>
+	</dialog>
+
+	<script>
+		window.APP_CONFIG = {
+			boardDir: "{{ board_dir }}",
+			riskConfig: {{ risk_config | tojson }},
+			riskCards: {{ risk_cards | tojson }}
+		};
+	</script>
+	<script src="/static/js/uiFeedback.js?v=1.0"></script>
+	<script src="/modules/risk_management/static/riskWeights.js?v=1.3"></script>
+	<script src="/modules/risk_management/static/riskMatrix.js?v=2.4"></script>
+	<script src="/modules/risk_management/static/riskRegisterExport.js?v=1.0"></script>
+</body>
+</html>

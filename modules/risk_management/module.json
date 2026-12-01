@@ -1,0 +1,74 @@
+{
+  "id": "risk_management",
+  "name": "Risk Management",
+  "description": "Quantitative project risk register, configurable Figure 3 model weights, 5x5 matrix, Monte Carlo simulation, and mitigation tracking.",
+  "icon": "🛡️",
+  "button_text": "Open Risk Register",
+  "target_url": "/modules/risk_management/board/{board_dir}",
+  "version": "1.0.0",
+  "author": "OpenBoard Team",
+  "min_ob_version": "1.0.0",
+  "scope": "board",
+  "ui_extensions": {
+    "scripts": [
+      "/modules/risk_management/static/riskWeights.js"
+    ],
+    "styles": [],
+    "modals": [
+      "risk_management/templates/modals.html"
+    ],
+    "card_properties": [],
+    "buttons": [
+      {
+        "id": "btn_risk_register_view",
+        "slot": "board_header_actions",
+        "label": "Risk Register",
+        "icon": "🛡️",
+        "action_type": "link",
+        "url_template": "/modules/risk_management/board/{board_dir}",
+        "class": "header-btn",
+        "order": 50
+      },
+      {
+        "id": "btn_risk_matrix_view",
+        "slot": "board_header_actions",
+        "label": "Risk Matrix",
+        "icon": "📊",
+        "action_type": "link",
+        "url_template": "/modules/risk_management/matrix/{board_dir}",
+        "class": "header-btn",
+        "order": 52
+      },
+      {
+        "id": "btn_risk_report_view",
+        "slot": "board_header_actions",
+        "label": "Risk Report",
+        "icon": "📈",
+        "action_type": "link",
+        "url_template": "/modules/risk_management/report/{board_dir}",
+        "class": "header-btn",
+        "order": 54
+      },
+      {
+        "id": "btn_risk_weights_tool",
+        "slot": "board_header_actions",
+        "label": "Risk Model Weights",
+        "icon": "⚖️",
+        "action_type": "modal",
+        "onclick": "openRiskWeightsModal()",
+        "target_modal_id": "riskWeightsDlg",
+        "order": 30
+      },
+      {
+        "id": "menu_risk_register_link",
+        "slot": "board_menu",
+        "label": "Risk Register",
+        "icon": "🛡️",
+        "action_type": "link",
+        "url_template": "/modules/risk_management/board/{board_dir}",
+        "order": 35
+      }
+    ]
+  },
+  "dependencies": []
+}
