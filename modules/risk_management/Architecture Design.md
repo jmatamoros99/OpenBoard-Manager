@@ -6,7 +6,10 @@ The **Risk Management** module implements a project-scoped quantitative risk wor
 - Configurable **Model Weights** (Figure 3 semantic-to-numeric Probability %, Time days, Cost % Budget, Currency Amount, and Project Budget anchor with inline recalculation prompts).
 - Interactive **5×5 Risk Matrix** with drag-and-drop classification, full card preview (`#<id>`, rendered HTML, deep-link to register), and shared search/category filtering.
 - **Parent-Board Mitigation Linking** where a linked card's live `progress` drives mitigation status and residual probability.
-- **Monte Carlo Simulation & Criticality Report** (`P50 / P80 / P95` distributions, automated Key Insights, Reading Guide, and Markdown/PDF exports).
+- **Monte Carlo Simulation & Criticality Report** (`P50 / P80 / P95` distributions, automated Key Insights, Reading Guide, and Markdown/PDF/DOCX/PPTX exports).
+
+### Methodology Citation
+> Acebes, F., González-Varona, J. M., López-Paredes, A., & Pajares, J. (2024). *Beyond probability-impact matrices in project risk management: A quantitative methodology for risk prioritisation*. Humanities and Social Sciences Communications, 11(1), 670. https://doi.org/10.1057/s41599-024-03180-5 (ISSN 2662-9992)
 
 ---
 
