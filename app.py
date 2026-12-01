@@ -21,9 +21,9 @@ import html2text
 # Attachments
 from flask import send_from_directory
 # Google Auth
-import gcal_sync
+from core import gcal_sync
 # Modular Plugin Framework
-import module_manager
+from core import module_manager
 from jinja2 import ChoiceLoader, FileSystemLoader
 
 # Refined html2text config to strictly remove list padding
@@ -2298,7 +2298,7 @@ except Exception as e:
 # ---------------------------------------------
 # ---- START Backup & Restore Endpoints -------
 # ---------------------------------------------
-import backup_manager
+from core import backup_manager
 
 @app.route('/api/backup/config', methods=['GET'])
 def get_backup_config():
