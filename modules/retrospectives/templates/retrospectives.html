@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>{{ board_name }} — OpenBoard</title>
+	<link rel="icon" type="image/png" href="/static/favicon.png">
+	<link rel="stylesheet" href="/static/css/style.css?v=1.1">
+	<style>
+		:root {
+			--bg: #f1f5f9;
+			--panel: #ffffff;
+			--border: #cbd5e1;
+			--text: #0f172a;
+			--muted: #64748b;
+			--accent: #0284c7;
+		}
+		* { box-sizing: border-box; }
+		body {
+			margin: 0;
+			font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+			background: var(--bg);
+			color: var(--text);
+			height: 100vh;
+			display: flex;
+			flex-direction: column;
+			overflow: hidden;
+		}
+		.rb-header {
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+			padding: 10px 18px;
+			background: var(--panel);
+			border-bottom: 1px solid var(--border);
+			gap: 10px;
+			flex-wrap: wrap;
+		}
+		.rb-header-group {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			flex-wrap: wrap;
+		}
+		.rb-btn {
+			padding: 6px 11px;
+			border-radius: 6px;
+			border: 1px solid var(--border);
+			background: #f8fafc;
+			color: var(--text);
+			text-decoration: none;
+			font-size: 0.84em;
+			font-weight: 600;
+			cursor: pointer;
+			display: inline-flex;
+			align-items: center;
+			gap: 5px;
+		}
+		.rb-btn:hover:not(:disabled) { background: #e2e8f0; }
+		.rb-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+		.rb-pill {
+			padding: 4px 10px;
+			border-radius: 999px;
+			font-size: 0.78em;
+			font-weight: 700;
+			border: 1px solid var(--border);
+			background: #f8fafc;
+		}
+		.rb-inline-bar {
+			background: #fff;
+			border-bottom: 1px solid var(--border);
+			padding: 10px 18px;
+			display: none;
+			align-items: center;
+			gap: 10px;
+			flex-wrap: wrap;
+			font-size: 0.86em;
+		}
+		.rb-canvas {
+			flex: 1;
+			padding: 16px 18px;
+			overflow: auto;
+			display: flex;
+			flex-direction: column;
+		}
+		.rb-areas-grid {
+			flex: 1;
+			display: grid;
+			gap: 14px;
+			min-height: 0;
+		}
+		.rb-area {
+			border-radius: 10px;
+			border: 2px solid var(--border);
+			display: flex;
+			flex-direction: column;
+			min-height: 300px;
+			overflow: hidden;
+		}
+		.rb-area-hdr {
+			padding: 10px 14px;
+			border-bottom: 1px solid rgba(0,0,0,0.08);
+			display: flex;
+			justify-content: space-between;
+			align-items: flex-start;
+			gap: 8px;
+		}
+		.rb-area-body {
+			flex: 1;
+			padding: 10px;
+			overflow-y: auto;
+			display: flex;
+			flex-direction: column;
+			gap: 8px;
+		}
+		.rb-blank {
+			flex: 1;
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			color: var(--muted);
+			background: var(--panel);
+			border: 2px dashed var(--border);
+			border-radius: 12px;
+			padding: 32px;
+			text-align: center;
+			gap: 12px;
+		}
+		.rb-card {
+			background: #ffffff;
+			border: 1px solid rgba(15, 23, 42, 0.12);
+			border-radius: 8px;
+			padding: 10px 12px;
+			box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+			display: flex;
+			flex-direction: column;
+			gap: 6px;
+		}
+		.rb-card-top {
+			display: flex;
+			justify-content: space-between;
+			align-items: flex-start;
+			gap: 8px;
+		}
+		.rb-card-title { font-weight: 700; font-size: 0.9em; color: #0f172a; line-height: 1.3; }
+		.rb-card-body { font-size: 0.8em; color: #475569; line-height: 1.35; white-space: pre-wrap; }
+		.rb-card-foot {
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+			gap: 6px;
+			flex-wrap: wrap;
+			margin-top: 2px;
+		}
+		.rb-vote-bar { display: inline-flex; align-items: center; gap: 4px; }
+		.rb-vote-btn {
+			padding: 2px 7px;
+			border: 1px solid var(--border);
+			background: #f8fafc;
+			border-radius: 4px;
+			font-size: 0.78em;
+			font-weight: 700;
+			cursor: pointer;
+		}
+		.rb-vote-btn:hover:not(:disabled) { background: #e2e8f0; }
+		.rb-vote-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+		.rb-vote-count {
+			padding: 2px 8px;
+			border-radius: 999px;
+			background: #0f172a;
+			color: #fff;
+			font-size: 0.78em;
+			font-weight: 700;
+			cursor: pointer;
+			border: none;
+		}
+		.rb-vote-count:hover { background: #0284c7; }
+		.rb-add-box {
+			padding: 10px;
+			border-top: 1px solid rgba(0,0,0,0.08);
+			background: rgba(255,255,255,0.75);
+			display: flex;
+			flex-direction: column;
+			gap: 6px;
+		}
+		.rb-voter-circle {
+			width: 66px;
+			height: 66px;
+			border-radius: 50%;
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			color: #fff;
+			font-weight: 700;
+			font-size: 0.74em;
+			text-align: center;
+			padding: 4px;
+			box-shadow: 0 2px 6px rgba(0,0,0,0.14);
+			word-break: break-word;
+			line-height: 1.15;
+		}
+	</style>
+</head>
+<body>
+	<div class="rb-header">
+		<div class="rb-header-group">
+			<a href="/board/{{ board_dir }}" class="rb-btn" title="Back to Project Board">↩️</a>
+			<strong style="font-size: 1.05em;">🔄 {{ board_name }}</strong>
+			<div class="rb-header-group" style="margin-left:6px;">
+				<button type="button" id="rb-prev-btn" class="rb-btn" onclick="stepRetroSession(-1)" title="Previous Retrospective">◀</button>
+				<select id="rb-session-select" onchange="switchRetroSession(this.value)" style="padding:5px 9px; border:1px solid var(--border); border-radius:6px; font-size:0.84em; font-weight:600; min-width:150px;"></select>
+				<button type="button" id="rb-next-btn" class="rb-btn" onclick="stepRetroSession(1)" title="Next Retrospective">▶</button>
+				<button type="button" id="rb-new-btn" class="rb-btn" onclick="openNewRetroPanel()" title="New Retrospective" style="background:#0284c7; color:#fff; border-color:#0284c7;">＋ New</button>
+			</div>
+		</div>
+
+		<div class="rb-header-group">
+			<span id="rb-owner-pill" class="rb-pill" style="display:none;">👑 Owner: —</span>
+			<span id="rb-status-pill" class="rb-pill" style="display:none;">🔒 Locked</span>
+			<button type="button" id="rb-toggle-status-btn" class="rb-btn" style="display:none;" onclick="toggleRetroStatus()">🚀 Launch</button>
+			<span id="rb-votes-left-pill" class="rb-pill" style="display:none;">🗳️ Votes: —</span>
+			<button type="button" id="rb-user-pill" class="rb-btn" onclick="showIdentityPrompt(true)" title="Change your name" style="border-radius:999px; font-size:0.78em;">👤 —</button>
+			<button type="button" id="rb-settings-btn" class="rb-btn" onclick="openRetroSettingsModal()">⚙️ Settings</button>
+		</div>
+	</div>
+
+	<!-- Inline Name Confirmation Banner -->
+	<div id="rb-identity-bar" class="rb-inline-bar" style="background:#eff6ff; border-color:#bfdbfe;">
+		<strong>👋 Confirm your name to enter this retrospective:</strong>
+		<input type="text" id="rb-identity-input" placeholder="Enter your name..." style="padding:5px 10px; border:1px solid #93c5fd; border-radius:6px; font-size:0.95em; width:210px;">
+		<button type="button" onclick="confirmRetroIdentity()" style="padding:6px 14px; border:none; background:#0284c7; color:#fff; font-weight:700; border-radius:6px; cursor:pointer;">Confirm &amp; Enter</button>
+	</div>
+
+	<!-- Inline New Retrospective Creation Bar -->
+	<div id="rb-new-session-bar" class="rb-inline-bar" style="background:#f0fdf4; border-color:#bbf7d0;">
+		<strong>🆕 New Retrospective Name:</strong>
+		<input type="text" id="rb-new-session-name" oninput="validateNewSessionName()" style="padding:5px 10px; border:1px solid #86efac; border-radius:6px; font-size:0.95em; width:220px;">
+		<span id="rb-new-session-warn" style="color:#dc2626; font-weight:600; display:none;"></span>
+		<button type="button" id="rb-create-session-btn" onclick="createNewRetroSession()" style="padding:6px 14px; border:none; background:#16a34a; color:#fff; font-weight:700; border-radius:6px; cursor:pointer;">Create</button>
+		<button type="button" onclick="document.getElementById('rb-new-session-bar').style.display='none'" class="rb-btn">Cancel</button>
+	</div>
+
+	<!-- Inline Notification Banner for Newly Created Sessions -->
+	<div id="rb-new-notify-bar" class="rb-inline-bar" style="background:#fefce8; border-color:#fde047;">
+		<span id="rb-new-notify-msg"></span>
+		<button type="button" id="rb-new-notify-open" class="rb-btn" style="background:#0284c7; color:#fff; border-color:#0284c7;">Open</button>
+		<button type="button" onclick="document.getElementById('rb-new-notify-bar').style.display='none'" style="background:none; border:none; font-size:1.1em; cursor:pointer; margin-left:auto;">✕</button>
+	</div>
+
+	<div class="rb-canvas" id="rb-canvas">
+		<div class="rb-blank">Confirm your name above to load the retrospective workspace.</div>
+	</div>
+
+	{% include 'retrospectives/templates/modals.html' %}
+
+	<!-- Voters Modal (Circles with User Names) -->
+	<dialog id="retroVotersDlg" style="width: min(440px, 94vw); border-radius: 10px; border: 1px solid var(--border); padding: 0; box-shadow: 0 18px 45px rgba(0,0,0,0.25); overflow: hidden;">
+		<div style="display:flex; justify-content:space-between; align-items:center; padding: 12px 16px; border-bottom: 1px solid var(--border); background: #f8fafc;">
+			<strong id="rv-title" style="font-size:0.98em;">🗳️ Voters</strong>
+			<button type="button" onclick="document.getElementById('retroVotersDlg').close()" style="background:none; border:none; font-size:1.2em; cursor:pointer;">✕</button>
+		</div>
+		<div id="rv-circles" style="padding: 18px; display:flex; flex-wrap:wrap; gap:12px; justify-content:center; max-height:60vh; overflow-y:auto;"></div>
+	</dialog>
+
+	<!-- Create Linked Parent Board Card Modal (Owner Only) -->
+	<dialog id="retroLinkParentDlg" style="width: min(460px, 94vw); border-radius: 10px; border: 1px solid var(--border); padding: 0; box-shadow: 0 18px 45px rgba(0,0,0,0.25); overflow: hidden;">
+		<div style="display:flex; justify-content:space-between; align-items:center; padding: 12px 16px; border-bottom: 1px solid var(--border); background: #f8fafc;">
+			<strong style="font-size:0.98em;">🔗 Create Linked Card on Project Board</strong>
+			<button type="button" onclick="document.getElementById('retroLinkParentDlg').close()" style="background:none; border:none; font-size:1.2em; cursor:pointer;">✕</button>
+		</div>
+		<div style="padding: 16px; display:flex; flex-direction:column; gap:12px;">
+			<label style="font-size:0.84em; font-weight:700;">Target List on Project Board
+				<select id="rlp-target-list" style="width:100%; padding:7px; margin-top:4px; border:1px solid var(--border); border-radius:6px;"></select>
+			</label>
+			<label style="font-size:0.84em; font-weight:700;">Card Title
+				<input type="text" id="rlp-title" style="width:100%; padding:7px 10px; margin-top:4px; border:1px solid var(--border); border-radius:6px;">
+			</label>
+		</div>
+		<div style="padding: 12px 16px; border-top: 1px solid var(--border); display:flex; justify-content:flex-end; gap:8px; background:#fff;">
+			<button type="button" onclick="document.getElementById('retroLinkParentDlg').close()" class="rb-btn">Cancel</button>
+			<button type="button" onclick="submitRetroParentLink()" style="padding:7px 14px; border:none; background:#0284c7; color:#fff; font-weight:700; border-radius:6px; cursor:pointer;">Create Card</button>
+		</div>
+	</dialog>
+
+	<script>
+		window.APP_CONFIG = {
+			boardDir: "{{ board_dir }}",
+			sessions: {{ sessions | tojson }},
+			activeSession: {{ active_session | tojson }},
+			initialState: {{ initial_state | tojson }},
+			retroConfig: {{ retro_config | tojson }}
+		};
+	</script>
+	<script src="/static/js/uiFeedback.js?v=1.0"></script>
+	<script src="/modules/retrospectives/static/retroConfig.js?v=1.0"></script>
+	<script src="/modules/retrospectives/static/retroBoard.js?v=2.5"></script>
+</body>
+</html>

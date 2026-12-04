@@ -1,0 +1,7 @@
+{
+  "type": "liked_learned_lacked_longed",
+  "prefix": "Sprint",
+  "suffix_format": "##",
+  "max_votes_per_user": 5,
+  "votes_per_topic": 3
+}

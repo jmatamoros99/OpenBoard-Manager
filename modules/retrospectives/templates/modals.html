@@ -1,0 +1,66 @@
+<!-- Retrospective Settings Modal (Tools -> Retrospective Settings) -->
+<dialog id="retroSettingsDlg" style="width: min(520px, 94vw); border-radius: 10px; border: 1px solid var(--border); padding: 0; box-shadow: 0 16px 40px rgba(0,0,0,0.25); overflow: hidden;">
+	<div style="display:flex; justify-content:space-between; align-items:center; padding: 14px 20px; border-bottom: 1px solid var(--border); background: #f8fafc;">
+		<div>
+			<strong style="font-size: 1.05em;">⚙️ Retrospective Settings</strong>
+			<div style="font-size: 0.78em; color: var(--muted); margin-top: 2px;">Configure defaults for the next retrospective session.</div>
+		</div>
+		<button type="button" onclick="document.getElementById('retroSettingsDlg').close()" style="background:none; border:none; font-size:1.2em; cursor:pointer;">✕</button>
+	</div>
+	<div style="padding: 18px 20px; display: flex; flex-direction: column; gap: 14px;">
+		<label style="display:flex; flex-direction:column; gap:5px; font-size:0.86em; font-weight:700;">
+			Retrospective Type
+			<select id="rs-type" style="padding:7px 10px; border:1px solid #cbd5e1; border-radius:6px; font-size:0.95em;">
+				<option value="liked_learned_lacked_longed">Liked, Learned, Lacked, Longed For</option>
+				<option value="start_stop_continue">Start, Stop, Continue</option>
+			</select>
+		</label>
+
+		<div style="display:flex; flex-direction:column; gap:5px; font-size:0.86em; font-weight:700;">
+			<span>Session Prefix &amp; Naming Format</span>
+			<div style="display:grid; grid-template-columns: 1.4fr 1fr; gap:8px;">
+				<input type="text" id="rs-prefix" value="Sprint" placeholder="e.g. Sprint"
+					   style="padding:7px 10px; border:1px solid #cbd5e1; border-radius:6px; font-size:0.95em;">
+				<select id="rs-suffix-format" style="padding:7px 10px; border:1px solid #cbd5e1; border-radius:6px; font-size:0.95em;">
+					<option value="##">## (01, 02, ...)</option>
+					<option value="YYYY-MM">YYYY-MM</option>
+					<option value="YYYY-MM-DD">YYYY-MM-DD</option>
+				</select>
+			</div>
+		</div>
+
+		<div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px;">
+			<div style="display:flex; flex-direction:column; gap:6px; font-size:0.86em; font-weight:700; background:#f8fafc; padding:10px; border-radius:8px; border:1px solid #e2e8f0;">
+				<span>Max Votes per User</span>
+				<div style="display:flex; align-items:center; gap:8px;">
+					<select id="rs-max-votes" style="flex:1; padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px;">
+						<option value="1">1</option><option value="2">2</option><option value="3">3</option>
+						<option value="4">4</option><option value="5" selected>5</option><option value="6">6</option>
+						<option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option>
+					</select>
+					<label style="display:flex; align-items:center; gap:5px; font-weight:600; font-size:0.9em; cursor:pointer;">
+						<input type="checkbox" id="rs-max-votes-unlim" onchange="toggleRetroUnlimited('max')"> Unlimited
+					</label>
+				</div>
+			</div>
+
+			<div style="display:flex; flex-direction:column; gap:6px; font-size:0.86em; font-weight:700; background:#f8fafc; padding:10px; border-radius:8px; border:1px solid #e2e8f0;">
+				<span>Votes per Topic</span>
+				<div style="display:flex; align-items:center; gap:8px;">
+					<select id="rs-topic-votes" style="flex:1; padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px;">
+						<option value="1">1</option><option value="2">2</option><option value="3" selected>3</option>
+						<option value="4">4</option><option value="5">5</option><option value="6">6</option>
+						<option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option>
+					</select>
+					<label style="display:flex; align-items:center; gap:5px; font-weight:600; font-size:0.9em; cursor:pointer;">
+						<input type="checkbox" id="rs-topic-votes-unlim" onchange="toggleRetroUnlimited('topic')"> Unlimited
+					</label>
+				</div>
+			</div>
+		</div>
+	</div>
+	<div style="padding: 12px 20px; border-top: 1px solid var(--border); background: #fff; display: flex; justify-content: flex-end; gap: 8px;">
+		<button type="button" onclick="document.getElementById('retroSettingsDlg').close()" style="padding: 7px 14px; border-radius: 6px; border: 1px solid #cbd5e1; background: #f1f5f9; cursor: pointer;">Cancel</button>
+		<button type="button" onclick="saveRetroSettings()" style="padding: 7px 16px; border-radius: 6px; border: none; background: #28a745; color: #fff; font-weight: bold; cursor: pointer;">Save Settings</button>
+	</div>
+</dialog>

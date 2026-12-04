@@ -1,0 +1,54 @@
+{
+  "id": "retrospectives",
+  "name": "Retrospectives",
+  "description": "Project-scoped multi-session Agile Retrospectives (Start/Stop/Continue & Liked/Learned/Lacked/Longed For) with voting, owner launch/lock, near-real-time sync, and parent-board action cards.",
+  "icon": "🔄",
+  "button_text": "Open Retrospectives",
+  "target_url": "/modules/retrospectives/board/{board_dir}",
+  "version": "1.0.0",
+  "author": "OpenBoard Team",
+  "min_ob_version": "1.0.0",
+  "scope": "board",
+  "ui_extensions": {
+    "scripts": [
+      "/modules/retrospectives/static/retroConfig.js"
+    ],
+    "styles": [],
+    "modals": [
+      "retrospectives/templates/modals.html"
+    ],
+    "card_properties": [],
+    "buttons": [
+      {
+        "id": "btn_retro_view",
+        "slot": "board_header_actions",
+        "label": "Retrospectives",
+        "icon": "🔄",
+        "action_type": "link",
+        "url_template": "/modules/retrospectives/board/{board_dir}",
+        "class": "header-btn",
+        "order": 60
+      },
+      {
+        "id": "btn_retro_settings",
+        "slot": "board_header_actions",
+        "label": "Retrospective Settings",
+        "icon": "⚙️",
+        "action_type": "modal",
+        "onclick": "openRetroSettingsModal()",
+        "target_modal_id": "retroSettingsDlg",
+        "order": 35
+      },
+      {
+        "id": "menu_retro_link",
+        "slot": "board_menu",
+        "label": "Retrospectives",
+        "icon": "🔄",
+        "action_type": "link",
+        "url_template": "/modules/retrospectives/board/{board_dir}",
+        "order": 40
+      }
+    ]
+  },
+  "dependencies": []
+}
