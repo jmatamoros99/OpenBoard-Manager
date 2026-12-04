@@ -133,6 +133,24 @@ def render_card_content(content):
         return stripped
     return markdown.markdown(content, extensions=['extra', 'sane_lists'])
 
+
+_CARD_CACHE = {}
+_CARD_CACHE_LOCK = threading.Lock()
+_BASE64_IMG_RE = re.compile(
+    r'<img\b[^>]*\bsrc\s*=\s*(?:"data:image/[^"]*"|\'data:image/[^\']*\')[^>]*>',
+    re.IGNORECASE,
+)
+
+
+def _build_card_preview_html(html_content):
+    """Strip inline base64 data-URI images from board card previews while keeping full content in /api/card/get."""
+    if not html_content or 'data:image/' not in html_content:
+        return html_content
+    return _BASE64_IMG_RE.sub(
+        '<span class="card-preview-img-badge" style="display:inline-block;padding:1px 6px;border-radius:4px;background:rgba(0,0,0,0.06);font-size:0.85em;">🖼️ Image</span>',
+        html_content,
+    )
+
 # Expanded Templates with Descriptions
 TEMPLATES = {
     "kanban_pro": {
@@ -393,9 +411,19 @@ def get_board_context(dir_name):
         # 1. Collect and process all cards (.md files) in this list folder
         for f in os.listdir(l_path):
             if f.endswith(".md") and not f.startswith("."):
+                file_path = os.path.join(l_path, f)
                 try:
-                    c_data = frontmatter.load(os.path.join(l_path, f))
-                    html_content = render_card_content(c_data.content)
+                    st = os.stat(file_path)
+                    cache_key = (file_path, st.st_mtime_ns, st.st_size)
+                    with _CARD_CACHE_LOCK:
+                        cached_card = _CARD_CACHE.get(cache_key)
+
+                    if cached_card is not None:
+                        cards.append(dict(cached_card))
+                        continue
+
+                    c_data = frontmatter.load(file_path)
+                    html_content = _build_card_preview_html(render_card_content(c_data.content))
                     
                     # Ensure order is an integer
                     try:
@@ -409,7 +437,7 @@ def get_board_context(dir_name):
                     if not card_id:
                         card_id = f.rsplit('-', 1)[-1].replace('.md', '') if '-' in f else uuid.uuid4().hex[:6]
                     
-                    cards.append({
+                    card_entry = {
                         "filename": f, 
                         "title": display_title, 
                         "description": c_data.metadata.get('description'),
@@ -418,7 +446,12 @@ def get_board_context(dir_name):
                         "html": html_content,
                         "order": order_val,
                         "labels": c_data.metadata.get('labels', []) 
-                    })
+                    }
+                    with _CARD_CACHE_LOCK:
+                        if len(_CARD_CACHE) > 5000:
+                            _CARD_CACHE.clear()
+                        _CARD_CACHE[cache_key] = card_entry
+                    cards.append(dict(card_entry))
                 except Exception as e:
                     print(f"Error loading card {f}: {e}")
 

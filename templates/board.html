@@ -1866,7 +1866,7 @@
 				<div class="list-empty-description" style="display: {{ 'block' if l.cards|length == 0 else 'none' }};">{{ l.meta.description }}</div>
 				{% endif %}
 				<div class="card-slot" data-list="{{ l.dir }}">
-					{% for c in l.cards %}
+					{% for c in l.cards[:25] %}
 					<div class="card" 
 						 id="card-{{ c.id }}" 
 						 data-file="{{ c.filename }}" 
@@ -1920,6 +1920,12 @@
 						<div class="link-anchor" draggable="true" ondragstart="startLinkDrag(event, '{{ c.id }}')">⚓</div>
 					</div>
 					{% endfor %}
+					{% if l.cards|length > 25 %}
+					<script type="application/json" class="lazy-cards-data" data-list="{{ l.dir }}">
+					[{% for c in l.cards[25:] %}{"filename":{{ c.filename|tojson }},"title":{{ c.title|tojson }},"id":{{ c.id|tojson }},"html":{{ c.html|tojson }},"labels":{{ (c.labels or [])|tojson }},"depends_on":{{ (c.meta.depends_on or [])|tojson }},"start_date":{{ (c.start_date or c.meta.start_date or '')|tojson }},"deadline":{{ (c.deadline or c.meta.deadline or '')|tojson }},"duration":{{ (c.duration or c.meta.duration or '0d')|tojson }},"progress":{{ (c.progress or c.meta.progress or '0')|tojson }},"workstream_id":{{ (c.workstream_id or c.meta.workstream_id or '0')|tojson }}}{% if not loop.last %},{% endif %}{% endfor %}]
+					</script>
+					<div class="lazy-cards-sentinel" data-list="{{ l.dir }}" style="height: 1px; width: 100%; pointer-events: none;"></div>
+					{% endif %}
 				</div>
 				<button class="add-card-btn" style="width:100%; padding:10px; border:none; cursor:pointer; background:transparent; color:var(--muted);" onclick="showForm('{{ l.dir }}')">+ New Card</button>
 			</div>
@@ -2336,11 +2342,221 @@
 	<script src="/static/js/offlineSync.js?v=1.6"></script>
 	<script src="/static/js/cardEdition.js?v=3.6"></script>
 	<script src="/static/js/tagManagement.js?v=2.6"></script>
-	<script src="/static/js/listManagement.js?v=3.3"></script>
+	<script src="/static/js/listManagement.js?v=3.4"></script>
 	<script src="/static/js/settingsModal.js?v=2.8"></script>
 	<script src="/static/js/cardRecovery.js?v=1.2"></script>
 	<script src="/static/js/eventListeners.js?v=3.0"></script>
 	<script src="/static/js/mobileNavigation.js?v=2.7"></script>
+	<script>
+		(function () {
+			const lazyQueues = {};
+
+			function buildCardElement(c, boardDir, listDir) {
+				const card = document.createElement('div');
+				card.className = 'card';
+				card.id = 'card-' + c.id;
+				card.dataset.file = c.filename || '';
+				card.dataset.id = c.id || '';
+				card.dataset.title = c.title || '';
+				card.dataset.labels = Array.isArray(c.labels) ? c.labels.join(',') : '';
+				card.dataset.deps = Array.isArray(c.depends_on) ? c.depends_on.join(',') : '';
+				card.dataset.startDate = c.start_date || '';
+				card.dataset.deadline = c.deadline || '';
+				card.dataset.duration = c.duration || '0d';
+				card.dataset.progress = String(c.progress !== undefined && c.progress !== null ? c.progress : '0');
+				card.dataset.workstreamId = c.workstream_id || '0';
+				card.dataset.listDir = listDir;
+				card.setAttribute('ondragover', 'allowDrop(event)');
+				card.setAttribute('ondrop', 'dropLink(event)');
+				card.addEventListener('click', function () {
+					if (typeof editCard === 'function') {
+						editCard(boardDir, listDir, c.filename, c.id);
+					}
+				});
+
+				const headerTop = document.createElement('div');
+				headerTop.className = 'card-header-top';
+				headerTop.style.cssText = 'display: flex; align-items: center; gap: 6px; margin-bottom: 4px; min-height: 20px;';
+
+				const dragHandle = document.createElement('span');
+				dragHandle.className = 'drag-handle';
+				dragHandle.style.cssText = 'cursor: grab; color: var(--muted); font-weight: bold; user-select: none; font-size: 1.1em; line-height: 1; padding: 0 2px; flex-shrink: 0;';
+				dragHandle.textContent = '⠿';
+
+				const titleEl = document.createElement('strong');
+				titleEl.className = 'card-title-text';
+				titleEl.style.cssText = 'font-size: 0.95em; line-height: 1.25; word-break: break-word; color: var(--text); flex: 1; min-width: 0;';
+				titleEl.textContent = c.title || '';
+
+				const idEl = document.createElement('span');
+				idEl.className = 'card-id';
+				idEl.style.cssText = 'margin-left: auto; flex-shrink: 0;';
+				idEl.textContent = '#' + (c.id || '');
+
+				headerTop.appendChild(dragHandle);
+				headerTop.appendChild(titleEl);
+				headerTop.appendChild(idEl);
+
+				const snippet = document.createElement('div');
+				snippet.className = 'ql-snow-view card-content-snippet';
+				snippet.style.cssText = 'font-size: 0.85em; color: var(--muted); pointer-events: none; margin-top: 2px;';
+				snippet.innerHTML = c.html || '';
+
+				const footer = document.createElement('div');
+				footer.className = 'card-labels-footer';
+				footer.style.cssText = 'display:flex; gap:5px; flex-wrap:wrap; margin-top:auto; position: absolute; bottom: 5px; align-items: center;';
+
+				const p = parseInt(c.progress || 0, 10) || 0;
+				const pClass = p <= 25 ? 'p-low' : (p <= 50 ? 'p-med' : (p <= 75 ? 'p-high' : 'p-done'));
+				const pBadge = document.createElement('span');
+				pBadge.className = 'percentage-badge ' + pClass;
+				pBadge.style.cssText = 'font-size: 0.7rem; font-weight: bold; padding: 1px 4px; border-radius: 3px; border: 1px solid var(--border); background: #f8f9fa; flex-shrink: 0; height: 16px; line-height: 14px; box-sizing: border-box; display: inline-flex; align-items: center;';
+				pBadge.textContent = p + '%';
+				footer.appendChild(pBadge);
+
+				if (c.deadline) {
+					const dBadge = document.createElement('div');
+					dBadge.className = 'badge';
+					dBadge.style.cssText = 'height: 16px; min-width: 30px; padding: 2px 8px; border-radius: 4px; background: #ababab; font-size: 10px; font-weight: bold; color: white; text-shadow: 0px 1px 1px rgba(0,0,0,0.3); white-space: nowrap;';
+					dBadge.textContent = '📅 ' + c.deadline;
+					footer.appendChild(dBadge);
+				}
+
+				if (Array.isArray(c.labels)) {
+					c.labels.forEach(function (tagId) {
+						const pill = document.createElement('div');
+						pill.className = 'tag-pill js-tag-pill';
+						pill.setAttribute('data-tag-id', tagId);
+						pill.style.cssText = 'height: 16px; min-width: 30px; padding: 2px 8px; border-radius: 4px; background: #eee; font-size: 10px; font-weight: bold; color: white; text-shadow: 0px 1px 1px rgba(0,0,0,0.3); white-space: nowrap;';
+						footer.appendChild(pill);
+					});
+				}
+
+				const anchor = document.createElement('div');
+				anchor.className = 'link-anchor';
+				anchor.draggable = true;
+				anchor.textContent = '⚓';
+				anchor.addEventListener('dragstart', function (event) {
+					if (typeof startLinkDrag === 'function') startLinkDrag(event, c.id);
+				});
+
+				card.appendChild(headerTop);
+				card.appendChild(snippet);
+				card.appendChild(footer);
+				card.appendChild(anchor);
+				return card;
+			}
+
+			window.getDeferredCardCount = function (listDir) {
+				const q = lazyQueues[listDir];
+				return q ? q.length : 0;
+			};
+
+			window.renderNextCardBatch = function (listDir, batchSize) {
+				const queue = lazyQueues[listDir];
+				if (!queue || queue.length === 0) return 0;
+
+				const slot = document.querySelector('.card-slot[data-list="' + CSS.escape(listDir) + '"]');
+				if (!slot) return 0;
+
+				const sentinel = slot.querySelector('.lazy-cards-sentinel');
+				const count = batchSize ? Math.min(batchSize, queue.length) : queue.length;
+				const batch = queue.splice(0, count);
+				const boardDir = (window.APP_CONFIG && window.APP_CONFIG.boardDir) || '';
+				const frag = document.createDocumentFragment();
+
+				batch.forEach(function (c) {
+					frag.appendChild(buildCardElement(c, boardDir, listDir));
+				});
+
+				if (sentinel) {
+					slot.insertBefore(frag, sentinel);
+				} else {
+					slot.appendChild(frag);
+				}
+
+				if (typeof colorizeCardPills === 'function') colorizeCardPills(slot);
+				if (typeof applyEpicCardColors === 'function') applyEpicCardColors(slot);
+
+				if (queue.length === 0) {
+					delete lazyQueues[listDir];
+					if (sentinel) sentinel.remove();
+				}
+
+				const listEl = slot.closest('.list');
+				if (listEl && typeof updateListCardCounters === 'function') {
+					updateListCardCounters(listEl);
+				}
+				return batch.length;
+			};
+
+			window.materializeAllCards = function () {
+				Object.keys(lazyQueues).forEach(function (listDir) {
+					window.renderNextCardBatch(listDir, 0);
+				});
+			};
+
+			document.addEventListener('DOMContentLoaded', function () {
+				document.querySelectorAll('script.lazy-cards-data').forEach(function (scriptEl) {
+					const listDir = scriptEl.getAttribute('data-list');
+					if (!listDir) return;
+					try {
+						const parsed = JSON.parse(scriptEl.textContent || '[]');
+						if (Array.isArray(parsed) && parsed.length > 0) {
+							lazyQueues[listDir] = parsed;
+						}
+					} catch (e) {
+						console.error('Failed to parse lazy card batch for', listDir, e);
+					}
+					scriptEl.remove();
+				});
+
+				if (typeof updateListCardCounters === 'function') {
+					updateListCardCounters();
+				}
+
+				if (window.APP_CONFIG && window.APP_CONFIG.initialCardId) {
+					if (!document.getElementById('card-' + window.APP_CONFIG.initialCardId)) {
+						window.materializeAllCards();
+					}
+				}
+
+				document.querySelectorAll('.lazy-cards-sentinel').forEach(function (sentinel) {
+					const listDir = sentinel.getAttribute('data-list');
+					const wrapper = sentinel.closest('.list-content-wrapper');
+					if (!listDir) return;
+
+					if ('IntersectionObserver' in window) {
+						const observer = new IntersectionObserver(function (entries) {
+							entries.forEach(function (entry) {
+								if (entry.isIntersecting) {
+									window.renderNextCardBatch(listDir, 25);
+									if (!lazyQueues[listDir]) {
+										observer.disconnect();
+									}
+								}
+							});
+						}, { root: wrapper || null, rootMargin: '250px' });
+						observer.observe(sentinel);
+					}
+
+					if (wrapper) {
+						let ticking = false;
+						wrapper.addEventListener('scroll', function () {
+							if (ticking || !lazyQueues[listDir]) return;
+							ticking = true;
+							requestAnimationFrame(function () {
+								ticking = false;
+								if (wrapper.scrollTop + wrapper.clientHeight >= wrapper.scrollHeight - 250) {
+									window.renderNextCardBatch(listDir, 25);
+								}
+							});
+						}, { passive: true });
+					}
+				});
+			});
+		})();
+	</script>
 
 	<!-- Dynamic Slot: Injected Module Modals -->
 	{% if module_ui and module_ui.modals %}

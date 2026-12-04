@@ -541,7 +541,11 @@ function updateListCardCounters(targetListEl) {
     const listsToUpdate = targetListEl ? [targetListEl] : Array.from(document.querySelectorAll('.list'));
     listsToUpdate.forEach(listEl => {
         const totalCards = listEl.querySelectorAll('.card-slot .card');
-        const visibleCount = Array.from(totalCards).filter(c => c.style.display !== 'none' || c.classList.contains('is-stacked-child')).length;
+        const listDir = listEl.dataset.listDir || (listEl.querySelector('.card-slot') && listEl.querySelector('.card-slot').dataset.list) || '';
+        const deferredCount = (typeof window.getDeferredCardCount === 'function' && listDir) ? window.getDeferredCardCount(listDir) : 0;
+        const searchEl = document.getElementById('cardSearch');
+        const isFiltering = !!(searchEl && searchEl.value && searchEl.value.trim());
+        const visibleCount = Array.from(totalCards).filter(c => c.style.display !== 'none' || c.classList.contains('is-stacked-child')).length + (isFiltering ? 0 : deferredCount);
         
         const expandedCounter = listEl.querySelector('.expanded-header-content .card-count');
         if (expandedCounter) {
@@ -550,7 +554,7 @@ function updateListCardCounters(targetListEl) {
 
         const emptyDesc = listEl.querySelector('.list-empty-description');
         if (emptyDesc) {
-            emptyDesc.style.display = totalCards.length === 0 ? 'block' : 'none';
+            emptyDesc.style.display = (totalCards.length + deferredCount) === 0 ? 'block' : 'none';
         }
         
         const collapsedTitle = listEl.querySelector('.collapsed-header-content .vertical-list-title');
@@ -579,6 +583,9 @@ function getPercentageClass(val) {
 function filterCards() {
 	const searchEl = document.getElementById('cardSearch');
 	const query = searchEl ? searchEl.value.toLowerCase().trim() : '';
+	if (query && typeof window.materializeAllCards === 'function') {
+		window.materializeAllCards();
+	}
 	const cards = document.querySelectorAll('.card');
 
 	cards.forEach(card => {
