@@ -24,10 +24,55 @@ async function getRiskHintsByTitle() {
 	return {};
 }
 
-async function updateRiskHintBanner(boardDir, cardTitle, cardHint) {
+const SWOT_QUADRANT_HINTS = {
+	strengths: {
+		label: '💪 Strengths (Internal · Helpful): ',
+		text: 'What do we do better than alternatives? What unique skills, technology, assets, or relationships do we already have? (e.g., domain expertise, fast release cycle, loyal early adopters, low cost)'
+	},
+	weaknesses: {
+		label: '⚠️ Weaknesses (Internal · Harmful): ',
+		text: 'Where do we lose time, quality, or momentum? What skills, tools, or processes are missing or fragile? (e.g., technical debt, manual QA bottlenecks, complex onboarding, key-person dependency)'
+	},
+	opportunities: {
+		label: '🚀 Opportunities (External · Helpful): ',
+		text: 'What market trends, unmet user needs, new technologies, or partnerships can we leverage? (e.g., underserved niche, new AI/API capabilities, competitor gaps, integration partners)'
+	},
+	threats: {
+		label: '🛡️ Threats (External · Harmful): ',
+		text: 'What outside forces could block adoption, increase costs, or disrupt delivery? (e.g., strong competitors, third-party API/pricing changes, regulatory/privacy mandates, budget cuts)'
+	}
+};
+
+function resolveSwotHint(listDir) {
+	const listEl = listDir ? document.querySelector(`.list[data-list-dir="${CSS.escape(listDir)}"]`) : null;
+	const titleTxt = (listEl?.querySelector('.list-title')?.textContent || listDir || '').toLowerCase();
+	for (const key of Object.keys(SWOT_QUADRANT_HINTS)) {
+		if (titleTxt.includes(key)) return SWOT_QUADRANT_HINTS[key];
+	}
+	return null;
+}
+
+async function updateRiskHintBanner(boardDir, cardTitle, cardHint, listDir = '') {
 	const bar = document.getElementById('riskClassificationHintBar');
 	const textEl = document.getElementById('riskClassificationHintText');
+	const evBtn = document.getElementById('insertRiskEvidenceBtn');
 	if (!bar || !textEl) return;
+
+	if (boardDir && String(boardDir).endsWith('.swot_analysis')) {
+		const swot = resolveSwotHint(listDir);
+		if (!swot) {
+			bar.style.display = 'none';
+			return;
+		}
+		bar.style.display = 'flex';
+		if (evBtn) evBtn.style.display = 'none';
+		textEl.textContent = '';
+		const strong = document.createElement('strong');
+		strong.textContent = swot.label;
+		textEl.appendChild(strong);
+		textEl.appendChild(document.createTextNode(swot.text));
+		return;
+	}
 
 	if (!boardDir || !String(boardDir).endsWith('.risk_management')) {
 		bar.style.display = 'none';
@@ -35,6 +80,7 @@ async function updateRiskHintBanner(boardDir, cardTitle, cardHint) {
 	}
 
 	bar.style.display = 'flex';
+	if (evBtn) evBtn.style.display = '';
 	let hint = cardHint || '';
 	if (!hint && cardTitle) {
 		const map = await getRiskHintsByTitle();
@@ -418,7 +464,7 @@ async function showForm(dir, updateHistory = true) {
 	const copyBtn = document.getElementById('copyCardLinkBtn');
 	if (copyBtn) copyBtn.style.display = 'none';
 
-	updateRiskHintBanner((window.APP_CONFIG && window.APP_CONFIG.boardDir) || '', '', '');
+	updateRiskHintBanner((window.APP_CONFIG && window.APP_CONFIG.boardDir) || '', '', '', dir);
 
 	document.getElementById('list_dir').value = dir;
 	document.getElementById('card_filename').value = "";
@@ -547,7 +593,7 @@ async function editCard(boardDir, listDir, filename, cardId = null, updateHistor
 			titleInput.value = data.title || '';
 			titleInput.disabled = false;
 		}
-		updateRiskHintBanner(boardDir, data.title || '', data.hint || '');
+		updateRiskHintBanner(boardDir, data.title || '', data.hint || '', listDir);
 
 		// --- Handle Progress Slider ---
 		const progressValue = data.progress || 0;
