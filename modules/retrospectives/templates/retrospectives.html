@@ -223,6 +223,7 @@
 			<span id="rb-votes-left-pill" class="rb-pill" style="display:none;">🗳️ Votes: —</span>
 			<button type="button" id="rb-user-pill" class="rb-btn" onclick="showIdentityPrompt(true)" title="Change your name" style="border-radius:999px; font-size:0.78em;">👤 —</button>
 			<button type="button" id="rb-settings-btn" class="rb-btn" onclick="openRetroSettingsModal()">⚙️ Settings</button>
+			<button type="button" class="rb-btn" onclick="document.getElementById('retroHelpDlg').showModal()" title="How Retrospectives Work" style="min-width:32px; justify-content:center; font-weight:800;">?</button>
 		</div>
 	</div>
 
@@ -281,6 +282,51 @@
 		<div style="padding: 12px 16px; border-top: 1px solid var(--border); display:flex; justify-content:flex-end; gap:8px; background:#fff;">
 			<button type="button" onclick="document.getElementById('retroLinkParentDlg').close()" class="rb-btn">Cancel</button>
 			<button type="button" onclick="submitRetroParentLink()" style="padding:7px 14px; border:none; background:#0284c7; color:#fff; font-weight:700; border-radius:6px; cursor:pointer;">Create Card</button>
+		</div>
+	</dialog>
+
+	<!-- Help Dialog -->
+	<dialog id="retroHelpDlg" style="width:min(680px, 95vw); border-radius:10px; border:1px solid var(--border); padding:0; box-shadow:0 18px 45px rgba(0,0,0,0.22);">
+		<div style="padding:12px 16px; background:#f8fafc; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center;">
+			<strong style="font-size:1em;">🔄 How Retrospectives Work</strong>
+			<button type="button" onclick="document.getElementById('retroHelpDlg').close()" style="border:none; background:transparent; cursor:pointer; font-size:1.15em;">✕</button>
+		</div>
+		<div style="padding:16px 18px; display:flex; flex-direction:column; gap:12px; max-height:78vh; overflow-y:auto; font-size:0.88em; line-height:1.5; color:#1e293b;">
+			<p style="margin:0;">Run collaborative sprint retrospectives using <strong>Liked, Learned, Lacked, Longed For</strong> (4 areas) or <strong>Start, Stop, Continue</strong> (3 areas), and turn top-voted takeaways into tracked action cards on your project board.</p>
+
+			<div style="background:#f0f9ff; border:1px solid #bae6fd; border-radius:8px; padding:10px 14px;">
+				<strong style="color:#0369a1; font-size:0.98em;">👑 As a Retrospective Owner (Facilitator)</strong>
+				<ol style="margin:6px 0 0 18px; padding:0; display:flex; flex-direction:column; gap:4px;">
+					<li><strong>Configure Defaults (⚙️ Settings):</strong> Set the default template type, naming prefix (<code>Sprint ##</code>, <code>YYYY-MM</code>, <code>YYYY-MM-DD</code>), <strong>Max votes per user</strong>, and <strong>Votes per topic</strong>.</li>
+					<li><strong>Create a Session (+ New):</strong> Confirm the suggested session name (auto-incremented from past sessions). Whoever creates a retrospective becomes its <strong>Owner</strong> (<code>👑 Owner</code>).</li>
+					<li><strong>Launch &amp; Collect Input:</strong> Click <strong>🚀 Launch</strong> to unlock the board for everyone connected. Cards and votes sync in real time.</li>
+					<li><strong>Inspect Votes:</strong> Click the vote count on any card to open the voter breakdown showing who voted for it.</li>
+					<li><strong>Create Project Actions:</strong> For voted cards, use <strong>Create Linked Card</strong> to turn top items into tracked cards on your main project board.</li>
+					<li><strong>Lock When Done:</strong> Click <strong>🔒 Lock</strong> to freeze the session as a read-only record you can browse anytime with <code>◀</code> / <code>▶</code> or the session dropdown.</li>
+				</ol>
+			</div>
+
+			<div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:10px 14px;">
+				<strong style="color:#0f172a; font-size:0.98em;">👥 As a Participant (Team Member)</strong>
+				<ol style="margin:6px 0 0 18px; padding:0; display:flex; flex-direction:column; gap:4px;">
+					<li><strong>Identify Yourself:</strong> Confirm or enter your name on entry so your cards and votes are attributed to you.</li>
+					<li><strong>Join Live Sessions:</strong> When an owner launches a retrospective, you'll be notified to jump straight into it, or you can switch sessions from the header dropdown.</li>
+					<li><strong>Share &amp; Vote:</strong> While <strong>Launched</strong>, add cards to any column and vote within the <strong>Votes left</strong> and per-topic limits shown in the header.</li>
+					<li><strong>Browse Past Sessions:</strong> Use the <code>◀</code> / <code>▶</code> arrows or dropdown to review previous retrospectives. <em>(Note: <strong>+ New</strong> and <strong>Settings</strong> are hidden while participating in someone else's active retrospective.)</em></li>
+				</ol>
+			</div>
+
+			<div style="background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:10px 14px; color:#78350f;">
+				<strong style="font-size:0.98em;">💡 Tips for an Effective Retrospective</strong>
+				<ul style="margin:6px 0 0 18px; padding:0; display:flex; flex-direction:column; gap:4px;">
+					<li><strong>Keep cards concise:</strong> One clear observation or idea per card makes voting and grouping much easier.</li>
+					<li><strong>Vote before discussing:</strong> Give everyone a few quiet minutes to add cards and vote, then discuss the highest-voted cards first.</li>
+					<li><strong>Close the loop:</strong> Always convert top-voted action items into linked project board cards before locking the session.</li>
+				</ul>
+			</div>
+		</div>
+		<div style="padding:10px 16px; border-top:1px solid var(--border); background:#f8fafc; display:flex; justify-content:flex-end;">
+			<button type="button" class="rb-btn" style="background:#0079bf; color:#fff; border-color:#0079bf;" onclick="document.getElementById('retroHelpDlg').close()">Got it</button>
 		</div>
 	</dialog>
 

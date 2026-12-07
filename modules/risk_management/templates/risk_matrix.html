@@ -333,6 +333,7 @@
 			<button type="button" onclick="openRiskRegisterExportModal()" class="rm-btn">📤 Risk Register Export</button>
 			<a href="/modules/risk_management/report/{{ board_dir }}" class="rm-btn">📈 Risk Report</a>
 			<button type="button" onclick="openRiskWeightsModal()" class="rm-btn">⚖️ Model Weights</button>
+			<button type="button" class="rm-btn" onclick="document.getElementById('rmHelpDlg').showModal()" title="How Risk Matrix Sessions Work" style="min-width:32px; justify-content:center; font-weight:800;">?</button>
 		</div>
 	</div>
 
@@ -531,6 +532,51 @@
 		</div>
 	</dialog>
 
+	<!-- Help Dialog -->
+	<dialog id="rmHelpDlg" style="width:min(680px, 95vw); border-radius:10px; border:1px solid var(--border); padding:0; box-shadow:0 18px 45px rgba(0,0,0,0.22);">
+		<div style="padding:12px 16px; background:#f8fafc; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center;">
+			<strong style="font-size:1em;">📊 How Risk Matrix Sessions Work</strong>
+			<button type="button" onclick="document.getElementById('rmHelpDlg').close()" style="border:none; background:transparent; cursor:pointer; font-size:1.15em;">✕</button>
+		</div>
+		<div style="padding:16px 18px; display:flex; flex-direction:column; gap:12px; max-height:78vh; overflow-y:auto; font-size:0.88em; line-height:1.5; color:#1e293b;">
+			<p style="margin:0;">Use this view to collaboratively score each risk's <strong>Likelihood</strong> (vertical axis, <code>1–5</code>) and <strong>Impact</strong> (horizontal axis, <code>1–5</code>). Only <strong>finalized</strong> classifications update the KPI bar (<strong>Expected delay</strong>, <strong>Expected extra cost</strong>, <strong>High / Med Hi</strong>) and feed into the <strong>Risk Report</strong> Monte Carlo simulation.</p>
+
+			<div style="background:#f0f9ff; border:1px solid #bae6fd; border-radius:8px; padding:10px 14px;">
+				<strong style="color:#0369a1; font-size:0.98em;">👑 As a Coordinator (Session Facilitator)</strong>
+				<ol style="margin:6px 0 0 18px; padding:0; display:flex; flex-direction:column; gap:4px;">
+					<li><strong>Launch the Session:</strong> Confirm your name, then click <strong>🚀 Launch Session</strong> (or <strong>🔄 Re-launch Session</strong>). Whoever launches becomes the coordinator.</li>
+					<li><strong>Focus the Room on One Risk:</strong> Click a risk (or its 🎯 button) in <strong>Unassigned Risks</strong> or on the 5×5 grid. That card is highlighted in real time for everyone connected.</li>
+					<li><strong>Review Team Votes:</strong> As contributors drop the card onto cells, hover over any chip on the grid to preview participant circles and rationales, or click the card to compare everyone's <code>(Likelihood × Impact)</code> votes side-by-side.</li>
+					<li><strong>Finalize the Classification:</strong> In the detail modal, click any team vote to copy it into <strong>Coordinator Final Classification</strong>, or click <strong>📊 Use Team Median</strong> to auto-select the outlier-resistant middle Likelihood and Impact. Refine the <strong>Final Rationale</strong> if needed, then click <strong>✅ Finalize &amp; Save to Card</strong>. <em>(To revisit a finalized risk later, click <strong>↺ Re-open as Unassigned</strong>.)</em></li>
+					<li><strong>Lock When Finished:</strong> Click <strong>🔒 Lock Session</strong> to close voting until the next review.</li>
+				</ol>
+			</div>
+
+			<div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:10px 14px;">
+				<strong style="color:#0f172a; font-size:0.98em;">👥 As a Contributor (Team Member)</strong>
+				<ol style="margin:6px 0 0 18px; padding:0; display:flex; flex-direction:column; gap:4px;">
+					<li><strong>Identify Yourself:</strong> Enter or confirm your name when joining (shared automatically with the <strong>Risk Response</strong> view).</li>
+					<li><strong>Follow the Active Risk:</strong> Once the coordinator launches the session, look for the blue-highlighted risk card under discussion.</li>
+					<li><strong>Score &amp; Explain:</strong> Drag the risk onto the <code>(Likelihood × Impact)</code> cell you believe fits best and write a short, concrete rationale explaining <em>why</em> (required).</li>
+					<li><strong>Compare &amp; Refine:</strong> Hover over any chip on the grid to see your rationale alongside your teammates' circles and rationales. Click a card anytime while <strong>Launched</strong> to adjust your Likelihood, Impact, or rationale before it is finalized.</li>
+				</ol>
+			</div>
+
+			<div style="background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:10px 14px; color:#78350f;">
+				<strong style="font-size:0.98em;">💡 Tips for an Effective Session</strong>
+				<ul style="margin:6px 0 0 18px; padding:0; display:flex; flex-direction:column; gap:4px;">
+					<li><strong>Calibrate with Model Weights first:</strong> Check <strong>⚖️ Model Weights</strong> if your team needs to adjust Time vs. Cost priority, budget, or level thresholds before scoring.</li>
+					<li><strong>Ground scores in evidence:</strong> Review <strong>Signals to check</strong> and <strong>📝 Prepared</strong> notes inside the card before voting.</li>
+					<li><strong>Use the Median on split votes:</strong> When estimates vary widely, <strong>📊 Use Team Median</strong> avoids skew from a single extreme outlier and gives you a balanced starting point to discuss.</li>
+					<li><strong>Risk Response strategy:</strong> You can also update each risk's <strong>Risk Response</strong> type directly in this modal, though it is recommended to agree on it collaboratively in advance during a <strong>🧭 Risk Response</strong> session.</li>
+				</ul>
+			</div>
+		</div>
+		<div style="padding:10px 16px; border-top:1px solid var(--border); background:#f8fafc; display:flex; justify-content:flex-end;">
+			<button type="button" class="rm-btn rm-btn-primary" onclick="document.getElementById('rmHelpDlg').close()">Got it</button>
+		</div>
+	</dialog>
+
 	<script>
 		window.APP_CONFIG = {
 			boardDir: "{{ board_dir }}",
@@ -541,7 +587,7 @@
 	</script>
 	<script src="/static/js/uiFeedback.js?v=1.0"></script>
 	<script src="/modules/risk_management/static/riskWeights.js?v=1.3"></script>
-	<script src="/modules/risk_management/static/riskMatrix.js?v=2.5"></script>
+	<script src="/modules/risk_management/static/riskMatrix.js?v=2.8"></script>
 	<script src="/modules/risk_management/static/riskRegisterExport.js?v=1.3"></script>
 </body>
 </html>

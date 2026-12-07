@@ -52,7 +52,7 @@
 	}
 
 	function isCoordinator() {
-		return Boolean(currentUser && session.coordinator && currentUser === session.coordinator);
+		return Boolean(isLaunched() && currentUser && session.coordinator && currentUser === session.coordinator);
 	}
 
 	function getCardStrategy(card) {

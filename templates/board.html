@@ -1702,6 +1702,9 @@
 				<span class="refresh-text">Refresh Links</span>
 				<span class="refresh-icon" style="display: none;">🔄</span>
 			</button>
+			{% if parent_board_dir and board_dir.endswith('.risk_management') %}
+			<button type="button" class="list-btn header-btn" onclick="document.getElementById('riskRegisterHelpDlg').showModal()" title="How to Use the Risk Register" style="min-width:32px; justify-content:center; font-weight:800;">?</button>
+			{% endif %}
 		</div>
 
 	</div>
@@ -2310,6 +2313,48 @@
 	</div>
 
 	<!-- External libraries -->
+	{% if parent_board_dir and board_dir.endswith('.risk_management') %}
+	<dialog id="riskRegisterHelpDlg" style="width:min(680px, 95vw); border-radius:10px; border:1px solid var(--border); padding:0; box-shadow:0 18px 45px rgba(0,0,0,0.22);">
+		<div style="padding:12px 16px; background:#f8fafc; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center;">
+			<strong style="font-size:1em;">🛡️ How to Use the Risk Register</strong>
+			<button type="button" onclick="document.getElementById('riskRegisterHelpDlg').close()" style="border:none; background:transparent; cursor:pointer; font-size:1.15em;">✕</button>
+		</div>
+		<div style="padding:16px 18px; display:flex; flex-direction:column; gap:12px; max-height:78vh; overflow-y:auto; font-size:0.88em; line-height:1.5; color:#1e293b;">
+			<p style="margin:0;">The Risk Register is your project's living inventory of potential risks. Use it to tailor your risk list and document concrete evidence before running collaborative <strong>🧭 Risk Response</strong> and <strong>📊 Risk Matrix</strong> sessions.</p>
+
+			<div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:10px 14px;">
+				<strong style="color:#0f172a; font-size:0.98em;">📋 Start from the Template — Make It Yours</strong>
+				<ul style="margin:6px 0 0 18px; padding:0; display:flex; flex-direction:column; gap:4px;">
+					<li><strong>Use "as is" or customize:</strong> The default categories and 40 risks are a <strong>starting template</strong>, not a fixed checklist.</li>
+					<li><strong>Remove what doesn't apply:</strong> Open any irrelevant risk card and <strong>Archive (📦)</strong> or <strong>Delete (❌)</strong> it so your sessions stay focused.</li>
+					<li><strong>Add your own risks:</strong> Click <strong>+ New Card</strong> in any category—or add new category lists—whenever project-specific risks emerge.</li>
+					<li><strong>Tailor titles &amp; descriptions:</strong> Rename or rewrite any card so it reflects your team's real systems, vendors, and constraints.</li>
+				</ul>
+			</div>
+
+			<div style="background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:10px 14px; color:#78350f;">
+				<strong style="font-size:0.98em;">📝 Document Facts &amp; Signals Before Sessions</strong>
+				<ol style="margin:6px 0 0 18px; padding:0; display:flex; flex-direction:column; gap:4px;">
+					<li><strong>Open a risk card</strong> to review the <strong>💡 Signals to check</strong> guide shown above the editor.</li>
+					<li><strong>Click <code>+ Evidence Template</code></strong> to insert three clean sections: <strong>Facts we know</strong> (confirmed constraints/dates), <strong>Signals we see</strong> (early warning signs), and <strong>What we know by experience</strong> (lessons from past work).</li>
+					<li><strong>Save the card:</strong> Enriched cards automatically show a <strong>📝</strong> readiness icon in <strong>🧭 Risk Response</strong> and <strong>📊 Risk Matrix</strong> so the team knows which risks are ready to discuss.</li>
+				</ol>
+			</div>
+
+			<div style="background:#f0f9ff; border:1px solid #bae6fd; border-radius:8px; padding:10px 14px;">
+				<strong style="color:#0369a1; font-size:0.98em;">🔁 Recommended Workflow</strong>
+				<ol style="margin:6px 0 0 18px; padding:0; display:flex; flex-direction:column; gap:4px;">
+					<li><strong>Prepare (🛡️ Risk Register):</strong> Prune non-applicable risks, add project-specific ones, and fill in facts/signals.</li>
+					<li><strong>Choose Strategy (🧭 Risk Response):</strong> Align as a team on <em>Avoid</em>, <em>Mitigate</em>, <em>Transfer</em>, or <em>Accept</em>, and link action cards to the project board.</li>
+					<li><strong>Score Severity (📊 Risk Matrix):</strong> Collaboratively score <em>Likelihood</em> and <em>Impact</em>, then inspect <strong>📈 Risk Report</strong> for Monte Carlo schedule and cost exposure.</li>
+				</ol>
+			</div>
+		</div>
+		<div style="padding:10px 16px; border-top:1px solid var(--border); background:#f8fafc; display:flex; justify-content:flex-end;">
+			<button type="button" class="list-btn header-btn" style="background:#0079bf; color:#fff; border-color:#0079bf;" onclick="document.getElementById('riskRegisterHelpDlg').close()">Got it</button>
+		</div>
+	</dialog>
+	{% endif %}
 	<script>
 		// Required to pass variables to external js libraries
 		window.APP_CONFIG = {
@@ -2494,7 +2539,7 @@
 				}
 
 				if (typeof colorizeCardPills === 'function') colorizeCardPills(slot);
-				if (typeof applyEpicCardColors === 'function') applyEpicCardColors(slot);
+				if (typeof identifyAndColorEpicCards === 'function') identifyAndColorEpicCards(slot);
 
 				if (queue.length === 0) {
 					delete lazyQueues[listDir];

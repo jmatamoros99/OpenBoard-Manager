@@ -507,6 +507,11 @@ def classify_risk_card():
     with open(card_path, "w", encoding="utf-8") as f:
         frontmatter.dump(post, f, sort_keys=False)
 
+    with _MATRIX_SESSION_LOCK:
+        _save_matrix_session(risk_dir, _load_matrix_session(risk_dir))
+    with _RESPONSE_SESSION_LOCK:
+        _save_response_session(risk_dir, _load_response_session(risk_dir))
+
     cfg_path = os.path.join(risk_dir, "risk_config.json")
     cfg = json.load(open(cfg_path, "r", encoding="utf-8")) if os.path.exists(cfg_path) else _load_default_config()
     _, parent_cards_map = _scan_parent_board(board_path)
@@ -1904,6 +1909,8 @@ def finalize_response_card(board_dir):
 
     with _RESPONSE_SESSION_LOCK:
         session = _load_response_session(risk_dir)
+        if session.get("status") != "launched":
+            return jsonify(status="error", message="Session is locked"), 400
         if session.get("coordinator") and user_name != session.get("coordinator"):
             return jsonify(status="error", message="Only the coordinator can finalize a risk response"), 403
 
@@ -1944,6 +1951,8 @@ def reopen_response_card(board_dir):
 
     with _RESPONSE_SESSION_LOCK:
         session = _load_response_session(risk_dir)
+        if session.get("status") != "launched":
+            return jsonify(status="error", message="Session is locked"), 400
         if session.get("coordinator") and user_name != session.get("coordinator"):
             return jsonify(status="error", message="Only the coordinator can reopen a risk"), 403
 
@@ -2152,6 +2161,8 @@ def finalize_matrix_card(board_dir):
 
     with _MATRIX_SESSION_LOCK:
         session = _load_matrix_session(risk_dir)
+        if session.get("status") != "launched":
+            return jsonify(status="error", message="Session is locked"), 400
         if session.get("coordinator") and user_name != session.get("coordinator"):
             return jsonify(status="error", message="Only the coordinator can finalize a risk classification"), 403
 
@@ -2194,6 +2205,8 @@ def reopen_matrix_card(board_dir):
 
     with _MATRIX_SESSION_LOCK:
         session = _load_matrix_session(risk_dir)
+        if session.get("status") != "launched":
+            return jsonify(status="error", message="Session is locked"), 400
         if session.get("coordinator") and user_name != session.get("coordinator"):
             return jsonify(status="error", message="Only the coordinator can reopen a risk"), 403
 

@@ -37,7 +37,7 @@
 	}
 
 	function isCoordinator() {
-		return Boolean(currentUser && matrixSession.coordinator && currentUser === matrixSession.coordinator);
+		return Boolean(isLaunched() && currentUser && matrixSession.coordinator && currentUser === matrixSession.coordinator);
 	}
 
 	function lkLabel(lvl) {
@@ -631,7 +631,16 @@
 		if (unassignBtn) unassignBtn.style.visibility = card.metrics?.classified ? 'visible' : 'hidden';
 
 		const stratSel = document.getElementById('rcd-response-strategy');
-		if (stratSel) stratSel.value = getCardStrategy(card);
+		if (stratSel) {
+			stratSel.value = getCardStrategy(card);
+			const canEditResp = isCoordinator();
+			stratSel.disabled = !canEditResp;
+			stratSel.style.opacity = !isLaunched() ? '0.5' : (canEditResp ? '1' : '0.75');
+			stratSel.style.cursor = canEditResp ? '' : 'not-allowed';
+			stratSel.title = !isLaunched()
+				? 'Locked — launch a session to edit'
+				: (canEditResp ? '' : 'Read-only — only the coordinator can edit');
+		}
 		updateStrategyDesc();
 		const reasonEl = document.getElementById('rcd-response-reason');
 		if (reasonEl) {
@@ -1008,6 +1017,18 @@
 				updateHeaderUI();
 				populateCategoryFilter();
 				renderAll();
+				const dlg = document.getElementById('riskCardDetailDlg');
+				if (dlg && dlg.open && activeDetailCardId) {
+					const updated = riskCards.find(c => c.id === activeDetailCardId);
+					if (updated) {
+						const stratSel = document.getElementById('rcd-response-strategy');
+						if (stratSel && !isCoordinator()) {
+							stratSel.value = getCardStrategy(updated);
+							updateStrategyDesc();
+						}
+						renderMitigationBox(updated);
+					}
+				}
 			}
 		} catch (_) {
 			// Ignore transient poll errors
