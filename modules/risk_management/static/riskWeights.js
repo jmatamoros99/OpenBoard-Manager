@@ -156,7 +156,8 @@
 		const boardDir = getRiskBoardKey();
 		if (!boardDir || !currentRiskConfig) return;
 
-		const cw = Math.max(0, Math.min(100, parseInt(document.getElementById('rw-objective-slider')?.value, 10) || 50));
+		const rawCw = parseInt(document.getElementById('rw-objective-slider')?.value, 10);
+		const cw = Math.max(0, Math.min(100, Number.isFinite(rawCw) ? rawCw : 50));
 		const tw = 100 - cw;
 		currentRiskConfig.objective_weights = { time_weight: tw, cost_weight: cw };
 		currentRiskConfig.cost_currency = document.getElementById('rw-cost-currency')?.value || '€';

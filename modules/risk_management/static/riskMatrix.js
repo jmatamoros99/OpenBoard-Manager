@@ -19,6 +19,7 @@
 	}
 
 	const STRATEGY_INFO = {
+		undefined: '<strong>Undefined:</strong> Response strategy has not been finalized yet (counts 100% exposure in calculations until Avoid, Mitigate, Transfer, or Accept is chosen).',
 		avoid: '<strong>Avoid:</strong> Eliminate the risk by cancelling or changing the requirement causing it (requires a <em>Risk Avoid</em> card; continues counting until 100% completed). <em>Example: Dropping a risky product feature or skipping a high-hazard task.</em>',
 		mitigate: '<strong>Mitigate:</strong> Lower the chance of the risk happening or shrink its damage if it does (requires a <em>Risk Mitigation</em> card). <em>Example: Adding security patches, backups, or safety guards.</em>',
 		transfer: '<strong>Transfer:</strong> Shift financial liability or operational responsibility to a third party (requires a <em>Risk Transfer</em> card). <em>Example: Buying insurance or outsourcing payment processing.</em>',
@@ -28,7 +29,7 @@
 	function getCardStrategy(card) {
 		const s = String(card?.risk?.response_strategy || '').toLowerCase();
 		if (STRATEGY_INFO[s]) return s;
-		return card?.risk?.requires_mitigation ? 'mitigate' : 'accept';
+		return card?.risk?.requires_mitigation ? 'mitigate' : 'undefined';
 	}
 
 	function computeCardMetricsLocal(card) {
@@ -125,8 +126,11 @@
 				mitBadge = ` <span style="background:#fee2e2;color:#991b1b;padding:0 4px;border-radius:3px;font-size:0.85em;font-weight:700;">${icon} Unlinked</span>`;
 			}
 		}
+		const prepBadge = card.is_prepared
+			? ` <span title="Evidence / notes prepared" style="font-size:0.9em;">📝</span>`
+			: '';
 		chip.innerHTML = `
-			<div class="rm-chip-title">${escHtml(card.title)}${mitBadge}</div>
+			<div class="rm-chip-title">${escHtml(card.title)}${prepBadge}${mitBadge}</div>
 			<div class="rm-chip-meta">
 				<span>${escHtml(card.category)} · #${escHtml(card.id)}</span>
 				${m.classified ? `<span class="rm-score-pill">${m.score}</span>` : ''}
@@ -286,6 +290,15 @@
 		document.getElementById('rcd-title').textContent = card.title;
 		document.getElementById('rcd-category').textContent = card.category;
 		document.getElementById('rcd-desc').innerHTML = card.html || card.content || '<em>No description</em>';
+		const hintBox = document.getElementById('rcd-hint-box');
+		if (hintBox) {
+			if (card.hint) {
+				hintBox.innerHTML = `<strong>💡 Signals to check:</strong> ${escHtml(card.hint)}`;
+				hintBox.style.display = 'block';
+			} else {
+				hintBox.style.display = 'none';
+			}
+		}
 		const regLink = document.getElementById('rcd-open-register');
 		if (regLink) {
 			regLink.href = `/modules/risk_management/board/${encodeURIComponent(boardDir)}/card/${encodeURIComponent(card.id)}`;
@@ -299,6 +312,15 @@
 		const stratSel = document.getElementById('rcd-response-strategy');
 		if (stratSel) stratSel.value = getCardStrategy(card);
 		updateStrategyDesc();
+		const reasonEl = document.getElementById('rcd-response-reason');
+		if (reasonEl) {
+			if (card.risk?.response_reason) {
+				reasonEl.innerHTML = `<strong>Finalized Reason:</strong> ${escHtml(card.risk.response_reason)}`;
+				reasonEl.style.display = 'block';
+			} else {
+				reasonEl.style.display = 'none';
+			}
+		}
 		renderMitigationBox(card);
 
 		document.getElementById('riskCardDetailDlg').showModal();

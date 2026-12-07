@@ -40,6 +40,39 @@ def _load_default_config() -> dict:
         return json.load(f)
 
 
+_TEMPLATE_LOOKUP_CACHE = None
+
+
+def _normalize_plain_text(raw: str) -> str:
+    txt = re.sub(r"<[^>]+>", " ", raw or "")
+    return re.sub(r"\s+", " ", txt).strip()
+
+
+def _get_template_card_lookup() -> tuple:
+    """Returns (hints_by_title, default_plain_by_title) cached from template.json."""
+    global _TEMPLATE_LOOKUP_CACHE
+    if _TEMPLATE_LOOKUP_CACHE is not None:
+        return _TEMPLATE_LOOKUP_CACHE
+    hints = {}
+    defaults = {}
+    try:
+        with open(TEMPLATE_FILE, "r", encoding="utf-8") as f:
+            tpl = json.load(f)
+        for lst in tpl.get("lists", []):
+            for c in lst.get("cards", []):
+                meta = c.get("meta") or {}
+                title_key = str(meta.get("title") or "").strip().lower()
+                if not title_key:
+                    continue
+                if meta.get("hint"):
+                    hints[title_key] = str(meta["hint"])
+                defaults[title_key] = _normalize_plain_text(c.get("content", ""))
+    except Exception as e:
+        print(f"Error loading template card lookup: {e}")
+    _TEMPLATE_LOOKUP_CACHE = (hints, defaults)
+    return _TEMPLATE_LOOKUP_CACHE
+
+
 def _resolve_parent_board(board_dir: str):
     """Extracts parent board directory even if called with '<board_dir>/.risk_management'."""
     norm = str(board_dir or "").strip().replace("\\", "/").strip("/")
@@ -142,11 +175,11 @@ STRATEGY_CARD_TEMPLATES = {
 
 
 def _normalize_response_strategy(risk_meta: dict) -> str:
-    """Returns normalized risk response strategy with backward-compatible fallback."""
+    """Returns normalized risk response strategy ('undefined' when not yet assessed)."""
     strat = str((risk_meta or {}).get("response_strategy") or "").strip().lower()
     if strat in VALID_STRATEGIES:
         return strat
-    return "mitigate" if (risk_meta or {}).get("requires_mitigation") else "accept"
+    return "mitigate" if (risk_meta or {}).get("requires_mitigation") else "undefined"
 
 
 def _is_avoided_complete(strategy: str, mitigation: dict = None) -> bool:
@@ -317,6 +350,7 @@ def _collect_risk_cards(risk_dir: str, cfg: dict, board_path: str = None) -> lis
     """Loads all risk cards inside .risk_management/ with computed metrics."""
     from app import render_card_content
     _, parent_cards_map = _scan_parent_board(board_path) if board_path else ([], {})
+    hints_by_title, defaults_by_title = _get_template_card_lookup()
     cards = []
     excluded = {"assets", ".archive"}
     for d in sorted(os.listdir(risk_dir)):
@@ -339,21 +373,30 @@ def _collect_risk_cards(risk_dir: str, cfg: dict, board_path: str = None) -> lis
                 mitigation = _resolve_mitigation_info(r_meta, parent_cards_map)
                 metrics = _compute_risk_metrics(r_meta, cfg, mitigation)
                 strat = _normalize_response_strategy(r_meta)
+                card_title = meta.get("title", f.rsplit("-", 1)[0])
+                title_key = str(card_title).strip().lower()
+                hint_text = meta.get("hint") or r_meta.get("hint") or hints_by_title.get(title_key, "")
+                plain_content = _normalize_plain_text(post.content or "")
+                default_plain = defaults_by_title.get(title_key, "")
+                is_prepared = bool(plain_content) and (plain_content != default_plain)
                 cards.append({
                     "id": meta.get("id") or f.rsplit("-", 1)[-1].replace(".md", ""),
                     "filename": f,
                     "list_dir": d,
                     "category": cat_title,
                     "cat_order": cat_order,
-                    "title": meta.get("title", f.rsplit("-", 1)[0]),
+                    "title": card_title,
                     "content": post.content or "",
                     "html": render_card_content(post.content or ""),
+                    "hint": hint_text,
+                    "is_prepared": is_prepared,
                     "risk": {
                         "likelihood": r_meta.get("likelihood", ""),
                         "impact": r_meta.get("impact", ""),
                         "time_impact": r_meta.get("time_impact", ""),
                         "cost_impact": r_meta.get("cost_impact", ""),
                         "response_strategy": strat,
+                        "response_reason": str(r_meta.get("response_reason") or "").strip(),
                         "requires_mitigation": strat in ("avoid", "mitigate", "transfer"),
                         "mitigation_link": r_meta.get("mitigation_link")
                     },
@@ -448,15 +491,13 @@ def classify_risk_card():
 
     if "response_strategy" in data:
         strat = str(data.get("response_strategy") or "").strip().lower()
-        if strat in VALID_STRATEGIES:
+        if strat in VALID_STRATEGIES or strat == "undefined":
             r_meta["response_strategy"] = strat
             r_meta["requires_mitigation"] = strat in ("avoid", "mitigate", "transfer")
     elif "requires_mitigation" in data:
         req = bool(data["requires_mitigation"])
         r_meta["requires_mitigation"] = req
         r_meta["response_strategy"] = "mitigate" if req else "accept"
-    elif lk not in ("", None) and imp not in ("", None) and not r_meta.get("response_strategy"):
-        r_meta["response_strategy"] = "mitigate" if r_meta.get("requires_mitigation") else "accept"
 
     post.metadata["risk"] = r_meta
     with open(card_path, "w", encoding="utf-8") as f:
@@ -485,6 +526,12 @@ def get_risk_config(board_dir):
         with open(cfg_path, "r", encoding="utf-8") as f:
             return jsonify(status="ok", config=json.load(f))
     return jsonify(status="ok", config=_load_default_config())
+
+
+@risk_management_bp.route('/api/hints', methods=['GET'])
+def get_risk_hints():
+    hints_by_title, _ = _get_template_card_lookup()
+    return jsonify(status="ok", hints_by_title=hints_by_title)
 
 
 @risk_management_bp.route('/api/config/<path:board_dir>', methods=['POST'])
@@ -730,8 +777,8 @@ def run_monte_carlo(board_dir):
         t_imp = imp_map.get(int(m["time_impact"]), {})
         c_imp = imp_map.get(int(m["cost_impact"]), {})
         base_prob = float(m.get("prob_pct", 0)) / 100.0
-        strat = c["risk"].get("response_strategy", "accept")
-        if strat == "avoid":
+        strat = _normalize_response_strategy(c.get("risk"))
+        if strat in ("avoid", "accept", "undefined"):
             eff_prob = base_prob
         else:
             mit_prog = (c["mitigation"]["progress"] / 100.0) if (apply_mitigation and c["mitigation"]["linked"] and not c["mitigation"].get("missing")) else 0.0
@@ -1629,3 +1676,287 @@ def export_risk_register_file(board_dir):
 
     buf = _build_register_pptx(data, sections)
     return send_file(buf, as_attachment=True, download_name=f"risk-register-{clean_dir}.pptx", mimetype="application/vnd.openxmlformats-officedocument.presentationml.presentation")
+
+
+# ------------------------------------------------------------------
+# Collaborative Risk Response Session
+# ------------------------------------------------------------------
+import threading
+
+_RESPONSE_SESSION_LOCK = threading.Lock()
+RESPONSE_SESSION_FILENAME = "response_session.json"
+
+
+def _default_response_session() -> dict:
+    return {
+        "status": "locked",
+        "coordinator": "",
+        "active_card_id": "",
+        "votes": {},
+        "version": 1,
+    }
+
+
+def _load_response_session(risk_dir: str) -> dict:
+    session_path = os.path.join(risk_dir, RESPONSE_SESSION_FILENAME)
+    if not is_safe_path(risk_dir, session_path) or not os.path.exists(session_path):
+        return _default_response_session()
+    try:
+        with open(session_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, dict):
+            return _default_response_session()
+        base = _default_response_session()
+        base.update(data)
+        if not isinstance(base.get("votes"), dict):
+            base["votes"] = {}
+        base["version"] = int(base.get("version") or 1)
+        return base
+    except Exception:
+        return _default_response_session()
+
+
+def _save_response_session(risk_dir: str, session_data: dict) -> dict:
+    session_path = os.path.join(risk_dir, RESPONSE_SESSION_FILENAME)
+    if not is_safe_path(risk_dir, session_path):
+        raise ValueError("Invalid session path")
+    session_data["version"] = int(session_data.get("version") or 1) + 1
+    tmp_path = f"{session_path}.tmp"
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        json.dump(session_data, f, indent=2, ensure_ascii=False)
+    os.replace(tmp_path, session_path)
+    return session_data
+
+
+def _find_risk_card_path(risk_dir: str, card_id: str):
+    target_id = str(card_id or "").strip()
+    if not target_id:
+        return None
+    excluded = {"assets", ".archive"}
+    for d in os.listdir(risk_dir):
+        lp = os.path.join(risk_dir, d)
+        if not os.path.isdir(lp) or d.startswith(".") or d in excluded:
+            continue
+        for f in os.listdir(lp):
+            if not f.endswith(".md") or f.startswith("."):
+                continue
+            fp = os.path.join(lp, f)
+            if not is_safe_path(risk_dir, fp):
+                continue
+            try:
+                post = frontmatter.load(fp)
+                cid = str((post.metadata or {}).get("id") or f.rsplit("-", 1)[-1].replace(".md", "")).strip()
+                if cid == target_id:
+                    return fp
+            except Exception:
+                continue
+    return None
+
+
+@risk_management_bp.route('/response/<board_dir>')
+def risk_response_view(board_dir):
+    clean_dir, board_path, risk_dir, parent_name, cfg = _load_board_risk_context(board_dir)
+    cards = _collect_risk_cards(risk_dir, cfg, board_path)
+    with _RESPONSE_SESSION_LOCK:
+        session = _load_response_session(risk_dir)
+    return render_template(
+        'risk_response.html',
+        board_dir=clean_dir,
+        board_name=f"{parent_name} — Risk Response",
+        cards=cards,
+        session=session,
+        risk_config=cfg
+    )
+
+
+@risk_management_bp.route('/api/response-session/<path:board_dir>/state', methods=['GET'])
+def get_response_session_state(board_dir):
+    clean_dir, board_path = _resolve_parent_board(board_dir)
+    if not clean_dir or not board_path:
+        return jsonify(status="error", message="Invalid board directory"), 400
+    risk_dir = os.path.join(board_path, f".{MODULE_ID}")
+    if not os.path.isdir(risk_dir):
+        return jsonify(status="error", message="Risk register not initialized"), 404
+
+    client_version = request.args.get("version", type=int)
+    with _RESPONSE_SESSION_LOCK:
+        session = _load_response_session(risk_dir)
+    if client_version is not None and client_version == session.get("version"):
+        return jsonify(status="ok", unchanged=True, version=session.get("version"))
+
+    cfg_path = os.path.join(risk_dir, "risk_config.json")
+    cfg = json.load(open(cfg_path, "r", encoding="utf-8")) if os.path.exists(cfg_path) else _load_default_config()
+    cards = _collect_risk_cards(risk_dir, cfg, board_path)
+    return jsonify(status="ok", unchanged=False, session=session, cards=cards)
+
+
+@risk_management_bp.route('/api/response-session/<path:board_dir>/launch', methods=['POST'])
+def launch_response_session(board_dir):
+    clean_dir, board_path = _resolve_parent_board(board_dir)
+    if not clean_dir or not board_path:
+        return jsonify(status="error", message="Invalid board directory"), 400
+    risk_dir = os.path.join(board_path, f".{MODULE_ID}")
+    data = request.get_json(force=True) or {}
+    user_name = str(data.get("user_name") or "").strip()
+    if not user_name:
+        return jsonify(status="error", message="User name is required"), 400
+
+    with _RESPONSE_SESSION_LOCK:
+        session = _load_response_session(risk_dir)
+        if session.get("status") == "launched" and session.get("coordinator") and session.get("coordinator") != user_name:
+            return jsonify(status="error", message=f"Session already launched by {session['coordinator']}"), 403
+        session["status"] = "launched"
+        session["coordinator"] = user_name
+        session = _save_response_session(risk_dir, session)
+    return jsonify(status="ok", session=session)
+
+
+@risk_management_bp.route('/api/response-session/<path:board_dir>/lock', methods=['POST'])
+def lock_response_session(board_dir):
+    clean_dir, board_path = _resolve_parent_board(board_dir)
+    if not clean_dir or not board_path:
+        return jsonify(status="error", message="Invalid board directory"), 400
+    risk_dir = os.path.join(board_path, f".{MODULE_ID}")
+    data = request.get_json(force=True) or {}
+    user_name = str(data.get("user_name") or "").strip()
+
+    with _RESPONSE_SESSION_LOCK:
+        session = _load_response_session(risk_dir)
+        if session.get("coordinator") and user_name != session.get("coordinator"):
+            return jsonify(status="error", message="Only the coordinator can lock the session"), 403
+        session["status"] = "locked"
+        session["active_card_id"] = ""
+        session = _save_response_session(risk_dir, session)
+    return jsonify(status="ok", session=session)
+
+
+@risk_management_bp.route('/api/response-session/<path:board_dir>/highlight', methods=['POST'])
+def highlight_response_card(board_dir):
+    clean_dir, board_path = _resolve_parent_board(board_dir)
+    if not clean_dir or not board_path:
+        return jsonify(status="error", message="Invalid board directory"), 400
+    risk_dir = os.path.join(board_path, f".{MODULE_ID}")
+    data = request.get_json(force=True) or {}
+    user_name = str(data.get("user_name") or "").strip()
+    card_id = str(data.get("card_id") or "").strip()
+
+    with _RESPONSE_SESSION_LOCK:
+        session = _load_response_session(risk_dir)
+        if session.get("status") != "launched":
+            return jsonify(status="error", message="Session is locked"), 400
+        if session.get("coordinator") and user_name != session.get("coordinator"):
+            return jsonify(status="error", message="Only the coordinator can highlight a risk"), 403
+        session["active_card_id"] = card_id
+        session = _save_response_session(risk_dir, session)
+    return jsonify(status="ok", session=session)
+
+
+@risk_management_bp.route('/api/response-session/<path:board_dir>/vote', methods=['POST'])
+def vote_response_card(board_dir):
+    clean_dir, board_path = _resolve_parent_board(board_dir)
+    if not clean_dir or not board_path:
+        return jsonify(status="error", message="Invalid board directory"), 400
+    risk_dir = os.path.join(board_path, f".{MODULE_ID}")
+    data = request.get_json(force=True) or {}
+    user_name = str(data.get("user_name") or "").strip()
+    card_id = str(data.get("card_id") or "").strip()
+    strategy = str(data.get("strategy") or "").strip().lower()
+    reason = str(data.get("reason") or "").strip()
+
+    if not user_name or not card_id or strategy not in VALID_STRATEGIES:
+        return jsonify(status="error", message="Missing or invalid vote parameters"), 400
+    if not reason:
+        return jsonify(status="error", message="Please provide a reason for your selection"), 400
+
+    with _RESPONSE_SESSION_LOCK:
+        session = _load_response_session(risk_dir)
+        if session.get("status") != "launched":
+            return jsonify(status="error", message="Session is locked"), 400
+        votes = session.setdefault("votes", {})
+        card_votes = votes.setdefault(card_id, {})
+        card_votes[user_name] = {
+            "strategy": strategy,
+            "reason": reason,
+            "updated_at": datetime.utcnow().isoformat() + "Z",
+        }
+        session = _save_response_session(risk_dir, session)
+    return jsonify(status="ok", session=session)
+
+
+@risk_management_bp.route('/api/response-session/<path:board_dir>/finalize', methods=['POST'])
+def finalize_response_card(board_dir):
+    clean_dir, board_path = _resolve_parent_board(board_dir)
+    if not clean_dir or not board_path:
+        return jsonify(status="error", message="Invalid board directory"), 400
+    risk_dir = os.path.join(board_path, f".{MODULE_ID}")
+    data = request.get_json(force=True) or {}
+    user_name = str(data.get("user_name") or "").strip()
+    card_id = str(data.get("card_id") or "").strip()
+    strategy = str(data.get("strategy") or "").strip().lower()
+    reason = str(data.get("reason") or "").strip()
+
+    if not card_id or strategy not in VALID_STRATEGIES:
+        return jsonify(status="error", message="Missing or invalid finalize parameters"), 400
+
+    with _RESPONSE_SESSION_LOCK:
+        session = _load_response_session(risk_dir)
+        if session.get("coordinator") and user_name != session.get("coordinator"):
+            return jsonify(status="error", message="Only the coordinator can finalize a risk response"), 403
+
+        card_path = _find_risk_card_path(risk_dir, card_id)
+        if not card_path:
+            return jsonify(status="error", message="Risk card not found"), 404
+
+        post = frontmatter.load(card_path)
+        r_meta = dict(post.metadata.get("risk", {})) if isinstance(post.metadata.get("risk"), dict) else {}
+        r_meta["response_strategy"] = strategy
+        r_meta["response_reason"] = reason
+        r_meta["requires_mitigation"] = strategy in ("avoid", "mitigate", "transfer")
+        post.metadata["risk"] = r_meta
+        with open(card_path, "w", encoding="utf-8") as f:
+            frontmatter.dump(post, f, sort_keys=False)
+
+        session = _save_response_session(risk_dir, session)
+
+    cfg_path = os.path.join(risk_dir, "risk_config.json")
+    cfg = json.load(open(cfg_path, "r", encoding="utf-8")) if os.path.exists(cfg_path) else _load_default_config()
+    cards = _collect_risk_cards(risk_dir, cfg, board_path)
+    updated_card = next((c for c in cards if c["id"] == card_id), None)
+    return jsonify(status="ok", session=session, card=updated_card)
+
+
+@risk_management_bp.route('/api/response-session/<path:board_dir>/reopen', methods=['POST'])
+def reopen_response_card(board_dir):
+    clean_dir, board_path = _resolve_parent_board(board_dir)
+    if not clean_dir or not board_path:
+        return jsonify(status="error", message="Invalid board directory"), 400
+    risk_dir = os.path.join(board_path, f".{MODULE_ID}")
+    data = request.get_json(force=True) or {}
+    user_name = str(data.get("user_name") or "").strip()
+    card_id = str(data.get("card_id") or "").strip()
+
+    if not card_id:
+        return jsonify(status="error", message="Missing card_id"), 400
+
+    with _RESPONSE_SESSION_LOCK:
+        session = _load_response_session(risk_dir)
+        if session.get("coordinator") and user_name != session.get("coordinator"):
+            return jsonify(status="error", message="Only the coordinator can reopen a risk"), 403
+
+        card_path = _find_risk_card_path(risk_dir, card_id)
+        if not card_path:
+            return jsonify(status="error", message="Risk card not found"), 404
+
+        post = frontmatter.load(card_path)
+        r_meta = dict(post.metadata.get("risk", {})) if isinstance(post.metadata.get("risk"), dict) else {}
+        r_meta["response_strategy"] = "undefined"
+        r_meta["response_reason"] = ""
+        r_meta["requires_mitigation"] = False
+        post.metadata["risk"] = r_meta
+        with open(card_path, "w", encoding="utf-8") as f:
+            frontmatter.dump(post, f, sort_keys=False)
+
+        session["active_card_id"] = card_id
+        session = _save_response_session(risk_dir, session)
+
+    return jsonify(status="ok", session=session)

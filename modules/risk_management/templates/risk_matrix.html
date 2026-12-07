@@ -223,11 +223,12 @@
 <body>
 	<div class="rm-header">
 		<div class="rm-header-left">
-			<a href="/board/{{ board_dir }}" class="rm-btn" title="Back to Project Board">↩️</a>
+			<a href="/board/{{ board_dir }}" id="rm-back-btn" class="rm-btn" onclick="if (window.history.length > 1) { event.preventDefault(); window.history.back(); }" title="Back to Previous Page">↩️</a>
 			<strong style="font-size: 1.08em;">{{ board_name }}</strong>
 		</div>
 		<div class="rm-header-actions">
 			<a href="/modules/risk_management/board/{{ board_dir }}" class="rm-btn">🛡️ Risk Register</a>
+			<a href="/modules/risk_management/response/{{ board_dir }}" class="rm-btn">🧭 Risk Response</a>
 			<button type="button" onclick="openRiskRegisterExportModal()" class="rm-btn">📤 Risk Register Export</button>
 			<a href="/modules/risk_management/report/{{ board_dir }}" class="rm-btn">📈 Risk Report</a>
 			<button type="button" onclick="openRiskWeightsModal()" class="rm-btn">⚖️ Model Weights</button>
@@ -275,17 +276,20 @@
 				</div>
 			</div>
 			<div id="rcd-desc" class="ql-snow-view" style="font-size:0.92em; color:#1e293b; background:#fff; padding:14px 16px; border-radius:8px; border:1px solid #cbd5e1; min-height:180px; max-height:48vh; overflow-y:auto; line-height:1.5;"></div>
+			<div id="rcd-hint-box" style="display:none; font-size:0.82em; color:#78350f; background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:8px 12px; line-height:1.4;"></div>
 			<div style="display:flex; flex-direction:column; gap:6px; padding-top:4px; border-top:1px solid #e2e8f0;">
 				<div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
 					<label for="rcd-response-strategy" style="font-size:0.86em; font-weight:700;">Risk Response</label>
 					<select id="rcd-response-strategy" onchange="onResponseStrategyChange()" style="flex:1; max-width:260px; padding:6px 8px; border:1px solid var(--border); border-radius:6px; font-size:0.86em; font-weight:600;">
-						<option value="accept">Accept (Default — Count 100%)</option>
+						<option value="undefined">Undefined (Not yet assessed — Count 100%)</option>
+						<option value="accept">Accept (Count 100%)</option>
 						<option value="mitigate">Mitigate (Requires Risk Mitigation Card)</option>
 						<option value="transfer">Transfer (Requires Risk Transfer Card)</option>
 						<option value="avoid">Avoid (Requires Risk Avoid Card)</option>
 					</select>
 				</div>
 				<div id="rcd-strategy-desc" style="font-size:0.78em; color:#334155; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:7px 10px; line-height:1.4;"></div>
+				<div id="rcd-response-reason" style="display:none; font-size:0.8em; color:#1e293b; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:6px; padding:7px 10px; line-height:1.4;"></div>
 			</div>
 			<div id="rcd-mitigation-box" style="display:none; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:12px; flex-direction:column; gap:8px;">
 				<div id="rcd-mit-linked" style="display:none; flex-direction:column; gap:6px;">
@@ -374,6 +378,6 @@
 	<script src="/static/js/uiFeedback.js?v=1.0"></script>
 	<script src="/modules/risk_management/static/riskWeights.js?v=1.3"></script>
 	<script src="/modules/risk_management/static/riskMatrix.js?v=2.4"></script>
-	<script src="/modules/risk_management/static/riskRegisterExport.js?v=1.0"></script>
+	<script src="/modules/risk_management/static/riskRegisterExport.js?v=1.2"></script>
 </body>
 </html>

@@ -78,15 +78,16 @@
 <body>
 	<div class="rr-header">
 		<div class="rr-header-left">
-			<a href="/board/{{ board_dir }}" class="rr-btn" title="Back to Project Board">↩️</a>
+			<a href="/board/{{ board_dir }}" id="rr-back-btn" class="rr-btn" onclick="if (window.history.length > 1) { event.preventDefault(); window.history.back(); }" title="Back to Previous Page">↩️</a>
 			<div>
 				<strong style="font-size: 1.08em;">📈 {{ board_name }}</strong>
 				<div style="font-size: 0.76em; color: var(--muted);">Probabilistic Schedule &amp; Cost Exposure (Acebes et al., 2024)</div>
 			</div>
 		</div>
 		<div class="rr-header-actions">
-			<a href="/modules/risk_management/matrix/{{ board_dir }}" class="rr-btn">📊 Risk Matrix</a>
 			<a href="/modules/risk_management/board/{{ board_dir }}" class="rr-btn">🛡️ Risk Register</a>
+			<a href="/modules/risk_management/response/{{ board_dir }}" class="rr-btn">🧭 Risk Response</a>
+			<a href="/modules/risk_management/matrix/{{ board_dir }}" class="rr-btn">📊 Risk Matrix</a>
 			<button type="button" onclick="openRiskWeightsModal()" class="rr-btn">⚖️ Model Weights</button>
 		</div>
 	</div>

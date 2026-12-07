@@ -1608,8 +1608,21 @@
 			</button>
 			<button onclick="document.getElementById('boardSettingsDlg').showModal()" class="list-btn header-btn" title="Board Settings">⚙️</button>
 			
-			<!-- Dynamic Slot: Consolidated Module Picklists (Views & Tools) -->
-			{% if module_ui and module_ui.slots and module_ui.slots.board_header_actions %}
+			<!-- Dynamic Slot: Risk Register Sub-view Header Buttons OR Consolidated Module Picklists -->
+			{% if parent_board_dir and board_dir.endswith('.risk_management') %}
+				<a href="/modules/risk_management/response/{{ parent_board_dir }}" class="list-btn header-btn" style="text-decoration: none; color: var(--text); font-weight: 600; display: inline-flex; align-items: center; gap: 6px;" title="Risk Response">
+					🧭 <span class="btn-text">Risk Response</span>
+				</a>
+				<a href="/modules/risk_management/matrix/{{ parent_board_dir }}" class="list-btn header-btn" style="text-decoration: none; color: var(--text); font-weight: 600; display: inline-flex; align-items: center; gap: 6px;" title="Risk Matrix">
+					📊 <span class="btn-text">Risk Matrix</span>
+				</a>
+				<a href="/modules/risk_management/report/{{ parent_board_dir }}" class="list-btn header-btn" style="text-decoration: none; color: var(--text); font-weight: 600; display: inline-flex; align-items: center; gap: 6px;" title="Risk Report">
+					📈 <span class="btn-text">Risk Report</span>
+				</a>
+				<button type="button" class="list-btn header-btn" style="text-decoration: none; color: var(--text); font-weight: 600; display: inline-flex; align-items: center; gap: 6px;" onclick="if (typeof openRiskWeightsModal === 'function') openRiskWeightsModal();" title="Model Weights">
+					⚖️ <span class="btn-text">Model Weights</span>
+				</button>
+			{% elif module_ui and module_ui.slots and module_ui.slots.board_header_actions %}
 				{% set page_actions = module_ui.slots.board_header_actions | selectattr('action_type', 'equalto', 'link') | list %}
 				{% set tool_actions = module_ui.slots.board_header_actions | rejectattr('action_type', 'equalto', 'link') | list %}
 
@@ -1994,6 +2007,11 @@
 
 			<!-- BODY: Text Editor + Properties Area -->
 			<div id="modalBody" style="padding: 10px 14px; display: flex; flex-direction: column; flex: 1; min-height: 0; box-sizing: border-box; overflow: hidden;">
+				<!-- Risk Classification Helper Banner (shown only on .risk_management boards) -->
+				<div id="riskClassificationHintBar" style="display: none; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; margin-bottom: 6px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 6px; font-size: 0.8em; color: #78350f;">
+					<div id="riskClassificationHintText" style="flex: 1; min-width: 0; line-height: 1.35;"></div>
+					<button type="button" id="insertRiskEvidenceBtn" onclick="insertRiskEvidenceTemplate()" style="flex-shrink: 0; padding: 3px 9px; border-radius: 5px; border: 1px solid #f59e0b; background: #ffffff; color: #92400e; font-size: 0.92em; font-weight: 600; cursor: pointer; white-space: nowrap;" title="Insert Facts, Signals &amp; Experience headings">+ Evidence Template</button>
+				</div>
 				<!-- PART B: TEXT EDITOR -->
 				<div id="toolbar-container">
 					<span class="ql-formats">
@@ -2340,7 +2358,7 @@
 	</script>
 	<script src="/static/js/uiFeedback.js?v=1.0"></script>
 	<script src="/static/js/offlineSync.js?v=1.6"></script>
-	<script src="/static/js/cardEdition.js?v=3.6"></script>
+	<script src="/static/js/cardEdition.js?v=3.7"></script>
 	<script src="/static/js/tagManagement.js?v=2.6"></script>
 	<script src="/static/js/listManagement.js?v=3.4"></script>
 	<script src="/static/js/settingsModal.js?v=2.8"></script>

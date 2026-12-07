@@ -22,32 +22,12 @@
       {
         "id": "btn_risk_register_view",
         "slot": "board_header_actions",
-        "label": "Risk Register",
+        "label": "Risk Management",
         "icon": "🛡️",
         "action_type": "link",
         "url_template": "/modules/risk_management/board/{board_dir}",
         "class": "header-btn",
         "order": 50
-      },
-      {
-        "id": "btn_risk_matrix_view",
-        "slot": "board_header_actions",
-        "label": "Risk Matrix",
-        "icon": "📊",
-        "action_type": "link",
-        "url_template": "/modules/risk_management/matrix/{board_dir}",
-        "class": "header-btn",
-        "order": 52
-      },
-      {
-        "id": "btn_risk_report_view",
-        "slot": "board_header_actions",
-        "label": "Risk Report",
-        "icon": "📈",
-        "action_type": "link",
-        "url_template": "/modules/risk_management/report/{board_dir}",
-        "class": "header-btn",
-        "order": 54
       },
       {
         "id": "btn_risk_weights_tool",

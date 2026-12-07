@@ -7,6 +7,66 @@
 // `/api/upload-file/{{ board_dir }}`  ==>> `/api/upload-file/${window.APP_CONFIG.boardDir}`
 
 // --- Centralized Close Function ---
+let _riskHintsCache = null;
+
+async function getRiskHintsByTitle() {
+	if (_riskHintsCache) return _riskHintsCache;
+	try {
+		const res = await fetch('/modules/risk_management/api/hints');
+		const data = await res.json();
+		if (data && data.status === 'ok' && data.hints_by_title) {
+			_riskHintsCache = data.hints_by_title;
+			return _riskHintsCache;
+		}
+	} catch (e) {
+		console.warn('Could not load risk classification hints:', e);
+	}
+	return {};
+}
+
+async function updateRiskHintBanner(boardDir, cardTitle, cardHint) {
+	const bar = document.getElementById('riskClassificationHintBar');
+	const textEl = document.getElementById('riskClassificationHintText');
+	if (!bar || !textEl) return;
+
+	if (!boardDir || !String(boardDir).endsWith('.risk_management')) {
+		bar.style.display = 'none';
+		return;
+	}
+
+	bar.style.display = 'flex';
+	let hint = cardHint || '';
+	if (!hint && cardTitle) {
+		const map = await getRiskHintsByTitle();
+		hint = map[String(cardTitle).trim().toLowerCase()] || '';
+	}
+
+	textEl.textContent = '';
+	const strong = document.createElement('strong');
+	strong.textContent = hint ? '💡 Signals to check: ' : '💡 Classification guide: ';
+	textEl.appendChild(strong);
+	textEl.appendChild(document.createTextNode(
+		hint || 'Record objective facts, early signals, and past experience before scoring.'
+	));
+}
+
+window.insertRiskEvidenceTemplate = function () {
+	if (typeof quill === 'undefined' || !quill) return;
+	const existing = (quill.getText() || '').toLowerCase();
+	if (existing.includes('facts we know:') && existing.includes('signals we see:')) {
+		quill.focus();
+		return;
+	}
+	const tplHtml =
+		'<p><br></p>' +
+		'<p><strong>Facts we know:</strong></p><ul><li></li></ul>' +
+		'<p><strong>Signals we see:</strong></p><ul><li></li></ul>' +
+		'<p><strong>What we know by experience:</strong></p><ul><li></li></ul>';
+	const endIdx = Math.max(0, quill.getLength() - 1);
+	quill.clipboard.dangerouslyPasteHTML(endIdx, tplHtml, 'user');
+	quill.focus();
+};
+
 function closeModal(updateHistory = true) {
 	const dialog = document.getElementById('formDlg');
 	if (dialog && dialog.open) {
@@ -358,6 +418,8 @@ async function showForm(dir, updateHistory = true) {
 	const copyBtn = document.getElementById('copyCardLinkBtn');
 	if (copyBtn) copyBtn.style.display = 'none';
 
+	updateRiskHintBanner((window.APP_CONFIG && window.APP_CONFIG.boardDir) || '', '', '');
+
 	document.getElementById('list_dir').value = dir;
 	document.getElementById('card_filename').value = "";
 	document.getElementById('card_title').value = "";
@@ -485,6 +547,7 @@ async function editCard(boardDir, listDir, filename, cardId = null, updateHistor
 			titleInput.value = data.title || '';
 			titleInput.disabled = false;
 		}
+		updateRiskHintBanner(boardDir, data.title || '', data.hint || '');
 
 		// --- Handle Progress Slider ---
 		const progressValue = data.progress || 0;

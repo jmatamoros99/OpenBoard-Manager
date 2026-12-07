@@ -67,3 +67,13 @@ All module data is confined inside `/Boards/<board_dir>/.risk_management/`:
 ## 6. Security Controls
 - All board, list, card, and config paths are validated via `is_safe_path()` and `os.path.basename()`.
 - Untrusted card titles, categories, and IDs are HTML-escaped (`escHtml()`) before DOM interpolation or PDF export.
+
+
+---
+
+## Collaborative Risk Response View (`response/<board_dir>`)
+
+- **Default Strategy (`undefined`)**: Unassessed risk cards default to `undefined` in `_normalize_response_strategy()` so they appear in the **Undefined Risks** right panel, while still counting as 100% exposure in quantitative Risk Matrix / Monte Carlo calculations until finalized as `avoid`, `mitigate`, `transfer`, or `accept`.
+- **Session Storage (`response_session.json`)**: Stored under `Boards/<board>/.risk_management/response_session.json` with a `threading.Lock()` and atomic `.tmp` replacement to avoid `.md` file locks during multi-user voting. Tracks `status` (`locked` | `launched`), `coordinator`, `active_card_id`, `votes` (`{ card_id: { user_name: { strategy, reason, updated_at } } }`), and monotonic `version`.
+- **Real-time Sync**: Clients poll `/modules/risk_management/api/response-session/<board_dir>/state?version=<v>` (~1.8s), receiving `{ unchanged: true }` when idle or updated `session` + `cards` when changed.
+- **Finalization & Mitigation Linking**: Only the coordinator can highlight a card (`active_card_id`), finalize (`response_strategy` + `response_reason` written to the card's `.md` frontmatter), or re-open a card as `undefined`. When finalized as `avoid`, `mitigate`, or `transfer`, the Risk Response detail modal exposes a quick **Create / Link Mitigation Card** action reusing `/modules/risk_management/api/mitigation/create`.
