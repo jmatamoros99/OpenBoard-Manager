@@ -218,6 +218,102 @@
 			border-color: var(--accent);
 			background: #f0f9ff;
 		}
+		.rm-btn-primary { background: #0079bf; color: #fff; border-color: #0079bf; }
+		.rm-btn-primary:hover { background: #026aa7; border-color: #026aa7; }
+		.rm-btn-success { background: #16a34a; color: #fff; border-color: #16a34a; }
+		.rm-btn-success:hover { background: #15803d; border-color: #15803d; }
+		.rm-btn-warn { background: #f59e0b; color: #fff; border-color: #d97706; }
+		.rm-btn-warn:hover { background: #d97706; }
+		.rr-pill {
+			display: inline-flex;
+			align-items: center;
+			gap: 5px;
+			padding: 4px 10px;
+			border-radius: 999px;
+			font-size: 0.8em;
+			font-weight: 700;
+			border: 1px solid var(--border);
+			background: #f8fafc;
+			color: #334155;
+		}
+		.rr-pill-launched { background: #dcfce7; border-color: #86efac; color: #166534; }
+		.rr-pill-locked { background: #fef3c7; border-color: #fcd34d; color: #92400e; }
+		.rm-name-gate {
+			background: #eff6ff;
+			border-bottom: 1px solid #bfdbfe;
+			padding: 10px 18px;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			gap: 10px;
+			flex-wrap: wrap;
+			flex-shrink: 0;
+		}
+		.rm-chip.is-highlighted {
+			border: 2px solid #0079bf !important;
+			box-shadow: 0 0 0 3px rgba(0, 121, 191, 0.25), 0 4px 12px rgba(0, 121, 191, 0.18) !important;
+			background: #f0f9ff;
+		}
+		.rm-vote-count {
+			min-width: 22px;
+			height: 22px;
+			padding: 0 6px;
+			border-radius: 999px;
+			background: #0f172a;
+			color: #fff;
+			font-size: 0.88em;
+			font-weight: 800;
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			flex-shrink: 0;
+		}
+		.rm-badge-final {
+			background: #dcfce7;
+			color: #166534;
+			border: 1px solid #86efac;
+			padding: 0 5px;
+			border-radius: 999px;
+			font-size: 0.82em;
+			font-weight: 700;
+		}
+		.rm-highlight-btn {
+			border: 1px solid #cbd5e1;
+			background: #f8fafc;
+			color: #334155;
+			border-radius: 4px;
+			padding: 0 4px;
+			font-size: 0.9em;
+			cursor: pointer;
+		}
+		.rm-highlight-btn:hover { background: #e0f2fe; border-color: #7dd3fc; color: #0369a1; }
+		.rm-hover-popover {
+			position: fixed;
+			z-index: 9999;
+			width: 310px;
+			max-width: 90vw;
+			background: #ffffff;
+			border: 1px solid #94a3b8;
+			border-radius: 10px;
+			box-shadow: 0 12px 28px rgba(15, 23, 42, 0.22);
+			padding: 10px 12px;
+			pointer-events: none;
+			display: none;
+			font-size: 0.82em;
+		}
+		.rm-avatar-circle {
+			width: 24px;
+			height: 24px;
+			border-radius: 50%;
+			background: #0079bf;
+			color: #fff;
+			font-weight: 700;
+			font-size: 0.72em;
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			flex-shrink: 0;
+		}
 	</style>
 </head>
 <body>
@@ -225,6 +321,11 @@
 		<div class="rm-header-left">
 			<a href="/board/{{ board_dir }}" id="rm-back-btn" class="rm-btn" onclick="if (window.history.length > 1) { event.preventDefault(); window.history.back(); }" title="Back to Previous Page">↩️</a>
 			<strong style="font-size: 1.08em;">{{ board_name }}</strong>
+			<span id="rm-status-pill" class="rr-pill rr-pill-locked">🔒 Locked</span>
+			<span id="rm-coord-pill" class="rr-pill" style="display:none;">👑 Coordinator: —</span>
+			<button type="button" id="rm-launch-btn" class="rm-btn rm-btn-success" onclick="launchOrRelaunchMatrixSession()">🚀 Launch Session</button>
+			<button type="button" id="rm-lock-btn" class="rm-btn rm-btn-warn" style="display:none;" onclick="lockMatrixSession()">🔒 Lock Session</button>
+			<button type="button" id="rm-user-pill" class="rm-btn" onclick="openMatrixNameGate()" title="Change your name">👤 <span id="rm-user-name-label">Guest</span></button>
 		</div>
 		<div class="rm-header-actions">
 			<a href="/modules/risk_management/board/{{ board_dir }}" class="rm-btn">🛡️ Risk Register</a>
@@ -233,6 +334,12 @@
 			<a href="/modules/risk_management/report/{{ board_dir }}" class="rm-btn">📈 Risk Report</a>
 			<button type="button" onclick="openRiskWeightsModal()" class="rm-btn">⚖️ Model Weights</button>
 		</div>
+	</div>
+
+	<div id="rm-name-gate" class="rm-name-gate" style="display:none;">
+		<span style="font-weight:700; font-size:0.88em; color:#1e3a8a;">👋 Confirm your name to join this Risk Matrix session:</span>
+		<input type="text" id="rm-name-input" placeholder="Your name (e.g. Javier)" style="padding:6px 10px; border:1px solid #93c5fd; border-radius:6px; font-size:0.88em; min-width:210px;">
+		<button type="button" class="rm-btn rm-btn-primary" onclick="confirmMatrixUserName()">Enter Session</button>
 	</div>
 
 	<div class="rm-kpi-bar" id="rm-kpi-bar"></div>
@@ -275,8 +382,46 @@
 					💡 Drag this risk onto a cell in the 5×5 matrix to classify and include it in calculations.
 				</div>
 			</div>
-			<div id="rcd-desc" class="ql-snow-view" style="font-size:0.92em; color:#1e293b; background:#fff; padding:14px 16px; border-radius:8px; border:1px solid #cbd5e1; min-height:180px; max-height:48vh; overflow-y:auto; line-height:1.5;"></div>
-			<div id="rcd-hint-box" style="display:none; font-size:0.82em; color:#78350f; background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:8px 12px; line-height:1.4;"></div>
+			<div id="rcd-desc" class="ql-snow-view" style="font-size:0.92em; color:#1e293b; background:#fff; padding:14px 16px; border-radius:8px; border:1px solid #cbd5e1; min-height:84px; max-height:28vh; overflow-y:auto; line-height:1.5; flex-shrink:0;"></div>
+			<div id="rcd-hint-box" style="display:none; font-size:0.82em; color:#78350f; background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:8px 12px; line-height:1.4; flex-shrink:0;"></div>
+
+			<!-- Team Matrix Votes & Reasons -->
+			<div style="border-top:1px solid #e2e8f0; padding-top:10px; flex-shrink:0;">
+				<div style="font-size:0.86em; font-weight:700; margin-bottom:6px;">Team Classification Votes <span id="rcd-coord-click-tip" style="font-weight:400; color:var(--muted); display:none;">(Click any vote to copy into Final Decision)</span></div>
+				<div id="rcd-votes-list" style="display:flex; flex-direction:column; gap:6px;"></div>
+			</div>
+
+			<!-- Your Matrix Vote Editor -->
+			<div id="rcd-my-vote-box" style="display:none; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px; flex-direction:column; gap:8px; flex-shrink:0;">
+				<strong style="font-size:0.86em;">Your Classification Vote</strong>
+				<div style="display:flex; gap:8px; flex-wrap:wrap;">
+					<select id="rcd-my-lk" style="padding:6px 8px; border:1px solid var(--border); border-radius:6px; font-size:0.84em; font-weight:600;"></select>
+					<select id="rcd-my-imp" style="padding:6px 8px; border:1px solid var(--border); border-radius:6px; font-size:0.84em; font-weight:600;"></select>
+					<input type="text" id="rcd-my-reason" placeholder="Your rationale (required)..." style="flex:1; min-width:180px; padding:6px 9px; border:1px solid var(--border); border-radius:6px; font-size:0.84em;">
+					<button type="button" class="rm-btn rm-btn-primary" onclick="saveMyMatrixVoteFromDetail()">Save My Vote</button>
+				</div>
+			</div>
+
+			<!-- Coordinator Final Classification -->
+			<div id="rcd-coord-box" style="display:none; background:#f0f9ff; border:1px solid #bae6fd; border-radius:8px; padding:12px; flex-direction:column; gap:8px; flex-shrink:0;">
+				<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+					<strong style="font-size:0.88em; color:#0369a1;">👑 Coordinator Final Classification</strong>
+					<div style="display:flex; gap:6px; flex-wrap:wrap;">
+						<button type="button" id="rcd-median-btn" class="rm-btn" style="font-size:0.78em; padding:3px 8px;" onclick="useTeamMedianMatrix()">📊 Use Team Median</button>
+						<button type="button" id="rcd-reopen-btn" class="rm-btn" style="display:none; font-size:0.78em; padding:3px 8px;" onclick="reopenCurrentMatrixCard()">↺ Re-open as Unassigned</button>
+					</div>
+				</div>
+				<div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+					<label for="rcd-final-lk" style="font-size:0.82em; font-weight:700;">Likelihood:</label>
+					<select id="rcd-final-lk" style="padding:5px 8px; border:1px solid var(--border); border-radius:6px; font-size:0.84em; font-weight:600;"></select>
+					<label for="rcd-final-imp" style="font-size:0.82em; font-weight:700;">Impact:</label>
+					<select id="rcd-final-imp" style="padding:5px 8px; border:1px solid var(--border); border-radius:6px; font-size:0.84em; font-weight:600;"></select>
+				</div>
+				<textarea id="rcd-final-reason" rows="2" placeholder="Final rationale (click a team vote above, Use Team Median, or write here)..." style="width:100%; padding:8px; border:1px solid var(--border); border-radius:6px; font-family:inherit; font-size:0.84em;"></textarea>
+				<div style="display:flex; justify-content:flex-end;">
+					<button type="button" class="rm-btn rm-btn-success" onclick="finalizeCurrentMatrixCard()">✅ Finalize &amp; Save to Card</button>
+				</div>
+			</div>
 			<div style="display:flex; flex-direction:column; gap:6px; padding-top:4px; border-top:1px solid #e2e8f0;">
 				<div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
 					<label for="rcd-response-strategy" style="font-size:0.86em; font-weight:700;">Risk Response</label>
@@ -368,16 +513,35 @@
 		</div>
 	</dialog>
 
+	<!-- Hover Popover & Quick Vote Dialog -->
+	<div id="rm-hover-popover" class="rm-hover-popover"></div>
+	<dialog id="rmVoteDlg" style="width:min(480px, 95vw); border-radius:10px; border:1px solid var(--border); padding:0;">
+		<div style="padding:12px 16px; background:#f8fafc; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center;">
+			<strong id="rm-vote-dlg-title" style="font-size:0.95em;">Classify Risk</strong>
+			<button type="button" onclick="document.getElementById('rmVoteDlg').close()" style="border:none; background:transparent; cursor:pointer; font-size:1.1em;">✕</button>
+		</div>
+		<div style="padding:14px 16px; display:flex; flex-direction:column; gap:10px;">
+			<div id="rm-vote-dlg-sub" style="font-size:0.84em; color:var(--muted);"></div>
+			<label for="rm-vote-reason-input" style="font-size:0.85em; font-weight:700;">Your Rationale (Required)</label>
+			<textarea id="rm-vote-reason-input" rows="3" placeholder="Why did you choose this Likelihood and Impact?" style="width:100%; padding:8px; border:1px solid var(--border); border-radius:6px; font-family:inherit; font-size:0.88em;"></textarea>
+			<div style="display:flex; justify-content:flex-end; gap:8px;">
+				<button type="button" class="rm-btn" onclick="document.getElementById('rmVoteDlg').close()">Cancel</button>
+				<button type="button" class="rm-btn rm-btn-primary" onclick="submitMatrixVoteFromDialog()">Save Vote &amp; Reason</button>
+			</div>
+		</div>
+	</dialog>
+
 	<script>
 		window.APP_CONFIG = {
 			boardDir: "{{ board_dir }}",
 			riskConfig: {{ risk_config | tojson }},
-			riskCards: {{ risk_cards | tojson }}
+			riskCards: {{ risk_cards | tojson }},
+			matrixSession: {{ matrix_session | tojson }}
 		};
 	</script>
 	<script src="/static/js/uiFeedback.js?v=1.0"></script>
 	<script src="/modules/risk_management/static/riskWeights.js?v=1.3"></script>
-	<script src="/modules/risk_management/static/riskMatrix.js?v=2.4"></script>
-	<script src="/modules/risk_management/static/riskRegisterExport.js?v=1.2"></script>
+	<script src="/modules/risk_management/static/riskMatrix.js?v=2.5"></script>
+	<script src="/modules/risk_management/static/riskRegisterExport.js?v=1.3"></script>
 </body>
 </html>

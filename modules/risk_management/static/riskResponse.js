@@ -4,7 +4,10 @@
 	let cards = Array.isArray(init.cards) ? init.cards : [];
 	let session = init.session || { status: 'locked', coordinator: '', active_card_id: '', votes: {}, version: 1 };
 
-	const USER_STORAGE_KEY = 'ob_risk_response_user';
+	const USER_STORAGE_KEY = 'ob_risk_user';
+	if (!localStorage.getItem(USER_STORAGE_KEY) && localStorage.getItem('ob_risk_response_user')) {
+		localStorage.setItem(USER_STORAGE_KEY, localStorage.getItem('ob_risk_response_user'));
+	}
 	const STRATEGIES = ['avoid', 'mitigate', 'transfer', 'accept'];
 	const STRATEGY_LABELS = {
 		avoid: '🚫 Avoid',

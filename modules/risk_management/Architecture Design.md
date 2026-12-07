@@ -77,3 +77,15 @@ All module data is confined inside `/Boards/<board_dir>/.risk_management/`:
 - **Session Storage (`response_session.json`)**: Stored under `Boards/<board>/.risk_management/response_session.json` with a `threading.Lock()` and atomic `.tmp` replacement to avoid `.md` file locks during multi-user voting. Tracks `status` (`locked` | `launched`), `coordinator`, `active_card_id`, `votes` (`{ card_id: { user_name: { strategy, reason, updated_at } } }`), and monotonic `version`.
 - **Real-time Sync**: Clients poll `/modules/risk_management/api/response-session/<board_dir>/state?version=<v>` (~1.8s), receiving `{ unchanged: true }` when idle or updated `session` + `cards` when changed.
 - **Finalization & Mitigation Linking**: Only the coordinator can highlight a card (`active_card_id`), finalize (`response_strategy` + `response_reason` written to the card's `.md` frontmatter), or re-open a card as `undefined`. When finalized as `avoid`, `mitigate`, or `transfer`, the Risk Response detail modal exposes a quick **Create / Link Mitigation Card** action reusing `/modules/risk_management/api/mitigation/create`.
+
+
+---
+
+## Collaborative Risk Matrix View (`matrix/<board_dir>`)
+
+- **Shared User Identification**: Uses `localStorage.getItem('ob_risk_user')` across both **Risk Matrix** and **Risk Response** (migrating `ob_risk_response_user` automatically).
+- **Session Storage (`matrix_session.json`)**: Stored under `Boards/<board>/.risk_management/matrix_session.json` with `_MATRIX_SESSION_LOCK` and atomic `.tmp` replacement. Tracks `status` (`locked` | `launched`), `coordinator`, `active_card_id`, `votes` (`{ card_id: { user_name: { likelihood, impact, time_impact, cost_impact, reason, updated_at } } }`), and monotonic `version`.
+- **Voting, Median Helper & Finalization**:
+  - Dropping a card onto a 5×5 `(likelihood, impact)` cell while Launched requires a rationale (`#rmVoteDlg`).
+  - Unfinalized cards appear in each voted cell with a vote counter badge; finalized cards appear only in their finalized cell with a `✅ Final` stamp while preserving all team votes & rationales in the hover popover and detail modal.
+  - Only finalized cards drive KPIs and Monte Carlo simulation; coordinators can use the 1-click **Use Team Median** helper before clicking **Finalize & Save to Card** (writing `likelihood`, `impact`, `time_impact`, `cost_impact`, and `matrix_reason` to `.md` frontmatter).

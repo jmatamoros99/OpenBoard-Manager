@@ -395,6 +395,7 @@ def _collect_risk_cards(risk_dir: str, cfg: dict, board_path: str = None) -> lis
                         "impact": r_meta.get("impact", ""),
                         "time_impact": r_meta.get("time_impact", ""),
                         "cost_impact": r_meta.get("cost_impact", ""),
+                        "matrix_reason": str(r_meta.get("matrix_reason") or "").strip(),
                         "response_strategy": strat,
                         "response_reason": str(r_meta.get("response_reason") or "").strip(),
                         "requires_mitigation": strat in ("avoid", "mitigate", "transfer"),
@@ -437,12 +438,15 @@ def _load_board_risk_context(board_dir: str):
 def risk_matrix_view(board_dir):
     clean_dir, board_path, risk_dir, parent_name, cfg = _load_board_risk_context(board_dir)
     cards = _collect_risk_cards(risk_dir, cfg, board_path)
+    with _MATRIX_SESSION_LOCK:
+        session = _load_matrix_session(risk_dir)
     return render_template(
         'risk_matrix.html',
         board_dir=clean_dir,
         board_name=f"{parent_name} — Risk Matrix",
         risk_config=cfg,
-        risk_cards=cards
+        risk_cards=cards,
+        matrix_session=session
     )
 
 
@@ -1958,5 +1962,257 @@ def reopen_response_card(board_dir):
 
         session["active_card_id"] = card_id
         session = _save_response_session(risk_dir, session)
+
+    return jsonify(status="ok", session=session)
+
+
+# ------------------------------------------------------------------
+# Collaborative Risk Matrix Session
+# ------------------------------------------------------------------
+_MATRIX_SESSION_LOCK = threading.Lock()
+MATRIX_SESSION_FILENAME = "matrix_session.json"
+
+
+def _load_matrix_session(risk_dir: str) -> dict:
+    session_path = os.path.join(risk_dir, MATRIX_SESSION_FILENAME)
+    if not is_safe_path(risk_dir, session_path) or not os.path.exists(session_path):
+        return _default_response_session()
+    try:
+        with open(session_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, dict):
+            return _default_response_session()
+        base = _default_response_session()
+        base.update(data)
+        if not isinstance(base.get("votes"), dict):
+            base["votes"] = {}
+        base["version"] = int(base.get("version") or 1)
+        return base
+    except Exception:
+        return _default_response_session()
+
+
+def _save_matrix_session(risk_dir: str, session_data: dict) -> dict:
+    session_path = os.path.join(risk_dir, MATRIX_SESSION_FILENAME)
+    if not is_safe_path(risk_dir, session_path):
+        raise ValueError("Invalid session path")
+    session_data["version"] = int(session_data.get("version") or 1) + 1
+    tmp_path = f"{session_path}.tmp"
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        json.dump(session_data, f, indent=2, ensure_ascii=False)
+    os.replace(tmp_path, session_path)
+    return session_data
+
+
+@risk_management_bp.route('/api/matrix-session/<path:board_dir>/state', methods=['GET'])
+def get_matrix_session_state(board_dir):
+    clean_dir, board_path = _resolve_parent_board(board_dir)
+    if not clean_dir or not board_path:
+        return jsonify(status="error", message="Invalid board directory"), 400
+    risk_dir = os.path.join(board_path, f".{MODULE_ID}")
+    if not os.path.isdir(risk_dir):
+        return jsonify(status="error", message="Risk register not initialized"), 404
+
+    client_version = request.args.get("version", type=int)
+    with _MATRIX_SESSION_LOCK:
+        session = _load_matrix_session(risk_dir)
+    if client_version is not None and client_version == session.get("version"):
+        return jsonify(status="ok", unchanged=True, version=session.get("version"))
+
+    cfg_path = os.path.join(risk_dir, "risk_config.json")
+    cfg = json.load(open(cfg_path, "r", encoding="utf-8")) if os.path.exists(cfg_path) else _load_default_config()
+    cards = _collect_risk_cards(risk_dir, cfg, board_path)
+    return jsonify(status="ok", unchanged=False, session=session, cards=cards)
+
+
+@risk_management_bp.route('/api/matrix-session/<path:board_dir>/launch', methods=['POST'])
+def launch_matrix_session(board_dir):
+    clean_dir, board_path = _resolve_parent_board(board_dir)
+    if not clean_dir or not board_path:
+        return jsonify(status="error", message="Invalid board directory"), 400
+    risk_dir = os.path.join(board_path, f".{MODULE_ID}")
+    data = request.get_json(force=True) or {}
+    user_name = str(data.get("user_name") or "").strip()
+    if not user_name:
+        return jsonify(status="error", message="User name is required"), 400
+
+    with _MATRIX_SESSION_LOCK:
+        session = _load_matrix_session(risk_dir)
+        if session.get("status") == "launched" and session.get("coordinator") and session.get("coordinator") != user_name:
+            return jsonify(status="error", message=f"Session already launched by {session['coordinator']}"), 403
+        session["status"] = "launched"
+        session["coordinator"] = user_name
+        session = _save_matrix_session(risk_dir, session)
+    return jsonify(status="ok", session=session)
+
+
+@risk_management_bp.route('/api/matrix-session/<path:board_dir>/lock', methods=['POST'])
+def lock_matrix_session(board_dir):
+    clean_dir, board_path = _resolve_parent_board(board_dir)
+    if not clean_dir or not board_path:
+        return jsonify(status="error", message="Invalid board directory"), 400
+    risk_dir = os.path.join(board_path, f".{MODULE_ID}")
+    data = request.get_json(force=True) or {}
+    user_name = str(data.get("user_name") or "").strip()
+
+    with _MATRIX_SESSION_LOCK:
+        session = _load_matrix_session(risk_dir)
+        if session.get("coordinator") and user_name != session.get("coordinator"):
+            return jsonify(status="error", message="Only the coordinator can lock the session"), 403
+        session["status"] = "locked"
+        session["active_card_id"] = ""
+        session = _save_matrix_session(risk_dir, session)
+    return jsonify(status="ok", session=session)
+
+
+@risk_management_bp.route('/api/matrix-session/<path:board_dir>/highlight', methods=['POST'])
+def highlight_matrix_card(board_dir):
+    clean_dir, board_path = _resolve_parent_board(board_dir)
+    if not clean_dir or not board_path:
+        return jsonify(status="error", message="Invalid board directory"), 400
+    risk_dir = os.path.join(board_path, f".{MODULE_ID}")
+    data = request.get_json(force=True) or {}
+    user_name = str(data.get("user_name") or "").strip()
+    card_id = str(data.get("card_id") or "").strip()
+
+    with _MATRIX_SESSION_LOCK:
+        session = _load_matrix_session(risk_dir)
+        if session.get("status") != "launched":
+            return jsonify(status="error", message="Session is locked"), 400
+        if session.get("coordinator") and user_name != session.get("coordinator"):
+            return jsonify(status="error", message="Only the coordinator can highlight a risk"), 403
+        session["active_card_id"] = card_id
+        session = _save_matrix_session(risk_dir, session)
+    return jsonify(status="ok", session=session)
+
+
+@risk_management_bp.route('/api/matrix-session/<path:board_dir>/vote', methods=['POST'])
+def vote_matrix_card(board_dir):
+    clean_dir, board_path = _resolve_parent_board(board_dir)
+    if not clean_dir or not board_path:
+        return jsonify(status="error", message="Invalid board directory"), 400
+    risk_dir = os.path.join(board_path, f".{MODULE_ID}")
+    data = request.get_json(force=True) or {}
+    user_name = str(data.get("user_name") or "").strip()
+    card_id = str(data.get("card_id") or "").strip()
+    reason = str(data.get("reason") or "").strip()
+    try:
+        lk = int(data.get("likelihood") or 0)
+        imp = int(data.get("impact") or 0)
+    except (ValueError, TypeError):
+        lk, imp = 0, 0
+
+    if not user_name or not card_id or lk < 1 or lk > 5 or imp < 1 or imp > 5:
+        return jsonify(status="error", message="Missing or invalid vote parameters"), 400
+    if not reason:
+        return jsonify(status="error", message="Please provide a reason for your classification"), 400
+
+    t_imp = max(1, min(5, int(data.get("time_impact") or imp)))
+    c_imp = max(1, min(5, int(data.get("cost_impact") or imp)))
+
+    with _MATRIX_SESSION_LOCK:
+        session = _load_matrix_session(risk_dir)
+        if session.get("status") != "launched":
+            return jsonify(status="error", message="Session is locked"), 400
+        votes = session.setdefault("votes", {})
+        card_votes = votes.setdefault(card_id, {})
+        card_votes[user_name] = {
+            "likelihood": lk,
+            "impact": imp,
+            "time_impact": t_imp,
+            "cost_impact": c_imp,
+            "reason": reason,
+            "updated_at": datetime.utcnow().isoformat() + "Z",
+        }
+        session = _save_matrix_session(risk_dir, session)
+    return jsonify(status="ok", session=session)
+
+
+@risk_management_bp.route('/api/matrix-session/<path:board_dir>/finalize', methods=['POST'])
+def finalize_matrix_card(board_dir):
+    clean_dir, board_path = _resolve_parent_board(board_dir)
+    if not clean_dir or not board_path:
+        return jsonify(status="error", message="Invalid board directory"), 400
+    risk_dir = os.path.join(board_path, f".{MODULE_ID}")
+    data = request.get_json(force=True) or {}
+    user_name = str(data.get("user_name") or "").strip()
+    card_id = str(data.get("card_id") or "").strip()
+    reason = str(data.get("reason") or "").strip()
+    try:
+        lk = int(data.get("likelihood") or 0)
+        imp = int(data.get("impact") or 0)
+    except (ValueError, TypeError):
+        lk, imp = 0, 0
+
+    if not card_id or lk < 1 or lk > 5 or imp < 1 or imp > 5:
+        return jsonify(status="error", message="Missing or invalid finalize parameters"), 400
+
+    t_imp = max(1, min(5, int(data.get("time_impact") or imp)))
+    c_imp = max(1, min(5, int(data.get("cost_impact") or imp)))
+
+    with _MATRIX_SESSION_LOCK:
+        session = _load_matrix_session(risk_dir)
+        if session.get("coordinator") and user_name != session.get("coordinator"):
+            return jsonify(status="error", message="Only the coordinator can finalize a risk classification"), 403
+
+        card_path = _find_risk_card_path(risk_dir, card_id)
+        if not card_path:
+            return jsonify(status="error", message="Risk card not found"), 404
+
+        post = frontmatter.load(card_path)
+        r_meta = dict(post.metadata.get("risk", {})) if isinstance(post.metadata.get("risk"), dict) else {}
+        r_meta["likelihood"] = lk
+        r_meta["impact"] = imp
+        r_meta["time_impact"] = t_imp
+        r_meta["cost_impact"] = c_imp
+        r_meta["matrix_reason"] = reason
+        post.metadata["risk"] = r_meta
+        with open(card_path, "w", encoding="utf-8") as f:
+            frontmatter.dump(post, f, sort_keys=False)
+
+        session = _save_matrix_session(risk_dir, session)
+
+    cfg_path = os.path.join(risk_dir, "risk_config.json")
+    cfg = json.load(open(cfg_path, "r", encoding="utf-8")) if os.path.exists(cfg_path) else _load_default_config()
+    cards = _collect_risk_cards(risk_dir, cfg, board_path)
+    updated_card = next((c for c in cards if c["id"] == card_id), None)
+    return jsonify(status="ok", session=session, card=updated_card)
+
+
+@risk_management_bp.route('/api/matrix-session/<path:board_dir>/reopen', methods=['POST'])
+def reopen_matrix_card(board_dir):
+    clean_dir, board_path = _resolve_parent_board(board_dir)
+    if not clean_dir or not board_path:
+        return jsonify(status="error", message="Invalid board directory"), 400
+    risk_dir = os.path.join(board_path, f".{MODULE_ID}")
+    data = request.get_json(force=True) or {}
+    user_name = str(data.get("user_name") or "").strip()
+    card_id = str(data.get("card_id") or "").strip()
+
+    if not card_id:
+        return jsonify(status="error", message="Missing card_id"), 400
+
+    with _MATRIX_SESSION_LOCK:
+        session = _load_matrix_session(risk_dir)
+        if session.get("coordinator") and user_name != session.get("coordinator"):
+            return jsonify(status="error", message="Only the coordinator can reopen a risk"), 403
+
+        card_path = _find_risk_card_path(risk_dir, card_id)
+        if not card_path:
+            return jsonify(status="error", message="Risk card not found"), 404
+
+        post = frontmatter.load(card_path)
+        r_meta = dict(post.metadata.get("risk", {})) if isinstance(post.metadata.get("risk"), dict) else {}
+        r_meta["likelihood"] = ""
+        r_meta["impact"] = ""
+        r_meta["time_impact"] = ""
+        r_meta["cost_impact"] = ""
+        r_meta["matrix_reason"] = ""
+        post.metadata["risk"] = r_meta
+        with open(card_path, "w", encoding="utf-8") as f:
+            frontmatter.dump(post, f, sort_keys=False)
+
+        session["active_card_id"] = card_id
+        session = _save_matrix_session(risk_dir, session)
 
     return jsonify(status="ok", session=session)

@@ -190,18 +190,21 @@
 		const tocItems = [];
 		let secNum = 1;
 		if (sections.includes('summary')) {
-			tocItems.push(`<li class="toc-item"><a href="#sec-summary">${secNum++}. Executive Summary</a></li>`);
+			tocItems.push(`<li class="toc-item"><div class="toc-row"><a href="#sec-summary">${secNum++}. Executive Summary</a><span class="toc-pg" data-target="sec-summary"></span></div></li>`);
 		}
 		if (sections.includes('matrix')) {
-			tocItems.push(`<li class="toc-item"><a href="#sec-matrix">${secNum++}. Risk Matrix (5×5)</a></li>`);
+			tocItems.push(`<li class="toc-item"><div class="toc-row"><a href="#sec-matrix">${secNum++}. Risk Matrix (5×5)</a><span class="toc-pg" data-target="sec-matrix"></span></div></li>`);
 		}
 		const addGroupToc = (secId, title, groups) => {
 			const n = secNum++;
 			let sub = '';
 			if (groups && groups.length) {
-				sub = '<ul class="toc-sub">' + groups.map(g => `<li><a href="#${secId}-${slug(g.title)}">${escHtml(g.title)} (${(g.cards || []).length})</a></li>`).join('') + '</ul>';
+				sub = '<ul class="toc-sub">' + groups.map(g => {
+					const tid = `${secId}-${slug(g.title)}`;
+					return `<li><a href="#${tid}">${escHtml(g.title)} (${(g.cards || []).length})</a><span class="toc-pg" data-target="${tid}"></span></li>`;
+				}).join('') + '</ul>';
 			}
-			tocItems.push(`<li class="toc-item"><a href="#${secId}">${n}. ${escHtml(title)}</a>${sub}</li>`);
+			tocItems.push(`<li class="toc-item"><div class="toc-row"><a href="#${secId}">${n}. ${escHtml(title)}</a><span class="toc-pg" data-target="${secId}"></span></div>${sub}</li>`);
 		};
 		if (sections.includes('assigned')) addGroupToc('sec-assigned', 'Assigned Risks', data.assigned_groups);
 		if (sections.includes('mitigation')) addGroupToc('sec-mitigation', 'Mitigation Cards', data.mitigation_groups);
@@ -210,7 +213,7 @@
 		body += `<div class="toc-page">
 			<h1 class="toc-heading">Table of Contents</h1>
 			<ul class="toc-list">${tocItems.join('')}</ul>
-		</div>`;
+		</div><div id="report-body-start"></div>`;
 
 		if (sections.includes('summary')) {
 			body += `<h1 id="sec-summary">Executive Summary</h1><div class="kpis">
@@ -291,7 +294,26 @@
 		}
 		win.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Risk Register Export — ${escHtml(boardDir)}</title>
 		<style>
-			@page { size: A4 landscape; margin: 12mm; }
+			@page {
+				size: A4 landscape;
+				margin: 12mm 12mm 16mm 12mm;
+				@bottom-left {
+					content: "Risk Register Report";
+					font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+					font-size: 9px;
+					color: #64748b;
+				}
+				@bottom-right {
+					content: "Page " counter(page) " of " counter(pages);
+					font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+					font-size: 9px;
+					color: #64748b;
+				}
+			}
+			@page :first {
+				@bottom-left { content: none; }
+				@bottom-right { content: none; }
+			}
 			* { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 			body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color: #0f172a; margin: 0; padding: 18px; font-size: 11px; }
 			.cover-page { min-height: 85vh; display: flex; flex-direction: column; justify-content: center; padding: 36px 40px; border: 2px solid #e2e8f0; border-radius: 12px; background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%); page-break-after: always; break-after: page; }
@@ -306,9 +328,11 @@
 			.toc-page { page-break-after: always; break-after: page; padding: 12px 6px; }
 			.toc-heading { font-size: 20px; margin-top: 0; border-bottom: 2px solid #0284c7; padding-bottom: 6px; }
 			.toc-list { list-style: none; padding: 0; margin: 12px 0; }
-			.toc-item { padding: 6px 0; border-bottom: 1px dashed #e2e8f0; font-size: 12.5px; font-weight: 700; }
+			.toc-item { padding: 6px 0; border-bottom: 1px dashed #e2e8f0; font-size: 12.5px; font-weight: 700; display: flex; flex-direction: column; }
+			.toc-item > a, .toc-row { display: flex; justify-content: space-between; align-items: baseline; width: 100%; }
 			.toc-sub { list-style: none; padding-left: 18px; margin: 4px 0 2px 0; font-weight: 500; font-size: 11px; }
-			.toc-sub li { padding: 2px 0; }
+			.toc-sub li { padding: 2px 0; display: flex; justify-content: space-between; align-items: baseline; }
+			.toc-pg { color: #64748b; font-size: 10.5px; font-weight: 600; flex-shrink: 0; margin-left: 12px; }
 			h1 { font-size: 17px; border-bottom: 2px solid #cbd5e1; padding-bottom: 4px; margin-top: 18px; }
 			h2 { font-size: 14px; color: #0369a1; margin-top: 14px; }
 			h3 { font-size: 12px; margin: 10px 0 4px 0; }
@@ -335,7 +359,27 @@
 			.card-body { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px 10px; margin-bottom: 10px; }
 			a { color: #0284c7; text-decoration: none; font-weight: 600; }
 		</style></head><body>${body}
-		<script>window.onload = () => { setTimeout(() => { window.print(); }, 250); };<\/script>
+		<script>window.onload = () => {
+			try {
+				// A4 landscape printable body height at 96dpi: (210mm - 28mm margins) * 96 / 25.4 ≈ 688px
+				const PAGE_H = 688;
+				const tocEl = document.querySelector('.toc-page');
+				const tocPages = tocEl ? Math.max(1, Math.ceil(tocEl.offsetHeight / PAGE_H)) : 1;
+				const bodyStartPage = 2 + tocPages;
+				const startEl = document.getElementById('report-body-start');
+				const baseTop = startEl ? startEl.getBoundingClientRect().top + window.scrollY : 0;
+				document.querySelectorAll('.toc-pg[data-target]').forEach(span => {
+					const target = document.getElementById(span.getAttribute('data-target'));
+					if (target) {
+						const top = target.getBoundingClientRect().top + window.scrollY;
+						const rel = Math.max(0, top - baseTop);
+						const pg = bodyStartPage + Math.floor(rel / PAGE_H);
+						span.textContent = 'Page ' + pg;
+					}
+				});
+			} catch (e) {}
+			setTimeout(() => { window.print(); }, 250);
+		};<\/script>
 		</body></html>`);
 		win.document.close();
 	}
