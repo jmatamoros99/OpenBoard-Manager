@@ -541,6 +541,10 @@
             background-repeat: no-repeat !important;
             background-attachment: scroll !important;
         }
+        .canvas.has-board-gradient .list.is-maximized {
+            background-size: 100% 100% !important;
+            background-position: 0px 0px !important;
+        }
 
         .list-h { padding: 15px; font-weight: bold; border-bottom: 2px solid rgba(0,0,0,0.05); }
 
@@ -1706,6 +1710,10 @@
 			<button type="button" class="list-btn header-btn" onclick="document.getElementById('riskRegisterHelpDlg').showModal()" title="How to Use the Risk Register" style="min-width:32px; justify-content:center; font-weight:800;">?</button>
 			{% elif board_dir.endswith('.swot_analysis') %}
 			<button type="button" class="list-btn header-btn" onclick="document.getElementById('swotHelpDlg').showModal()" title="How to Use SWOT Analysis" style="min-width:32px; justify-content:center; font-weight:800;">?</button>
+			{% elif board_dir.endswith('.lean_canvas') %}
+			<button type="button" class="list-btn header-btn" onclick="document.getElementById('leanCanvasHelpDlg').showModal()" title="How to Use the Lean Canvas" style="min-width:32px; justify-content:center; font-weight:800;">?</button>
+			{% elif board_dir.endswith('.business_model_canvas') %}
+			<button type="button" class="list-btn header-btn" onclick="document.getElementById('bmcHelpDlg').showModal()" title="How to Use the Business Model Canvas" style="min-width:32px; justify-content:center; font-weight:800;">?</button>
 			{% endif %}
 		</div>
 
@@ -1740,7 +1748,7 @@
 
 			canvas.classList.add('has-board-gradient');
 
-			const lists = Array.from(canvas.querySelectorAll('.list:not(.list-ghost)'));
+			const lists = Array.from(canvas.querySelectorAll('.list:not(.list-ghost):not(.is-maximized)'));
 			if (lists.length === 0) return;
 
 			let startX = Infinity;
@@ -1792,18 +1800,23 @@
 			 data-grid-row-span="{{ l_grid.row_span or '' }}"
 			 id="list-{{ l.dir }}">
 			<div class="list-h">
+				{% set is_module_subboard = board_dir.endswith('.lean_canvas') or board_dir.endswith('.business_model_canvas') or board_dir.endswith('.swot_analysis') or board_dir.endswith('.risk_management') %}
 				<div class="list-header-wrapper">
 					
 					<div class="expanded-header-content" style="display: {{ 'none' if l.meta.collapsed else 'flex' }}; justify-content: space-between; align-items: center; width: 100%;">
 						<div class="header-main-info" style="display: flex; align-items: center; gap: 5px; overflow: hidden;">
 							<span class="list-drag-handle" style="cursor: grab; color: var(--muted); font-weight: bold; user-select: none; padding-right: 5px;">⠿</span>
 							<span 
-								contenteditable="true" 
 								class="list-title-editable"
 								{% if l.meta.description %}title="{{ l.meta.description }}"{% endif %}
+								{% if not is_module_subboard %}
+								contenteditable="true" 
 								onblur="saveInlineRename(this, '{{ l.dir }}', '{{ l.name }}')"
 								onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}"
 								style="cursor: text; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: inline-block; min-width: 50px;"
+								{% else %}
+								style="cursor: default; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: inline-block; min-width: 50px;"
+								{% endif %}
 							>
 								{{ l.meta.title }}
 							</span>
@@ -1834,7 +1847,9 @@
 
 					<div class="list-menu" id="menu-{{ l.dir }}">
 						<div style="font-size: 0.8em; font-weight: bold; margin-bottom: 8px; color: #5e6c84;">List Actions</div>
+						{% if not is_module_subboard %}
 						<button onclick="this.closest('.list').querySelector('.list-title-editable').focus()" style="width: 100%; text-align: left; background: none; border: none; padding: 5px 0; cursor: pointer; font-size: 0.9em;">Rename list...</button>
+						{% endif %}
 						<div class="grid-span-controls" onclick="event.stopPropagation()" style="margin-top: 6px; padding-top: 6px; border-top: 1px solid #eee;">
 							<div style="font-size: 0.75em; margin-bottom: 4px; color: var(--muted);">2D Grid Size:</div>
 							<div style="display: flex; align-items: center; justify-content: space-between; font-size: 0.8em; margin-bottom: 4px;">
@@ -2410,6 +2425,74 @@
 			<button type="button" class="list-btn header-btn" style="background:#0079bf; color:#fff; border-color:#0079bf;" onclick="document.getElementById('swotHelpDlg').close()">Got it</button>
 		</div>
 	</dialog>
+	{% elif board_dir.endswith('.lean_canvas') %}
+	<dialog id="leanCanvasHelpDlg" style="width:min(720px, 95vw); border-radius:10px; border:1px solid var(--border); padding:0; box-shadow:0 18px 45px rgba(0,0,0,0.22);">
+		<div style="padding:12px 16px; background:#f8fafc; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center;">
+			<strong style="font-size:1em;">🧩 How to Use the Lean Canvas</strong>
+			<button type="button" onclick="document.getElementById('leanCanvasHelpDlg').close()" style="border:none; background:transparent; cursor:pointer; font-size:1.15em;">✕</button>
+		</div>
+		<div style="padding:16px 18px; display:flex; flex-direction:column; gap:10px; max-height:78vh; overflow-y:auto; font-size:0.87em; line-height:1.5; color:#1e293b;">
+			<div style="background:#f0f9ff; border:1px solid #bae6fd; border-radius:8px; padding:10px 14px;">
+				<strong style="color:#0369a1;">Purpose &amp; Difference vs. Business Model Canvas</strong>
+				<p style="margin:4px 0 0 0;">The <strong>Lean Canvas</strong> is <strong>problem- and product-discovery focused</strong>—designed to capture and test your riskiest assumptions early (<em>Problem, Solution, Key Metrics, Unfair Advantage</em>). By contrast, the <strong>Business Model Canvas</strong> maps an organization's broader <em>operating model</em> (<em>Key Partners, Key Activities, Key Resources, Customer Relationships</em>).</p>
+			</div>
+			<div style="background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:8px 14px; color:#78350f;">
+				<strong>Flexible Template:</strong> This canvas is a proposed starting template—adapt it to your product or project, park rough ideas in <strong>Brainstorming Space</strong>, and refine cards as you validate hypotheses.
+			</div>
+			<div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:10px 14px;">
+				<strong>Section Guide (also shown automatically when editing cards in each block)</strong>
+				<ul style="margin:6px 0 0 18px; padding:0; display:flex; flex-direction:column; gap:4px;">
+					<li><strong>Problem:</strong> Top 1–3 acute user problems and the <em>existing alternatives</em> used today (workarounds, spreadsheets, competitors).</li>
+					<li><strong>Solution:</strong> Smallest set of capabilities that directly solve each problem—avoid over-specifying before validating.</li>
+					<li><strong>Unique Value Proposition:</strong> One clear sentence explaining why you are different and worth adopting (lead with the end benefit).</li>
+					<li><strong>Unfair Advantage:</strong> Something not easily copied or bought (proprietary data, network effects, community, domain access, IP).</li>
+					<li><strong>Customer Segments:</strong> Target users/buyers and your <em>early adopters</em> who feel the pain most urgently.</li>
+					<li><strong>Key Metrics:</strong> 2–4 actionable numbers measuring acquisition, activation, retention, or revenue (avoid vanity metrics).</li>
+					<li><strong>Channels:</strong> Inbound and outbound pathways to reach and acquire early customers.</li>
+					<li><strong>Cost Structure:</strong> Major fixed and variable costs—engineering, hosting/APIs, support, and customer acquisition cost.</li>
+					<li><strong>Revenue Streams:</strong> Pricing model, price anchors, revenue sources, and expected lifetime value.</li>
+					<li><strong>Brainstorming Space:</strong> Scratchpad for raw ideas, hypotheses, and experiments before placing them into blocks.</li>
+				</ul>
+			</div>
+		</div>
+		<div style="padding:10px 16px; border-top:1px solid var(--border); background:#f8fafc; display:flex; justify-content:flex-end;">
+			<button type="button" class="list-btn header-btn" style="background:#0079bf; color:#fff; border-color:#0079bf;" onclick="document.getElementById('leanCanvasHelpDlg').close()">Got it</button>
+		</div>
+	</dialog>
+	{% elif board_dir.endswith('.business_model_canvas') %}
+	<dialog id="bmcHelpDlg" style="width:min(720px, 95vw); border-radius:10px; border:1px solid var(--border); padding:0; box-shadow:0 18px 45px rgba(0,0,0,0.22);">
+		<div style="padding:12px 16px; background:#f8fafc; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center;">
+			<strong style="font-size:1em;">🏛️ How to Use the Business Model Canvas</strong>
+			<button type="button" onclick="document.getElementById('bmcHelpDlg').close()" style="border:none; background:transparent; cursor:pointer; font-size:1.15em;">✕</button>
+		</div>
+		<div style="padding:16px 18px; display:flex; flex-direction:column; gap:10px; max-height:78vh; overflow-y:auto; font-size:0.87em; line-height:1.5; color:#1e293b;">
+			<div style="background:#f0f9ff; border:1px solid #bae6fd; border-radius:8px; padding:10px 14px;">
+				<strong style="color:#0369a1;">Purpose &amp; Difference vs. Lean Canvas</strong>
+				<p style="margin:4px 0 0 0;">The <strong>Business Model Canvas</strong> maps how an organization <strong>creates, delivers, and captures value</strong> across its full operating system (<em>Partners, Activities, Resources, Relationships</em>). Compared to the <strong>Lean Canvas</strong> (which zooms in on early problem/solution fit and startup metrics), BMC aligns stakeholders on operational capabilities, partnerships, and go-to-market structure.</p>
+			</div>
+			<div style="background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:8px 14px; color:#78350f;">
+				<strong>Flexible Template:</strong> This canvas is a proposed starting template—customize blocks and cards to fit your product or organization, and use <strong>Brainstorming Space</strong> for draft ideas.
+			</div>
+			<div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:10px 14px;">
+				<strong>Section Guide (also shown automatically when editing cards in each block)</strong>
+				<ul style="margin:6px 0 0 18px; padding:0; display:flex; flex-direction:column; gap:4px;">
+					<li><strong>Key Partners:</strong> Critical suppliers, technology/distribution alliances, and the resources or activities you rely on them for.</li>
+					<li><strong>Key Activities:</strong> Core actions required to build and deliver value (engineering, compliance, onboarding, support).</li>
+					<li><strong>Key Resources:</strong> Essential physical, intellectual, human, and financial assets (IP/codebase, data, talent, brand).</li>
+					<li><strong>Value Propositions:</strong> Bundle of products/services solving customer problems or creating measurable gains per segment.</li>
+					<li><strong>Customer Relationships:</strong> How you acquire, retain, and support each segment (self-service, dedicated support, community).</li>
+					<li><strong>Channels:</strong> How customers discover, evaluate, purchase, and receive your offering—plus post-delivery follow-up.</li>
+					<li><strong>Customer Segments:</strong> Distinct customer groups or organizations you serve (enterprise vs. SMB, multi-sided users).</li>
+					<li><strong>Cost Structure:</strong> Largest cost drivers (fixed vs. variable, economies of scale, cost-driven vs. value-driven).</li>
+					<li><strong>Revenue Streams:</strong> How each segment pays (subscriptions, licensing, transaction/usage fees) and willingness to pay.</li>
+					<li><strong>Brainstorming Space:</strong> Scratchpad for hypotheses, alternative business models, and strategic questions before placing them into blocks.</li>
+				</ul>
+			</div>
+		</div>
+		<div style="padding:10px 16px; border-top:1px solid var(--border); background:#f8fafc; display:flex; justify-content:flex-end;">
+			<button type="button" class="list-btn header-btn" style="background:#0079bf; color:#fff; border-color:#0079bf;" onclick="document.getElementById('bmcHelpDlg').close()">Got it</button>
+		</div>
+	</dialog>
 	{% endif %}
 	<script>
 		// Required to pass variables to external js libraries
@@ -2459,7 +2542,7 @@
 	</script>
 	<script src="/static/js/uiFeedback.js?v=1.0"></script>
 	<script src="/static/js/offlineSync.js?v=1.6"></script>
-	<script src="/static/js/cardEdition.js?v=3.8"></script>
+	<script src="/static/js/cardEdition.js?v=4.0"></script>
 	<script src="/static/js/tagManagement.js?v=2.6"></script>
 	<script src="/static/js/listManagement.js?v=3.4"></script>
 	<script src="/static/js/settingsModal.js?v=2.8"></script>

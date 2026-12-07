@@ -43,11 +43,38 @@ const SWOT_QUADRANT_HINTS = {
 	}
 };
 
-function resolveSwotHint(listDir) {
-	const listEl = listDir ? document.querySelector(`.list[data-list-dir="${CSS.escape(listDir)}"]`) : null;
-	const titleTxt = (listEl?.querySelector('.list-title')?.textContent || listDir || '').toLowerCase();
-	for (const key of Object.keys(SWOT_QUADRANT_HINTS)) {
-		if (titleTxt.includes(key)) return SWOT_QUADRANT_HINTS[key];
+const LEAN_CANVAS_HINTS = {
+	'problem': { label: '🧩 Problem: ', text: 'List the top 1–3 acute customer problems and the existing alternatives they currently use (workarounds, spreadsheets, competitors).' },
+	'solution': { label: '🧩 Solution: ', text: 'Define the smallest set of capabilities that directly address each identified problem—avoid over-specifying before validating.' },
+	'key metrics': { label: '🧩 Key Metrics: ', text: 'Pick 2–4 actionable numbers measuring acquisition, activation, retention, or revenue (avoid vanity metrics).' },
+	'unique value proposition': { label: '🧩 Unique Value Proposition: ', text: 'Write one clear, compelling sentence explaining why you are different and worth adopting—lead with the end benefit.' },
+	'unfair advantage': { label: '🧩 Unfair Advantage: ', text: 'Identify what cannot be easily copied or bought by competitors (proprietary data, network effects, community, domain access, IP).' },
+	'channels': { label: '🧩 Channels: ', text: 'List inbound and outbound pathways to reach, acquire, and deliver value to early customers.' },
+	'customer segments': { label: '🧩 Customer Segments: ', text: 'Name your target users/buyers and your early adopters who feel the problem most acutely right now.' },
+	'cost structure': { label: '🧩 Cost Structure: ', text: 'Capture major fixed and variable costs—engineering, hosting/APIs, support, and customer acquisition cost.' },
+	'revenue streams': { label: '🧩 Revenue Streams: ', text: 'Describe your pricing model, price anchors, revenue sources, and expected lifetime value / gross margins.' },
+	'brainstorming space': { label: '💡 Brainstorming Space: ', text: 'Capture raw ideas, hypotheses, and experiments here before placing them into a specific canvas block.' }
+};
+
+const BMC_HINTS = {
+	'key partners': { label: '🏛️ Key Partners: ', text: 'Identify critical suppliers, technology/distribution alliances, and the key resources or activities you rely on them for.' },
+	'key activities': { label: '🏛️ Key Activities: ', text: 'Focus on the core actions required to build and deliver your value proposition (engineering, compliance, onboarding, support).' },
+	'key resources': { label: '🏛️ Key Resources: ', text: 'List essential physical, intellectual, human, and financial assets required to operate (IP/codebase, data, talent, brand).' },
+	'value propositions': { label: '🏛️ Value Propositions: ', text: 'Define the bundle of products/services that solve customer problems or create measurable gains for each segment.' },
+	'customer relationships': { label: '🏛️ Customer Relationships: ', text: 'Specify how you acquire, retain, and support each segment (self-service, dedicated assistance, community, automation).' },
+	'channels': { label: '🏛️ Channels: ', text: 'Map how customers discover, evaluate, purchase, and receive your offering—plus post-delivery follow-up.' },
+	'customer segments': { label: '🏛️ Customer Segments: ', text: 'Define the distinct customer groups or organizations you serve (enterprise vs. SMB, internal vs. external, multi-sided).' },
+	'cost structure': { label: '🏛️ Cost Structure: ', text: 'List the largest cost drivers (fixed vs. variable, economies of scale) and whether the model is cost-driven or value-driven.' },
+	'revenue streams': { label: '🏛️ Revenue Streams: ', text: 'Detail how each segment pays (subscriptions, licensing, transaction/usage fees) and their willingness to pay.' },
+	'brainstorming space': { label: '💡 Brainstorming Space: ', text: 'Scratchpad for hypotheses, alternative business models, and open strategic questions before placing them into canvas blocks.' }
+};
+
+function resolveBoardListHint(listDir, hintMap) {
+	const listEl = listDir ? document.querySelector(`.list[data-list-dir="${CSS.escape(listDir)}"], .list[data-dir="${CSS.escape(listDir)}"]`) : null;
+	const raw = (listEl?.querySelector('.list-title, .expanded-header-content strong, h2, h3')?.textContent || listDir || '');
+	const titleTxt = raw.toLowerCase().replace(/[-_]+/g, ' ');
+	for (const key of Object.keys(hintMap)) {
+		if (titleTxt.includes(key)) return hintMap[key];
 	}
 	return null;
 }
@@ -58,9 +85,14 @@ async function updateRiskHintBanner(boardDir, cardTitle, cardHint, listDir = '')
 	const evBtn = document.getElementById('insertRiskEvidenceBtn');
 	if (!bar || !textEl) return;
 
-	if (boardDir && String(boardDir).endsWith('.swot_analysis')) {
-		const swot = resolveSwotHint(listDir);
-		if (!swot) {
+	const bStr = String(boardDir || '');
+	let staticHint = null;
+	if (bStr.endsWith('.swot_analysis')) staticHint = resolveBoardListHint(listDir, SWOT_QUADRANT_HINTS);
+	else if (bStr.endsWith('.lean_canvas')) staticHint = resolveBoardListHint(listDir, LEAN_CANVAS_HINTS);
+	else if (bStr.endsWith('.business_model_canvas')) staticHint = resolveBoardListHint(listDir, BMC_HINTS);
+
+	if (bStr.endsWith('.swot_analysis') || bStr.endsWith('.lean_canvas') || bStr.endsWith('.business_model_canvas')) {
+		if (!staticHint) {
 			bar.style.display = 'none';
 			return;
 		}
@@ -68,13 +100,13 @@ async function updateRiskHintBanner(boardDir, cardTitle, cardHint, listDir = '')
 		if (evBtn) evBtn.style.display = 'none';
 		textEl.textContent = '';
 		const strong = document.createElement('strong');
-		strong.textContent = swot.label;
+		strong.textContent = staticHint.label;
 		textEl.appendChild(strong);
-		textEl.appendChild(document.createTextNode(swot.text));
+		textEl.appendChild(document.createTextNode(staticHint.text));
 		return;
 	}
 
-	if (!boardDir || !String(boardDir).endsWith('.risk_management')) {
+	if (!bStr.endsWith('.risk_management')) {
 		bar.style.display = 'none';
 		return;
 	}
