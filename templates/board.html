@@ -2679,6 +2679,7 @@
 
 				if (typeof colorizeCardPills === 'function') colorizeCardPills(slot);
 				if (typeof identifyAndColorEpicCards === 'function') identifyAndColorEpicCards(slot);
+				if (typeof window.updateDependencyBorderIndicators === 'function') window.updateDependencyBorderIndicators();
 
 				if (queue.length === 0) {
 					delete lazyQueues[listDir];

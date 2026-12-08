@@ -225,3 +225,814 @@ try:
     migrate_all_boards()
 except Exception as e:
     print(f"[RoadmapModule] Initial migration failed: {e}")
+
+
+# ------------------------------------------------------------------
+# Effort Estimation (Planning Poker) & 9 Prioritization Frameworks
+# ------------------------------------------------------------------
+import threading
+from datetime import datetime
+import frontmatter
+
+_PLANNING_SESSION_LOCK = threading.Lock()
+_PLANNING_PRESENCE = {}  # {(board_dir, slug): {user_name: last_seen_epoch}}
+_PRESENCE_TTL_SEC = 15
+
+
+def _touch_presence(board_dir: str, slug: str, user_name: str = "") -> list:
+    import time
+    now = time.time()
+    key = (board_dir, slug)
+    bucket = _PLANNING_PRESENCE.setdefault(key, {})
+    if user_name:
+        bucket[user_name] = now
+    stale = [u for u, ts in bucket.items() if now - ts > _PRESENCE_TTL_SEC]
+    for u in stale:
+        del bucket[u]
+    return sorted(bucket.keys())
+
+POKER_FIBONACCI_DECK = ["1", "2", "3", "5", "8", "13", "21", "40", "100", "?", "☕"]
+TSHIRT_POINTS_MAP = {
+    "XXS": 1,
+    "XS": 2,
+    "S": 3,
+    "M": 5,
+    "L": 8,
+    "XL": 13,
+    "XXL": 40,
+    "XXXL": 100,
+}
+
+PRIORITIZATION_FRAMEWORKS = [
+    {"id": "rice", "name": "RICE Scoring", "pattern": "multi_factor", "desc": "(Reach × Impact × Confidence) / Effort"},
+    {"id": "moscow", "name": "MoSCoW Method", "pattern": "bucket", "desc": "Must-have, Should-have, Could-have, Won't-have"},
+    {"id": "kano", "name": "Kano Model", "pattern": "bucket", "desc": "Must-be, One-dimensional, Attractive (Delighter), Indifferent, Reverse"},
+    {"id": "impact_effort", "name": "Impact–Effort Matrix", "pattern": "matrix_2x2", "desc": "2×2 Value vs. Complexity grid (Quick Wins, Major Projects, Fill-ins, Thankless)"},
+    {"id": "dvf", "name": "Desirability, Viability, Feasibility (DVF)", "pattern": "multi_factor", "desc": "Balanced 1–10 scoring across user desirability, business viability, and tech feasibility"},
+    {"id": "weighted_scoring", "name": "Weighted Scoring Model", "pattern": "multi_factor", "desc": "Weighted criteria: Strategic Fit (35%), User Value (35%), Revenue/Cost Impact (30%)"},
+    {"id": "cost_of_delay", "name": "Cost of Delay (CoD)", "pattern": "multi_factor", "desc": "(Business Value + Time Criticality + Risk Reduction) / Effort"},
+    {"id": "product_tree", "name": "Product Tree", "pattern": "bucket", "desc": "Roots (Infrastructure), Trunk (Core), Branches (Growth), Leaves (Delighters)"},
+    {"id": "buy_a_feature", "name": "Buy a Feature", "pattern": "budget_game", "desc": "Participants allocate a 100-token budget across backlog items"},
+]
+VALID_FRAMEWORK_IDS = {fw["id"] for fw in PRIORITIZATION_FRAMEWORKS}
+
+
+def _slugify_session(name: str) -> str:
+    safe = re.sub(r"[^a-zA-Z0-9_-]+", "-", str(name or "").strip()).strip("-")
+    return safe or "session"
+
+
+def _get_sessions_root(board_dir: str, create: bool = True) -> str:
+    mod_dir = get_roadmap_data_dir(board_dir, create=create)
+    s_root = os.path.join(mod_dir, "sessions")
+    if not is_safe_path(mod_dir, s_root):
+        raise ValueError("Invalid sessions directory")
+    if create:
+        os.makedirs(s_root, exist_ok=True)
+    return s_root
+
+
+def _list_planning_sessions(board_dir: str) -> list:
+    s_root = _get_sessions_root(board_dir, create=True)
+    items = []
+    for d in sorted(os.listdir(s_root)):
+        sp = os.path.join(s_root, d, "session.json")
+        if os.path.isfile(sp) and is_safe_path(s_root, sp):
+            try:
+                with open(sp, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                items.append({
+                    "slug": d,
+                    "name": data.get("name", d),
+                    "session_type": data.get("session_type", "sprint_planning"),
+                    "poker_deck": data.get("poker_deck", "fibonacci"),
+                    "framework": data.get("framework", "rice"),
+                    "owner": data.get("owner", ""),
+                    "status": data.get("status", "locked"),
+                    "created_at": data.get("created_at", ""),
+                    "version": int(data.get("version") or 1),
+                })
+            except Exception:
+                continue
+    items.sort(key=lambda x: x.get("created_at", ""))
+    return items
+
+
+def _load_planning_session(board_dir: str, slug: str) -> dict:
+    s_root = _get_sessions_root(board_dir, create=True)
+    sp = os.path.join(s_root, os.path.basename(slug), "session.json")
+    if not is_safe_path(s_root, sp) or not os.path.exists(sp):
+        return None
+    sess = None
+    with open(sp, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    data.setdefault("poker_votes", {})
+    data.setdefault("priority_votes", {})
+    data.setdefault("revealed", False)
+    data.setdefault("active_card_id", "")
+    data.setdefault("weighted_scoring_weights", {"strategic_fit": 35, "user_value": 35, "revenue_cost": 30})
+    data["version"] = int(data.get("version") or 1)
+    return data
+
+
+def _get_latest_weighted_scoring(board_dir: str) -> dict:
+    """Returns the most recently used Weighted Scoring percentages for this board, or 35/35/30."""
+    default_w = {"strategic_fit": 35, "user_value": 35, "revenue_cost": 30}
+    sessions = _list_planning_sessions(board_dir)
+    for s in reversed(sessions):
+        full = _load_planning_session(board_dir, s["slug"])
+        w = full.get("weighted_scoring_weights") if full else None
+        if isinstance(w, dict):
+            try:
+                a = int(w.get("strategic_fit", 0))
+                b = int(w.get("user_value", 0))
+                c = int(w.get("revenue_cost", 0))
+                if a >= 0 and b >= 0 and c >= 0 and (a + b + c) == 100:
+                    return {"strategic_fit": a, "user_value": b, "revenue_cost": c}
+            except (ValueError, TypeError):
+                continue
+    return default_w
+
+
+def _save_planning_session(board_dir: str, slug: str, data: dict) -> dict:
+    s_root = _get_sessions_root(board_dir, create=True)
+    s_dir = os.path.join(s_root, os.path.basename(slug))
+    if not is_safe_path(s_root, s_dir):
+        raise ValueError("Invalid session path")
+    os.makedirs(s_dir, exist_ok=True)
+    sp = os.path.join(s_dir, "session.json")
+    data["version"] = int(data.get("version") or 1) + 1
+    tmp = f"{sp}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+    os.replace(tmp, sp)
+    return data
+
+
+def _collect_planning_cards(board_dir: str) -> list:
+    board_path = os.path.join(BASE_DIR, board_dir)
+    if not is_safe_path(BASE_DIR, board_path) or not os.path.isdir(board_path):
+        return []
+    excluded = {"assets", ".archive"}
+    cards = []
+    for d in sorted(os.listdir(board_path)):
+        lp = os.path.join(board_path, d)
+        if not os.path.isdir(lp) or d.startswith(".") or d in excluded:
+            continue
+        l_meta_path = os.path.join(lp, ".list_metadata.md")
+        l_meta = frontmatter.load(l_meta_path).metadata if os.path.exists(l_meta_path) else {}
+        list_title = l_meta.get("title", d.rsplit("-", 1)[0])
+        list_order = int(l_meta.get("order", 0) or 0)
+        for f in sorted(os.listdir(lp)):
+            if not f.endswith(".md") or f.startswith("."):
+                continue
+            fp = os.path.join(lp, f)
+            if not is_safe_path(board_path, fp):
+                continue
+            try:
+                post = frontmatter.load(fp)
+                meta = dict(post.metadata) if post.metadata else {}
+                p_meta = dict(meta.get("planning", {})) if isinstance(meta.get("planning"), dict) else {}
+                cid = str(meta.get("id") or f.rsplit("-", 1)[-1].replace(".md", "")).strip()
+                cards.append({
+                    "id": cid,
+                    "filename": f,
+                    "list_dir": d,
+                    "list_title": list_title,
+                    "list_order": list_order,
+                    "order": int(meta.get("order", 0) or 0),
+                    "title": meta.get("title", f.rsplit("-", 1)[0]),
+                    "content": post.content or "",
+                    "planning": {
+                        "effort_points": p_meta.get("effort_points", ""),
+                        "effort_tshirt": p_meta.get("effort_tshirt", ""),
+                        "priority_score": p_meta.get("priority_score", ""),
+                        "priority_framework": p_meta.get("priority_framework", ""),
+                        "priority_label": p_meta.get("priority_label", ""),
+                        "priority_reason": p_meta.get("priority_reason", ""),
+                    }
+                })
+            except Exception as e:
+                print(f"Error reading planning card {fp}: {e}")
+    cards.sort(key=lambda c: (c["list_order"], c["order"], c["title"]))
+    return cards
+
+
+def _find_board_card_path(board_dir: str, card_id: str):
+    board_path = os.path.join(BASE_DIR, board_dir)
+    if not is_safe_path(BASE_DIR, board_path) or not os.path.isdir(board_path):
+        return None
+    target_id = str(card_id or "").strip()
+    excluded = {"assets", ".archive"}
+    for d in os.listdir(board_path):
+        lp = os.path.join(board_path, d)
+        if not os.path.isdir(lp) or d.startswith(".") or d in excluded:
+            continue
+        for f in os.listdir(lp):
+            if not f.endswith(".md") or f.startswith("."):
+                continue
+            fp = os.path.join(lp, f)
+            if not is_safe_path(board_path, fp):
+                continue
+            try:
+                post = frontmatter.load(fp)
+                cid = str((post.metadata or {}).get("id") or f.rsplit("-", 1)[-1].replace(".md", "")).strip()
+                if cid == target_id:
+                    return fp
+            except Exception:
+                continue
+    return None
+
+
+@roadmap_bp.route('/estimation/<board_dir>')
+def effort_estimation_view(board_dir):
+    board_path = os.path.join(BASE_DIR, board_dir)
+    if not is_safe_path(BASE_DIR, board_path) or not os.path.isdir(board_path):
+        abort(404)
+    board_name = board_dir.rsplit("-", 1)[0]
+    with _PLANNING_SESSION_LOCK:
+        sessions = _list_planning_sessions(board_dir)
+        active_session = _load_planning_session(board_dir, sessions[-1]["slug"]) if sessions else None
+        latest_weights = _get_latest_weighted_scoring(board_dir)
+    cards = _collect_planning_cards(board_dir)
+    return render_template(
+        'effort_estimation.html',
+        board_dir=board_dir,
+        board_name=f"{board_name} — Effort & Prioritization",
+        cards=cards,
+        sessions=sessions,
+        active_session=active_session,
+        frameworks=PRIORITIZATION_FRAMEWORKS,
+        tshirt_map=TSHIRT_POINTS_MAP,
+        fibonacci_deck=POKER_FIBONACCI_DECK,
+        latest_weights=latest_weights,
+    )
+
+
+@roadmap_bp.route('/api/planning-sessions/<board_dir>/list', methods=['GET'])
+def api_list_planning_sessions(board_dir):
+    with _PLANNING_SESSION_LOCK:
+        sessions = _list_planning_sessions(board_dir)
+    return jsonify(status="ok", sessions=sessions)
+
+
+@roadmap_bp.route('/api/planning-sessions/<board_dir>/create', methods=['POST'])
+def api_create_planning_session(board_dir):
+    data = request.get_json(force=True) or {}
+    name = str(data.get("name") or "").strip()
+    owner = str(data.get("owner") or "").strip()
+    session_type = str(data.get("session_type") or "sprint_planning").strip()
+    poker_deck = str(data.get("poker_deck") or ("tshirt" if session_type == "roadmap_planning" else "fibonacci")).strip()
+    framework = str(data.get("framework") or "rice").strip()
+
+    if not name or not owner:
+        return jsonify(status="error", message="Session name and owner are required"), 400
+    if framework not in VALID_FRAMEWORK_IDS:
+        framework = "rice"
+    if poker_deck not in ("fibonacci", "tshirt"):
+        poker_deck = "fibonacci"
+
+    slug = _slugify_session(name)
+    with _PLANNING_SESSION_LOCK:
+        existing = _load_planning_session(board_dir, slug)
+        if existing is not None:
+            return jsonify(status="error", message=f"Session '{name}' already exists"), 409
+        raw_w = data.get("weighted_scoring_weights")
+        if isinstance(raw_w, dict):
+            try:
+                wa = int(raw_w.get("strategic_fit", 0))
+                wb = int(raw_w.get("user_value", 0))
+                wc = int(raw_w.get("revenue_cost", 0))
+                if wa < 0 or wb < 0 or wc < 0 or (wa + wb + wc) != 100:
+                    return jsonify(status="error", message="Weighted Scoring percentages must sum to 100%"), 400
+                ws_weights = {"strategic_fit": wa, "user_value": wb, "revenue_cost": wc}
+            except (ValueError, TypeError):
+                return jsonify(status="error", message="Invalid weight percentages"), 400
+        else:
+            ws_weights = _get_latest_weighted_scoring(board_dir)
+        sess = {
+            "slug": slug,
+            "name": name,
+            "session_type": session_type,
+            "poker_deck": poker_deck,
+            "framework": framework,
+            "weighted_scoring_weights": ws_weights,
+            "owner": owner,
+            "status": "locked",
+            "active_mode": "poker",
+            "active_card_id": "",
+            "revealed": False,
+            "poker_votes": {},
+            "priority_votes": {},
+            "created_at": datetime.utcnow().isoformat() + "Z",
+            "version": 0,
+        }
+        sess = _save_planning_session(board_dir, slug, sess)
+        sessions = _list_planning_sessions(board_dir)
+    return jsonify(status="ok", session=sess, sessions=sessions)
+
+
+@roadmap_bp.route('/api/planning-sessions/<board_dir>/<slug>/state', methods=['GET'])
+def api_get_planning_session_state(board_dir, slug):
+    client_version = request.args.get("version", type=int)
+    client_count = request.args.get("session_count", type=int)
+    user_name = str(request.args.get("user_name") or "").strip()
+    with _PLANNING_SESSION_LOCK:
+        participants = _touch_presence(board_dir, slug, user_name)
+        sessions = _list_planning_sessions(board_dir)
+        sess = _load_planning_session(board_dir, slug)
+    if not sess:
+        return jsonify(status="error", message="Session not found"), 404
+    if client_version is not None and client_version == sess.get("version") and (client_count is None or client_count == len(sessions)):
+        return jsonify(status="ok", unchanged=True, version=sess.get("version"), participants=participants)
+    cards = _collect_planning_cards(board_dir)
+    return jsonify(status="ok", unchanged=False, session=sess, sessions=sessions, cards=cards, participants=participants)
+
+
+@roadmap_bp.route('/api/planning-sessions/<board_dir>/<slug>/launch', methods=['POST'])
+def api_launch_planning_session(board_dir, slug):
+    data = request.get_json(force=True) or {}
+    user_name = str(data.get("user_name") or "").strip()
+    if not user_name:
+        return jsonify(status="error", message="User name required"), 400
+    with _PLANNING_SESSION_LOCK:
+        sess = _load_planning_session(board_dir, slug)
+        if not sess:
+            return jsonify(status="error", message="Session not found"), 404
+        if sess.get("owner") and sess["owner"] != user_name:
+            return jsonify(status="error", message=f"Only {sess['owner']} can launch this session"), 403
+        sess["owner"] = user_name
+        sess["status"] = "launched"
+        sess = _save_planning_session(board_dir, slug, sess)
+    return jsonify(status="ok", session=sess)
+    if wa < 0 or wb < 0 or wc < 0 or (wa + wb + wc) != 100:
+        return jsonify(status="error", message="Weights must be non-negative and sum to 100%"), 400
+
+    with _PLANNING_SESSION_LOCK:
+        sess = _load_planning_session(board_dir, slug)
+        if not sess:
+            return jsonify(status="error", message="Session not found"), 404
+        if sess.get("status") != "launched":
+            return jsonify(status="error", message="Session is locked"), 400
+        if sess.get("owner") and sess["owner"] != user_name:
+            return jsonify(status="error", message="Only the session owner can update weights"), 403
+        sess["weighted_scoring_weights"] = {"strategic_fit": wa, "user_value": wb, "revenue_cost": wc}
+        sess = _save_planning_session(board_dir, slug, sess)
+    return jsonify(status="ok", session=sess)
+    with _PLANNING_SESSION_LOCK:
+        sess = _load_planning_session(board_dir, slug)
+        if not sess:
+            return jsonify(status="error", message="Session not found"), 404
+        if sess.get("status") != "launched":
+            return jsonify(status="error", message="Session is locked"), 400
+        if sess.get("owner") and sess["owner"] != user_name:
+            return jsonify(status="error", message="Only the session owner can switch mode"), 403
+        sess["active_mode"] = mode
+        sess = _save_planning_session(board_dir, slug, sess)
+    return jsonify(status="ok", session=sess)
+    if wa < 0 or wb < 0 or wc < 0 or (wa + wb + wc) != 100:
+        return jsonify(status="error", message="Weights must be non-negative and sum to 100%"), 400
+
+    with _PLANNING_SESSION_LOCK:
+        sess = _load_planning_session(board_dir, slug)
+        if not sess:
+            return jsonify(status="error", message="Session not found"), 404
+        if sess.get("status") != "launched":
+            return jsonify(status="error", message="Session is locked"), 400
+        if sess.get("owner") and sess["owner"] != user_name:
+            return jsonify(status="error", message="Only the session owner can update weights"), 403
+        sess["weighted_scoring_weights"] = {"strategic_fit": wa, "user_value": wb, "revenue_cost": wc}
+        sess = _save_planning_session(board_dir, slug, sess)
+    return jsonify(status="ok", session=sess)
+
+
+@roadmap_bp.route('/api/planning-sessions/<board_dir>/<slug>/lock', methods=['POST'])
+def api_lock_planning_session(board_dir, slug):
+    data = request.get_json(force=True) or {}
+    user_name = str(data.get("user_name") or "").strip()
+    with _PLANNING_SESSION_LOCK:
+        sess = _load_planning_session(board_dir, slug)
+        if not sess:
+            return jsonify(status="error", message="Session not found"), 404
+        if sess.get("owner") and sess["owner"] != user_name:
+            return jsonify(status="error", message=f"Only {sess['owner']} can lock this session"), 403
+        sess["status"] = "locked"
+        sess["active_card_id"] = ""
+        sess = _save_planning_session(board_dir, slug, sess)
+    return jsonify(status="ok", session=sess)
+    if wa < 0 or wb < 0 or wc < 0 or (wa + wb + wc) != 100:
+        return jsonify(status="error", message="Weights must be non-negative and sum to 100%"), 400
+
+    with _PLANNING_SESSION_LOCK:
+        sess = _load_planning_session(board_dir, slug)
+        if not sess:
+            return jsonify(status="error", message="Session not found"), 404
+        if sess.get("status") != "launched":
+            return jsonify(status="error", message="Session is locked"), 400
+        if sess.get("owner") and sess["owner"] != user_name:
+            return jsonify(status="error", message="Only the session owner can update weights"), 403
+        sess["weighted_scoring_weights"] = {"strategic_fit": wa, "user_value": wb, "revenue_cost": wc}
+        sess = _save_planning_session(board_dir, slug, sess)
+    return jsonify(status="ok", session=sess)
+    with _PLANNING_SESSION_LOCK:
+        sess = _load_planning_session(board_dir, slug)
+        if not sess:
+            return jsonify(status="error", message="Session not found"), 404
+        if sess.get("status") != "launched":
+            return jsonify(status="error", message="Session is locked"), 400
+        if sess.get("owner") and sess["owner"] != user_name:
+            return jsonify(status="error", message="Only the session owner can switch mode"), 403
+        sess["active_mode"] = mode
+        sess = _save_planning_session(board_dir, slug, sess)
+    return jsonify(status="ok", session=sess)
+    if wa < 0 or wb < 0 or wc < 0 or (wa + wb + wc) != 100:
+        return jsonify(status="error", message="Weights must be non-negative and sum to 100%"), 400
+
+    with _PLANNING_SESSION_LOCK:
+        sess = _load_planning_session(board_dir, slug)
+        if not sess:
+            return jsonify(status="error", message="Session not found"), 404
+        if sess.get("status") != "launched":
+            return jsonify(status="error", message="Session is locked"), 400
+        if sess.get("owner") and sess["owner"] != user_name:
+            return jsonify(status="error", message="Only the session owner can update weights"), 403
+        sess["weighted_scoring_weights"] = {"strategic_fit": wa, "user_value": wb, "revenue_cost": wc}
+        sess = _save_planning_session(board_dir, slug, sess)
+    return jsonify(status="ok", session=sess)
+
+
+@roadmap_bp.route('/api/planning-sessions/<board_dir>/<slug>/highlight', methods=['POST'])
+def api_highlight_planning_card(board_dir, slug):
+    data = request.get_json(force=True) or {}
+    user_name = str(data.get("user_name") or "").strip()
+    card_id = str(data.get("card_id") or "").strip()
+    with _PLANNING_SESSION_LOCK:
+        sess = _load_planning_session(board_dir, slug)
+        if not sess:
+            return jsonify(status="error", message="Session not found"), 404
+        if sess.get("status") != "launched":
+            return jsonify(status="error", message="Session is locked"), 400
+        if sess.get("owner") and sess["owner"] != user_name:
+            return jsonify(status="error", message="Only the session owner can select cards"), 403
+        if sess.get("active_card_id") != card_id:
+            sess["active_card_id"] = card_id
+            sess["revealed"] = False
+        sess = _save_planning_session(board_dir, slug, sess)
+    return jsonify(status="ok", session=sess)
+    if wa < 0 or wb < 0 or wc < 0 or (wa + wb + wc) != 100:
+        return jsonify(status="error", message="Weights must be non-negative and sum to 100%"), 400
+
+    with _PLANNING_SESSION_LOCK:
+        sess = _load_planning_session(board_dir, slug)
+        if not sess:
+            return jsonify(status="error", message="Session not found"), 404
+        if sess.get("status") != "launched":
+            return jsonify(status="error", message="Session is locked"), 400
+        if sess.get("owner") and sess["owner"] != user_name:
+            return jsonify(status="error", message="Only the session owner can update weights"), 403
+        sess["weighted_scoring_weights"] = {"strategic_fit": wa, "user_value": wb, "revenue_cost": wc}
+        sess = _save_planning_session(board_dir, slug, sess)
+    return jsonify(status="ok", session=sess)
+    with _PLANNING_SESSION_LOCK:
+        sess = _load_planning_session(board_dir, slug)
+        if not sess:
+            return jsonify(status="error", message="Session not found"), 404
+        if sess.get("status") != "launched":
+            return jsonify(status="error", message="Session is locked"), 400
+        if sess.get("owner") and sess["owner"] != user_name:
+            return jsonify(status="error", message="Only the session owner can switch mode"), 403
+        sess["active_mode"] = mode
+        sess = _save_planning_session(board_dir, slug, sess)
+    return jsonify(status="ok", session=sess)
+    if wa < 0 or wb < 0 or wc < 0 or (wa + wb + wc) != 100:
+        return jsonify(status="error", message="Weights must be non-negative and sum to 100%"), 400
+
+    with _PLANNING_SESSION_LOCK:
+        sess = _load_planning_session(board_dir, slug)
+        if not sess:
+            return jsonify(status="error", message="Session not found"), 404
+        if sess.get("status") != "launched":
+            return jsonify(status="error", message="Session is locked"), 400
+        if sess.get("owner") and sess["owner"] != user_name:
+            return jsonify(status="error", message="Only the session owner can update weights"), 403
+        sess["weighted_scoring_weights"] = {"strategic_fit": wa, "user_value": wb, "revenue_cost": wc}
+        sess = _save_planning_session(board_dir, slug, sess)
+    return jsonify(status="ok", session=sess)
+
+
+@roadmap_bp.route('/api/planning-sessions/<board_dir>/<slug>/poker/vote', methods=['POST'])
+def api_poker_vote(board_dir, slug):
+    data = request.get_json(force=True) or {}
+    user_name = str(data.get("user_name") or "").strip()
+    card_id = str(data.get("card_id") or "").strip()
+    value = str(data.get("value") or "").strip()
+    if not user_name or not card_id or not value:
+        return jsonify(status="error", message="Missing vote parameters"), 400
+    with _PLANNING_SESSION_LOCK:
+        sess = _load_planning_session(board_dir, slug)
+        if not sess:
+            return jsonify(status="error", message="Session not found"), 404
+        if sess.get("status") != "launched":
+            return jsonify(status="error", message="Session is locked"), 400
+        pv = sess.setdefault("poker_votes", {})
+        cv = pv.setdefault(card_id, {})
+        cv[user_name] = {"value": value, "updated_at": datetime.utcnow().isoformat() + "Z"}
+        sess = _save_planning_session(board_dir, slug, sess)
+    return jsonify(status="ok", session=sess)
+    if wa < 0 or wb < 0 or wc < 0 or (wa + wb + wc) != 100:
+        return jsonify(status="error", message="Weights must be non-negative and sum to 100%"), 400
+
+    with _PLANNING_SESSION_LOCK:
+        sess = _load_planning_session(board_dir, slug)
+        if not sess:
+            return jsonify(status="error", message="Session not found"), 404
+        if sess.get("status") != "launched":
+            return jsonify(status="error", message="Session is locked"), 400
+        if sess.get("owner") and sess["owner"] != user_name:
+            return jsonify(status="error", message="Only the session owner can update weights"), 403
+        sess["weighted_scoring_weights"] = {"strategic_fit": wa, "user_value": wb, "revenue_cost": wc}
+        sess = _save_planning_session(board_dir, slug, sess)
+    return jsonify(status="ok", session=sess)
+    with _PLANNING_SESSION_LOCK:
+        sess = _load_planning_session(board_dir, slug)
+        if not sess:
+            return jsonify(status="error", message="Session not found"), 404
+        if sess.get("status") != "launched":
+            return jsonify(status="error", message="Session is locked"), 400
+        if sess.get("owner") and sess["owner"] != user_name:
+            return jsonify(status="error", message="Only the session owner can switch mode"), 403
+        sess["active_mode"] = mode
+        sess = _save_planning_session(board_dir, slug, sess)
+    return jsonify(status="ok", session=sess)
+    if wa < 0 or wb < 0 or wc < 0 or (wa + wb + wc) != 100:
+        return jsonify(status="error", message="Weights must be non-negative and sum to 100%"), 400
+
+    with _PLANNING_SESSION_LOCK:
+        sess = _load_planning_session(board_dir, slug)
+        if not sess:
+            return jsonify(status="error", message="Session not found"), 404
+        if sess.get("status") != "launched":
+            return jsonify(status="error", message="Session is locked"), 400
+        if sess.get("owner") and sess["owner"] != user_name:
+            return jsonify(status="error", message="Only the session owner can update weights"), 403
+        sess["weighted_scoring_weights"] = {"strategic_fit": wa, "user_value": wb, "revenue_cost": wc}
+        sess = _save_planning_session(board_dir, slug, sess)
+    return jsonify(status="ok", session=sess)
+
+
+@roadmap_bp.route('/api/planning-sessions/<board_dir>/<slug>/poker/reveal', methods=['POST'])
+def api_poker_reveal(board_dir, slug):
+    data = request.get_json(force=True) or {}
+    user_name = str(data.get("user_name") or "").strip()
+    redeal = bool(data.get("redeal", False))
+    card_id = str(data.get("card_id") or "").strip()
+    with _PLANNING_SESSION_LOCK:
+        sess = _load_planning_session(board_dir, slug)
+        if not sess:
+            return jsonify(status="error", message="Session not found"), 404
+        if sess.get("status") != "launched":
+            return jsonify(status="error", message="Session is locked"), 400
+        if sess.get("owner") and sess["owner"] != user_name:
+            return jsonify(status="error", message="Only the session owner can reveal or redeal"), 403
+        if redeal:
+            sess["revealed"] = False
+            if card_id and card_id in sess.get("poker_votes", {}):
+                sess["poker_votes"][card_id] = {}
+        else:
+            sess["revealed"] = True
+        sess = _save_planning_session(board_dir, slug, sess)
+    return jsonify(status="ok", session=sess)
+    if wa < 0 or wb < 0 or wc < 0 or (wa + wb + wc) != 100:
+        return jsonify(status="error", message="Weights must be non-negative and sum to 100%"), 400
+
+    with _PLANNING_SESSION_LOCK:
+        sess = _load_planning_session(board_dir, slug)
+        if not sess:
+            return jsonify(status="error", message="Session not found"), 404
+        if sess.get("status") != "launched":
+            return jsonify(status="error", message="Session is locked"), 400
+        if sess.get("owner") and sess["owner"] != user_name:
+            return jsonify(status="error", message="Only the session owner can update weights"), 403
+        sess["weighted_scoring_weights"] = {"strategic_fit": wa, "user_value": wb, "revenue_cost": wc}
+        sess = _save_planning_session(board_dir, slug, sess)
+    return jsonify(status="ok", session=sess)
+    with _PLANNING_SESSION_LOCK:
+        sess = _load_planning_session(board_dir, slug)
+        if not sess:
+            return jsonify(status="error", message="Session not found"), 404
+        if sess.get("status") != "launched":
+            return jsonify(status="error", message="Session is locked"), 400
+        if sess.get("owner") and sess["owner"] != user_name:
+            return jsonify(status="error", message="Only the session owner can switch mode"), 403
+        sess["active_mode"] = mode
+        sess = _save_planning_session(board_dir, slug, sess)
+    return jsonify(status="ok", session=sess)
+    if wa < 0 or wb < 0 or wc < 0 or (wa + wb + wc) != 100:
+        return jsonify(status="error", message="Weights must be non-negative and sum to 100%"), 400
+
+    with _PLANNING_SESSION_LOCK:
+        sess = _load_planning_session(board_dir, slug)
+        if not sess:
+            return jsonify(status="error", message="Session not found"), 404
+        if sess.get("status") != "launched":
+            return jsonify(status="error", message="Session is locked"), 400
+        if sess.get("owner") and sess["owner"] != user_name:
+            return jsonify(status="error", message="Only the session owner can update weights"), 403
+        sess["weighted_scoring_weights"] = {"strategic_fit": wa, "user_value": wb, "revenue_cost": wc}
+        sess = _save_planning_session(board_dir, slug, sess)
+    return jsonify(status="ok", session=sess)
+
+
+@roadmap_bp.route('/api/planning-sessions/<board_dir>/<slug>/poker/accept', methods=['POST'])
+def api_poker_accept(board_dir, slug):
+    data = request.get_json(force=True) or {}
+    user_name = str(data.get("user_name") or "").strip()
+    card_id = str(data.get("card_id") or "").strip()
+    effort_raw = str(data.get("effort_value") or "").strip()
+    if not card_id or not effort_raw:
+        return jsonify(status="error", message="Missing card_id or effort_value"), 400
+
+    with _PLANNING_SESSION_LOCK:
+        sess = _load_planning_session(board_dir, slug)
+        if not sess:
+            return jsonify(status="error", message="Session not found"), 404
+        if sess.get("status") != "launched":
+            return jsonify(status="error", message="Session is locked"), 400
+        if sess.get("owner") and sess["owner"] != user_name:
+            return jsonify(status="error", message="Only the session owner can accept estimates"), 403
+
+        fp = _find_board_card_path(board_dir, card_id)
+        if not fp:
+            return jsonify(status="error", message="Card not found"), 404
+
+        post = frontmatter.load(fp)
+        p_meta = dict(post.metadata.get("planning", {})) if isinstance(post.metadata.get("planning"), dict) else {}
+        upper_val = effort_raw.upper()
+        if upper_val in TSHIRT_POINTS_MAP:
+            p_meta["effort_tshirt"] = upper_val
+            p_meta["effort_points"] = TSHIRT_POINTS_MAP[upper_val]
+        else:
+            try:
+                num_val = 0.5 if effort_raw == "½" else float(effort_raw)
+                p_meta["effort_points"] = int(num_val) if num_val.is_integer() else round(num_val, 2)
+            except (ValueError, TypeError):
+                return jsonify(status="error", message="Invalid numeric effort value"), 400
+            p_meta["effort_tshirt"] = ""
+        post.metadata["planning"] = p_meta
+        with open(fp, "w", encoding="utf-8") as f:
+            frontmatter.dump(post, f, sort_keys=False)
+
+        sess = _save_planning_session(board_dir, slug, sess)
+    cards = _collect_planning_cards(board_dir)
+    updated_card = next((c for c in cards if c["id"] == card_id), None)
+    return jsonify(status="ok", session=sess, card=updated_card)
+
+
+@roadmap_bp.route('/api/planning-sessions/<board_dir>/<slug>/priority/vote', methods=['POST'])
+def api_priority_vote(board_dir, slug):
+    data = request.get_json(force=True) or {}
+    user_name = str(data.get("user_name") or "").strip()
+    card_id = str(data.get("card_id") or "").strip()
+    vote_data = data.get("vote_data") or {}
+    try:
+        score = max(0.0, min(100.0, round(float(data.get("normalized_score") or 0), 1)))
+    except (ValueError, TypeError):
+        score = 0.0
+    label = str(data.get("label") or "").strip()
+    reason = str(data.get("reason") or "").strip()
+
+    if not user_name or not card_id:
+        return jsonify(status="error", message="Missing vote parameters"), 400
+
+    with _PLANNING_SESSION_LOCK:
+        sess = _load_planning_session(board_dir, slug)
+        if not sess:
+            return jsonify(status="error", message="Session not found"), 404
+        if sess.get("status") != "launched":
+            return jsonify(status="error", message="Session is locked"), 400
+        pv = sess.setdefault("priority_votes", {})
+        if sess.get("framework") == "buy_a_feature":
+            req_tokens = int(vote_data.get("tokens", 0) or 0)
+            if req_tokens < 0:
+                return jsonify(status="error", message="Tokens cannot be negative"), 400
+            spent_other = sum(
+                int((voters.get(user_name, {}).get("data") or {}).get("tokens", 0) or 0)
+                for cid, voters in pv.items() if cid != card_id
+            )
+            if spent_other + req_tokens > 100:
+                return jsonify(status="error", message=f"Exceeds 100-token budget (remaining: {max(0, 100 - spent_other)})"), 400
+        cv = pv.setdefault(card_id, {})
+        cv[user_name] = {
+            "score": score,
+            "label": label,
+            "reason": reason,
+            "data": vote_data,
+            "updated_at": datetime.utcnow().isoformat() + "Z",
+        }
+        sess = _save_planning_session(board_dir, slug, sess)
+    return jsonify(status="ok", session=sess)
+    if wa < 0 or wb < 0 or wc < 0 or (wa + wb + wc) != 100:
+        return jsonify(status="error", message="Weights must be non-negative and sum to 100%"), 400
+
+    with _PLANNING_SESSION_LOCK:
+        sess = _load_planning_session(board_dir, slug)
+        if not sess:
+            return jsonify(status="error", message="Session not found"), 404
+        if sess.get("status") != "launched":
+            return jsonify(status="error", message="Session is locked"), 400
+        if sess.get("owner") and sess["owner"] != user_name:
+            return jsonify(status="error", message="Only the session owner can update weights"), 403
+        sess["weighted_scoring_weights"] = {"strategic_fit": wa, "user_value": wb, "revenue_cost": wc}
+        sess = _save_planning_session(board_dir, slug, sess)
+    return jsonify(status="ok", session=sess)
+
+
+@roadmap_bp.route('/api/planning-sessions/<board_dir>/<slug>/mode', methods=['POST'])
+def api_set_planning_mode(board_dir, slug):
+    data = request.get_json(force=True) or {}
+    user_name = str(data.get("user_name") or "").strip()
+    mode = str(data.get("mode") or "").strip().lower()
+    if mode not in ("poker", "priority"):
+        return jsonify(status="error", message="Invalid mode"), 400
+    with _PLANNING_SESSION_LOCK:
+        sess = _load_planning_session(board_dir, slug)
+        if not sess:
+            return jsonify(status="error", message="Session not found"), 404
+        if sess.get("status") != "launched":
+            return jsonify(status="error", message="Session is locked"), 400
+        if sess.get("owner") and sess["owner"] != user_name:
+            return jsonify(status="error", message="Only the session owner can switch mode"), 403
+        sess["active_mode"] = mode
+        sess = _save_planning_session(board_dir, slug, sess)
+    return jsonify(status="ok", session=sess)
+
+
+@roadmap_bp.route('/api/planning-sessions/<board_dir>/<slug>/weights', methods=['POST'])
+def api_set_weighted_scoring_weights(board_dir, slug):
+    data = request.get_json(force=True) or {}
+    user_name = str(data.get("user_name") or "").strip()
+    try:
+        wa = int(data.get("strategic_fit", 0))
+        wb = int(data.get("user_value", 0))
+        wc = int(data.get("revenue_cost", 0))
+    except (ValueError, TypeError):
+        return jsonify(status="error", message="Invalid weight values"), 400
+    if wa < 0 or wb < 0 or wc < 0 or (wa + wb + wc) != 100:
+        return jsonify(status="error", message="Weights must be non-negative and sum to 100%"), 400
+
+    with _PLANNING_SESSION_LOCK:
+        sess = _load_planning_session(board_dir, slug)
+        if not sess:
+            return jsonify(status="error", message="Session not found"), 404
+        if sess.get("status") != "launched":
+            return jsonify(status="error", message="Session is locked"), 400
+        if sess.get("owner") and sess["owner"] != user_name:
+            return jsonify(status="error", message="Only the session owner can update weights"), 403
+        sess["weighted_scoring_weights"] = {"strategic_fit": wa, "user_value": wb, "revenue_cost": wc}
+        sess = _save_planning_session(board_dir, slug, sess)
+    return jsonify(status="ok", session=sess)
+
+
+@roadmap_bp.route('/api/planning-sessions/<board_dir>/<slug>/priority/finalize', methods=['POST'])
+def api_priority_finalize(board_dir, slug):
+    data = request.get_json(force=True) or {}
+    user_name = str(data.get("user_name") or "").strip()
+    card_id = str(data.get("card_id") or "").strip()
+    try:
+        score = max(0.0, min(100.0, round(float(data.get("priority_score") or 0), 1)))
+    except (ValueError, TypeError):
+        score = 0.0
+    framework = str(data.get("framework") or "").strip()
+    label = str(data.get("label") or "").strip()
+    reason = str(data.get("reason") or "").strip()
+
+    if not card_id:
+        return jsonify(status="error", message="Missing card_id"), 400
+
+    with _PLANNING_SESSION_LOCK:
+        sess = _load_planning_session(board_dir, slug)
+        if not sess:
+            return jsonify(status="error", message="Session not found"), 404
+        if sess.get("status") != "launched":
+            return jsonify(status="error", message="Session is locked"), 400
+        if sess.get("owner") and sess["owner"] != user_name:
+            return jsonify(status="error", message="Only the session owner can finalize priority"), 403
+
+        fp = _find_board_card_path(board_dir, card_id)
+        if not fp:
+            return jsonify(status="error", message="Card not found"), 404
+
+        post = frontmatter.load(fp)
+        p_meta = dict(post.metadata.get("planning", {})) if isinstance(post.metadata.get("planning"), dict) else {}
+        p_meta["priority_score"] = score
+        p_meta["priority_framework"] = framework or sess.get("framework", "rice")
+        p_meta["priority_label"] = label
+        p_meta["priority_reason"] = reason
+        post.metadata["planning"] = p_meta
+        with open(fp, "w", encoding="utf-8") as f:
+            frontmatter.dump(post, f, sort_keys=False)
+
+        sess = _save_planning_session(board_dir, slug, sess)
+    cards = _collect_planning_cards(board_dir)
+    updated_card = next((c for c in cards if c["id"] == card_id), None)
+    return jsonify(status="ok", session=sess, card=updated_card)

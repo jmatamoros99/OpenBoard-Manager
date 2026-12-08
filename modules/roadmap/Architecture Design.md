@@ -73,3 +73,16 @@ Adhering to OpenBoard's **Secure Coding & OWASP Defenses**, the Roadmap module i
 ### 4. Client-Side Lifecycle Isolation & Defensive Binding
 * **Defensive Card Modal Execution**: The core card controller (`cardEdition.js`) interacts with roadmap controls defensively using existence guards (`typeof populateCardWorkstreamPicker === 'function'`) and null checks.
 * **Declarative Frontmatter Binding**: Card workstream IDs are bound via `data-card-meta="workstream_id"` and standard lifecycle events (`openboard:card-modal-opened`, `openboard:card-modal-saving`). If the Roadmap module is deactivated, the host application continues running cleanly without broken DOM references, unhandled exceptions, or leaked handlers.
+
+
+---
+
+## Collaborative Effort Estimation & 9 Prioritization Frameworks (`estimation/<board_dir>`)
+
+- **Module Naming**: `module.json` displays **Roadmap & Sprint Planning** while preserving `id: "roadmap"` and `/modules/roadmap/` URLs for backward compatibility.
+- **Session Storage**: Stored under `Boards/<board>/.roadmap/sessions/<slug>/session.json` with `_PLANNING_SESSION_LOCK` and atomic `.tmp` replacement. Supports multiple sessions (`Sprint Planning` / `Roadmap Planning`).
+- **Unified Card Frontmatter (`planning`)**:
+  - `effort_points` (numeric Story Points) and `effort_tshirt` (when T-Shirt Poker is used: `XXS=1, XS=2, S=3, M=5, L=8, XL=13, XXL=40, XXXL=100`).
+  - `priority_score` (normalized `0–100`), `priority_framework`, `priority_label`, and `priority_reason`.
+- **Planning Poker**: Felt-table stage with face-down player seats, Fibonacci (`1,2,3,5,8,13,21,40,100,?`) and T-Shirt (`XXS..XXXL`) hands, 3D CSS `rotateY(180deg)` flip reveal, outlier detection, median/average stats, and owner accept/re-deal.
+- **9 Product School Prioritization Frameworks**: RICE, MoSCoW, Kano, Impact–Effort Matrix, DVF, Weighted Scoring, Cost of Delay, Product Tree, and Buy a Feature—implemented via 4 reusable UI patterns and normalized to `priority_score` (`0–100`).

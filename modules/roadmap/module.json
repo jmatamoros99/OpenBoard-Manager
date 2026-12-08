@@ -1,9 +1,9 @@
 {
   "id": "roadmap",
-  "name": "Roadmap & Timeline",
-  "description": "Interactive quarterly Gantt view, milestone tracking, and cross-list dependency visualization for OpenBoard.",
+  "name": "Roadmap & Sprint Planning",
+  "description": "Interactive quarterly Gantt view, milestone tracking, collaborative Planning Poker, and 9 prioritization frameworks for OpenBoard.",
   "icon": "icon-roadmap.svg",
-  "button_text": "Open Roadmap Hub",
+  "button_text": "Open Roadmap & Planning Hub",
   "target_url": "/modules/roadmap/module.html",
   "version": "1.0.0",
   "author": "OpenBoard Team",
@@ -53,6 +53,16 @@
         "url_template": "/modules/roadmap/board/{board_dir}",
         "class": "header-roadmap-btn header-btn",
         "order": 30
+      },
+      {
+        "id": "btn_effort_estimation_view",
+        "slot": "board_header_actions",
+        "label": "Effort Estimation",
+        "icon": "🃏",
+        "action_type": "link",
+        "url_template": "/modules/roadmap/estimation/{board_dir}",
+        "class": "header-btn",
+        "order": 32
       },
       {
         "id": "menu_roadmap_link",
