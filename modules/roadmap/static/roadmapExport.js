@@ -81,7 +81,14 @@ function createRoadmapExportModalDOM() {
 				<!-- Format Option -->
 				<div>
 					<label style="display: block; font-size: 12px; font-weight: 700; color: #495057; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px;">2. Output Format</label>
-					<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+					<div id="export-format-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+						<label style="display: none; align-items: center; gap: 8px; padding: 10px 14px; border: 1px solid #dee2e6; border-radius: 6px; cursor: pointer; background: #fdfdfd;" id="format-png-label">
+							<input type="radio" name="export-format" value="png" onchange="updateExportFormatUI()">
+							<div>
+								<div style="font-size: 13px; font-weight: 700; color: #0f766e;">PNG Image</div>
+								<div style="font-size: 10px; color: #6c757d;">.png (High-res visual)</div>
+							</div>
+						</label>
 						<label style="display: flex; align-items: center; gap: 8px; padding: 10px 14px; border: 2px solid #dc3545; border-radius: 6px; cursor: pointer; background: #fff8f8;" id="format-pdf-label">
 							<input type="radio" name="export-format" value="pdf" checked onchange="updateExportFormatUI()">
 							<div>
@@ -99,8 +106,19 @@ function createRoadmapExportModalDOM() {
 					</div>
 				</div>
 
+				<!-- PNG PPI Option (Visible when PNG format is selected) -->
+				<div id="export-ppi-section" style="display: none;">
+					<label for="export-png-ppi" style="display: block; font-size: 12px; font-weight: 700; color: #495057; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px;">3. Resolution (PPI)</label>
+					<select id="export-png-ppi" style="width: 100%; padding: 7px 10px; border: 1px solid #ced4da; border-radius: 6px; font-size: 13px; background: #ffffff; color: #212529;">
+						<option value="96">96 ppi (Screen / Compact)</option>
+						<option value="150">150 ppi (Medium)</option>
+						<option value="300" selected>300 ppi (Print / High-Res Default)</option>
+						<option value="600">600 ppi (Ultra High-Res)</option>
+					</select>
+				</div>
+
 				<!-- Paper Size Option -->
-				<div>
+				<div id="export-paper-section">
 					<label style="display: block; font-size: 12px; font-weight: 700; color: #495057; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px;">3. Paper Size</label>
 					<div style="display: flex; gap: 16px;">
 						<label style="display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer;">
@@ -134,18 +152,32 @@ function updateExportScopeUI() {
 	const scope = document.querySelector('input[name="export-scope"]:checked')?.value || 'full';
 	const visualLabel = document.getElementById('scope-visual-label');
 	const fullLabel = document.getElementById('scope-full-label');
+	const pngLabel = document.getElementById('format-png-label');
+	const formatGrid = document.getElementById('export-format-grid');
 	if (visualLabel && fullLabel) {
 		if (scope === 'visual') {
 			visualLabel.style.border = '2px solid #007bff';
 			visualLabel.style.background = '#f0f7ff';
 			fullLabel.style.border = '1px solid #dee2e6';
 			fullLabel.style.background = '#fdfdfd';
+			if (pngLabel) pngLabel.style.display = 'flex';
+			if (formatGrid) formatGrid.style.gridTemplateColumns = '1fr 1fr 1fr';
+			const pngRadio = document.querySelector('input[name="export-format"][value="png"]');
+			if (pngRadio) pngRadio.checked = true;
 		} else {
 			fullLabel.style.border = '2px solid #007bff';
 			fullLabel.style.background = '#f0f7ff';
 			visualLabel.style.border = '1px solid #dee2e6';
 			visualLabel.style.background = '#fdfdfd';
+			if (pngLabel) pngLabel.style.display = 'none';
+			if (formatGrid) formatGrid.style.gridTemplateColumns = '1fr 1fr';
+			const checkedFmt = document.querySelector('input[name="export-format"]:checked')?.value;
+			if (checkedFmt === 'png') {
+				const pdfRadio = document.querySelector('input[name="export-format"][value="pdf"]');
+				if (pdfRadio) pdfRadio.checked = true;
+			}
 		}
+		updateExportFormatUI();
 	}
 }
 
@@ -154,21 +186,26 @@ function updateExportScopeUI() {
  */
 function updateExportFormatUI() {
 	const format = document.querySelector('input[name="export-format"]:checked')?.value || 'pdf';
+	const pngLabel = document.getElementById('format-png-label');
 	const pdfLabel = document.getElementById('format-pdf-label');
 	const docxLabel = document.getElementById('format-docx-label');
-	if (pdfLabel && docxLabel) {
-		if (format === 'pdf') {
-			pdfLabel.style.border = '2px solid #dc3545';
-			pdfLabel.style.background = '#fff8f8';
-			docxLabel.style.border = '1px solid #dee2e6';
-			docxLabel.style.background = '#fdfdfd';
-		} else {
-			docxLabel.style.border = '2px solid #2b579a';
-			docxLabel.style.background = '#f4f7fb';
-			pdfLabel.style.border = '1px solid #dee2e6';
-			pdfLabel.style.background = '#fdfdfd';
-		}
+	const ppiSection = document.getElementById('export-ppi-section');
+	const paperSection = document.getElementById('export-paper-section');
+
+	if (pngLabel) {
+		pngLabel.style.border = format === 'png' ? '2px solid #0f766e' : '1px solid #dee2e6';
+		pngLabel.style.background = format === 'png' ? '#f0fdfa' : '#fdfdfd';
 	}
+	if (pdfLabel) {
+		pdfLabel.style.border = format === 'pdf' ? '2px solid #dc3545' : '1px solid #dee2e6';
+		pdfLabel.style.background = format === 'pdf' ? '#fff8f8' : '#fdfdfd';
+	}
+	if (docxLabel) {
+		docxLabel.style.border = format === 'docx' ? '2px solid #2b579a' : '1px solid #dee2e6';
+		docxLabel.style.background = format === 'docx' ? '#f4f7fb' : '#fdfdfd';
+	}
+	if (ppiSection) ppiSection.style.display = format === 'png' ? 'block' : 'none';
+	if (paperSection) paperSection.style.display = format === 'png' ? 'none' : 'block';
 }
 
 /**
@@ -178,6 +215,7 @@ async function executeRoadmapExport() {
 	const format = document.querySelector('input[name="export-format"]:checked')?.value || 'pdf';
 	const scope = document.querySelector('input[name="export-scope"]:checked')?.value || 'full';
 	const paperSize = document.querySelector('input[name="export-paper"]:checked')?.value || 'a4';
+	const ppi = parseInt(document.getElementById('export-png-ppi')?.value || '300', 10) || 300;
 
 	const statusEl = document.getElementById('roadmap-export-status');
 	const btn = document.getElementById('btn-confirm-roadmap-export');
@@ -192,18 +230,26 @@ async function executeRoadmapExport() {
 	if (btn) btn.disabled = true;
 
 	try {
-		// 1. Capture Dashboard Visual Image in Auto-Fit mode (2400px ultra high-res)
-		const visualData = await captureRoadmapVisualSnapshot(2400);
+		// 1. Capture Dashboard Visual Image in Auto-Fit mode
+		const snapshotScale = format === 'png' ? (ppi / 96) : 2;
+		const snapshotBaseW = format === 'png' ? 1800 : 2400;
+		const visualData = await captureRoadmapVisualSnapshot(snapshotBaseW, snapshotScale);
 
 		// 2. Collect full scheduled card data if full report requested
 		let reportData = null;
-		if (scope === 'full') {
+		if (scope === 'full' && format !== 'png') {
 			if (statusEl) statusEl.innerText = '⏳ Compiling workstream card details & tags...';
 			reportData = await fetchRoadmapReportData();
 		}
 
 		// 3. Delegate to format-specific export generator
-		if (format === 'pdf') {
+		if (format === 'png') {
+			if (statusEl) statusEl.innerText = `⏳ Exporting ${ppi} ppi PNG image...`;
+			const boardTitle = (window.APP_CONFIG && window.APP_CONFIG.boardName) ? window.APP_CONFIG.boardName : 'OpenBoard';
+			const safeName = boardTitle.replace(/[^a-zA-Z0-9_\-]/g, '_');
+			const bytes = dataUrlToUint8Array(visualData.dataUrl);
+			downloadBlobFile(new Blob([bytes], { type: 'image/png' }), `${safeName}_Roadmap_Visual_${ppi}ppi.png`);
+		} else if (format === 'pdf') {
 			if (statusEl) statusEl.innerText = '⏳ Building PDF document...';
 			await generateRoadmapPdf({ scope, paperSize }, visualData, reportData);
 		} else if (format === 'docx') {
@@ -239,7 +285,7 @@ async function executeRoadmapExport() {
  * Fixed: Locks workstream channels column to the absolute LEFT side
  * Fixed: Removes opacity: 0 to ensure crisp non-transparent rendering in html2canvas
  */
-async function captureRoadmapVisualSnapshot(exportWidth = 2400) {
+async function captureRoadmapVisualSnapshot(exportWidth = 2400, scaleFactor = 2) {
 	if (typeof html2canvas === 'undefined') {
 		throw new Error("html2canvas library is not loaded.");
 	}
@@ -305,9 +351,10 @@ async function captureRoadmapVisualSnapshot(exportWidth = 2400) {
 		// Small layout settling tick for font metrics and measurements
 		await new Promise(r => setTimeout(r, 60));
 
-		// Snapshot via html2canvas with scale 2 for high-DPI crispness
+		// Snapshot via html2canvas with requested DPI/scale (clamped to safe canvas width)
+		const safeScale = Math.max(1, Math.min(Number(scaleFactor) || 2, 12000 / Math.max(1, actualTotalWidth)));
 		const canvas = await html2canvas(offscreenContainer, {
-			scale: 2,
+			scale: safeScale,
 			useCORS: true,
 			backgroundColor: '#ffffff',
 			logging: false,
