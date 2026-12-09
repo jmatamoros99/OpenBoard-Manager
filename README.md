@@ -22,7 +22,8 @@ OpenBoard is a lightweight, privacy-focused, visual project management and task 
   - [Board Management](#board-management)
   - [List (Column) Management](#list-column-management)
   - [Card Management](#card-management)
-  - [Roadmap & Value Streams](#roadmap--value-streams)
+  - [Tag Management (Global & Per-Board)](#tag-management-global--per-board)
+  - [Modules & Extensions](#modules--extensions)
 - [5. Backup & Maintenance](#5-backup--maintenance)
 
 ---
@@ -33,19 +34,24 @@ OpenBoard is a lightweight, privacy-focused, visual project management and task 
 - **100% Flat-File & Human-Readable**: Zero database dependencies (no SQLite, PostgreSQL, or MongoDB). Every card is a `.md` file with standard YAML frontmatter that can be read, edited, and backed up with standard text tools or Git.
 - **Rich Card Capabilities**:
   - Rich-text Markdown editing powered by Quill and `html2text`.
-  - Color-coded global tags and labels (`global_tags.json`).
+  - Color-coded **Global & Per-Board Tags**: Built-in global categories/tags (`Boards/global_tags.json`) managed from the dashboard, plus per-board `custom_tags.json` overrides, custom tags, and Hide/Show toggles.
   - Interactive checklists with progress tracking.
   - Due dates, deadlines, and time tracking.
   - Card dependencies and blocking relationships.
-  - File attachments and external reference links.
+  - File attachments, inline images, and external reference links.
 - **Templates Engine**:
   - **Board Templates**: Out-of-the-box setups for Kanban, Scrum, Waterfall, and custom user templates.
   - **Card Templates**: Pre-configured cards for Meetings, Sprint Reviews, Risk Assessments, Vendor Assessments, and Lessons Learned.
-- **Roadmap & Timeline View**: Interactive Gantt-style planning view supporting value streams, milestones, and card scheduling.
-- **Modular Plugin Engine**: Extensible plugin framework allowing custom Flask blueprints, declarative UI slots, and board-scoped encapsulated storage without modifying the core codebase.
+- **Modular Plugin Suite (`/modules/`)**:
+  - **Roadmap & Sprint Planning** (`roadmap`): Interactive quarterly Gantt view, value streams, milestones, collaborative Planning Poker (Story Points & T-Shirt decks), and 9 prioritization frameworks (RICE, ICE, WSJF, MoSCoW, Kano, Impact–Effort Matrix, Value vs. Complexity, Weighted Scoring Model, Buy a Feature).
+  - **Lean Canvas** (`lean_canvas`): Project-scoped 2D Lean Canvas stored inside `.lean_canvas`.
+  - **Business Model Canvas** (`business_model_canvas`): Project-scoped 2D Business Model Canvas stored inside `.business_model_canvas`.
+  - **SWOT Analysis** (`swot_analysis`): Project-scoped 2D SWOT Analysis stored inside `.swot_analysis`.
+  - **Risk Management** (`risk_management`): Quantitative risk register, configurable model weights, 5×5 matrix, Monte Carlo simulation, and mitigation tracking.
+  - **Retrospectives** (`retrospectives`): Multi-session Agile Retrospectives (*Start/Stop/Continue* & *Liked/Learned/Lacked/Longed For*) with voting, owner launch/lock, near-real-time sync, and parent-board action cards.
 - **Offline-First PWA**: Service Worker caching and IndexedDB synchronization (`offlineSync.js`) enable offline viewing and edits with automatic background queue sync when connectivity returns.
 - **Google Calendar Integration**: One-click bidirectional synchronization of card deadlines, meetings, and TO-DO items to your Google Calendar.
-- **Visual Styles & Custom Themes**: Support for light, dark, and vibrant custom color palettes configurable at the board, list, and card levels.
+- **Visual Styles, Palettes & Backgrounds**: Support for custom color palettes and board background images configurable at the board and list levels.
 
 ---
 
@@ -62,14 +68,16 @@ graph TD
     User([Browser / Mobile PWA]) <--> SW[Service Worker & IndexedDB Cache]
     SW <--> FlaskApp[OpenBoard Core Backend: app.py]
     
-    subgraph CoreBackend[Flask Backend & Engines]
-        FlaskApp <--> ModuleMgr[Module Manager]
-        FlaskApp <--> GCal[Google Calendar Sync Engine]
+    subgraph CoreBackend[Flask Backend & Core Engines: /core/]
+        FlaskApp <--> ModuleMgr[Module Manager: core/module_manager.py]
+        FlaskApp <--> GCal[Google Calendar Sync: core/gcal_sync.py]
+        FlaskApp <--> BackupMgr[Backup & GFS Pruning: core/backup_manager.py]
     end
 
     subgraph Plugins[Modular Plugins: /modules/]
-        ModuleMgr --> RoadmapMod[Roadmap Plugin]
-        ModuleMgr --> CustomMods[Custom Extensions]
+        ModuleMgr --> RoadmapMod[Roadmap & Sprint Planning]
+        ModuleMgr --> StrategyMods[Lean / BMC / SWOT Canvases]
+        ModuleMgr --> AgileMods[Risk Management & Retrospectives]
     end
 
     subgraph Storage[100% Flat-File Storage Tier: /Boards/]
@@ -77,7 +85,8 @@ graph TD
         FlaskApp <--> ListMeta[List Metadata: .list_metadata.md]
         FlaskApp <--> CardFiles[Cards: CardName-ID.md]
         FlaskApp <--> GlobalTags[Global Tags: global_tags.json]
-        RoadmapMod <--> ModData[Board Module Data: .roadmap/*.json]
+        FlaskApp <--> BoardTags[Per-Board Tags: custom_tags.json]
+        RoadmapMod <--> ModData[Board Module Data: .roadmap/, .risk_management/, etc.]
     end
 ```
 
@@ -90,17 +99,26 @@ graph TD
 ```text
 OpenBoard/
 ├── app.py                      # Core Flask application and REST API
-├── module_manager.py           # Dynamic plugin scanner and blueprint loader
-├── gcal_sync.py                # Google Calendar sync worker
+├── core/                       # Core backend subsystems
+│   ├── module_manager.py       # Dynamic plugin scanner and blueprint loader
+│   ├── gcal_sync.py            # Google Calendar sync worker
+│   └── backup_manager.py       # Automated zip backups, GFS pruning, & safe restore
 ├── modules/                    # Modular plugins directory
 │   ├── modules.json            # Plugin registry and activation states
-│   └── roadmap/                # Built-in Roadmap & Timeline plugin
+│   ├── roadmap/                # Roadmap, Value Streams, Planning Poker & Prioritization
+│   ├── lean_canvas/            # Project-scoped 2D Lean Canvas
+│   ├── business_model_canvas/  # Project-scoped 2D Business Model Canvas
+│   ├── swot_analysis/          # Project-scoped 2D SWOT Analysis
+│   ├── risk_management/        # Quantitative Risk Register & Monte Carlo simulation
+│   └── retrospectives/         # Multi-session Agile Retrospectives
 ├── Boards/                     # Persistent storage root
-│   ├── global_tags.json        # Global tag definitions & palette colors
+│   ├── global_tags.json        # Global built-in & custom tag definitions
 │   ├── Templates/              # Board and card templates
 │   └── My-Project-Board-1a2b/  # Specific board directory
 │       ├── .board_metadata.md  # Board visual styles, title, and list ordering
-│       ├── .roadmap/           # Encapsulated board plugin data
+│       ├── global_tags.json    # Synced snapshot of global tags for this board
+│       ├── custom_tags.json    # Per-board tag overrides, hidden flags & custom tags
+│       ├── .roadmap/           # Encapsulated board plugin data (also .lean_canvas/, etc.)
 │       │   ├── workstreams.json
 │       │   └── milestones.json
 │       └── Backlog-3c4d/       # List directory
@@ -302,12 +320,27 @@ Click any card to open the Card Details Modal:
 
 ---
 
-### Roadmap & Value Streams
+### Tag Management (Global & Per-Board)
 
-OpenBoard includes an integrated **Roadmap & Timeline** module:
-- Click the **"Roadmap"** button in the board header.
-- View tasks distributed across timeline intervals (days, weeks, quarters).
-- Group cards by **Value Streams** (workstreams) and track progress toward overarching **Project Milestones**.
+OpenBoard separates **Global Tags** (shared across all boards) from **Board Tags** (scoped to a single project):
+- **Global Tag Manager (`🏷️ Global Tags` on the Dashboard)**:
+  - Manage categories and tags stored in `Boards/global_tags.json`.
+  - Built-in categories and tags (`custom: false`) are protected from accidental editing or deletion.
+  - Create new categories/tags or **Duplicate** an existing category to customize it (`custom: true`).
+- **Board Tag Manager (`🏷️ Manage Tags` inside a Board)**:
+  - Each board automatically syncs `Boards/<project>/global_tags.json` and stores board-specific customizations in `Boards/<project>/custom_tags.json`.
+  - Add board-only custom categories/tags, reorder categories, or **Hide / Show** global categories and tags for that board without affecting other projects.
+  - Hidden tags are excluded from the Tag Picker and board card pills, while any hidden tag already attached to a card remains visible and removable inside the Card Editor.
+
+---
+
+### Modules & Extensions
+
+Click **🧩 Modules** on the Dashboard to enable or disable any plugin in `modules/modules.json`. Active modules appear in the board header and menu:
+- **🗺️ Roadmap & Sprint Planning**: View tasks on a quarterly Gantt timeline grouped by **Value Streams** (workstreams) and **Milestones**, or launch **🃏 Effort Estimation** for collaborative **Planning Poker** and **9 prioritization frameworks** (RICE, ICE, WSJF, MoSCoW, Kano, Impact–Effort Matrix, Value vs. Complexity, Weighted Scoring Model, and Buy a Feature).
+- **⚡ Lean Canvas**, **🏛️ Business Model Canvas**, & **🎯 SWOT Analysis**: Interactive 2D strategy canvases scoped to each project board.
+- **🛡️ Risk Management**: Maintain a quantitative project risk register with configurable model weights, a 5×5 probability/impact matrix, Monte Carlo simulation, and mitigation tracking.
+- **🔄 Retrospectives**: Run multi-session Agile Retrospectives (*Start/Stop/Continue* and *Liked/Learned/Lacked/Longed For*) with voting, owner launch/lock controls, near-real-time sync, and parent-board action card creation.
 
 ---
 

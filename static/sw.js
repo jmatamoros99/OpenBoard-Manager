@@ -1,4 +1,4 @@
-const CACHE_NAME = 'openboard-v62';
+const CACHE_NAME = 'openboard-v63';
 const ASSETS_TO_CACHE = [
   '/',
   '/static/favicon.png',
@@ -72,10 +72,14 @@ self.addEventListener('activate', (event) => {
 
 // Fetch Event - Caching strategy
 self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') {
+    return;
+  }
+
   const requestUrl = new URL(event.request.url);
 
-  // Skip intercepting API calls so our custom fetch wrapper (offlineSync.js) can handle them.
-  if (requestUrl.pathname.startsWith('/api/')) {
+  // Skip intercepting API calls (including module APIs) so fetch/offlineSync handle them cleanly.
+  if (requestUrl.pathname.startsWith('/api/') || requestUrl.pathname.includes('/api/')) {
     return;
   }
 

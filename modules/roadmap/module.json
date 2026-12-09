@@ -57,7 +57,7 @@
       {
         "id": "btn_effort_estimation_view",
         "slot": "board_header_actions",
-        "label": "Effort Estimation",
+        "label": "Sprint Planning",
         "icon": "🃏",
         "action_type": "link",
         "url_template": "/modules/roadmap/estimation/{board_dir}",

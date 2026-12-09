@@ -9,6 +9,52 @@
 	const tshirtOrder = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'];
 	const fibonacciDeck = init.fibonacciDeck || ['1', '2', '3', '5', '8', '13', '21', '40', '100', '?', '☕'];
 	let latestWeights = init.latestWeights || { strategic_fit: 35, user_value: 35, revenue_cost: 30 };
+	const epicColor = init.epicColor || '';
+	const depAssignedColor = init.depAssignedColor || '#3498db';
+	const depTargetColor = init.depTargetColor || '#e74c3c';
+	const epicTagId = init.epicTagId || '';
+	const tagsMap = init.tagsMap || {};
+	const unstackedParentIds = new Set();
+
+	const cardById = new Map();
+	const allDepTargetIds = new Set();
+	function rebuildCardIndex() {
+		cardById.clear();
+		allDepTargetIds.clear();
+		cards.forEach(c => {
+			cardById.set(c.id, c);
+		});
+		cards.forEach(c => {
+			if (Array.isArray(c.depends_on)) {
+				c.depends_on.forEach(depId => {
+					if (depId) allDepTargetIds.add(depId);
+				});
+			}
+		});
+	}
+	rebuildCardIndex();
+
+	function getCardDependenciesInScope(card, allowedIdsSet) {
+		if (!card || !Array.isArray(card.depends_on) || card.depends_on.length === 0) return [];
+		const result = [];
+		const visited = new Set([card.id]);
+		const queue = [...card.depends_on];
+		while (queue.length > 0) {
+			const depId = queue.shift();
+			if (!depId || visited.has(depId)) continue;
+			visited.add(depId);
+			const child = cardById.get(depId);
+			if (child && (!allowedIdsSet || allowedIdsSet.has(depId))) {
+				result.push(child);
+				if (Array.isArray(child.depends_on)) {
+					child.depends_on.forEach(subId => {
+						if (!visited.has(subId)) queue.push(subId);
+					});
+				}
+			}
+		}
+		return result;
+	}
 
 	const CARD_META = {
 		'0':    { color: '#94a3b8', effort: 'Trivial / No effort', desc: 'Already done, or a tiny configuration change taking minutes. Often bundled with another story.' },
@@ -39,9 +85,92 @@
 	let currentMode = 'poker'; // 'poker' | 'priority'
 	let participants = [];
 	let pollTimer = null;
+	let pollInFlight = false;
+	let isMutatingSession = false;
+	let lastSidebarSig = '';
+	const cardHtmlCache = new Map();
+	const cardHtmlInFlight = new Set();
+	if (init.activeCardId && init.activeCardHtml !== undefined) {
+		cardHtmlCache.set(init.activeCardId, init.activeCardHtml || '');
+	}
+
+	async function ensureCardHtmlLoaded(cardId) {
+		if (!cardId || cardHtmlCache.has(cardId) || cardHtmlInFlight.has(cardId)) return;
+		cardHtmlInFlight.add(cardId);
+		try {
+			const res = await fetch(`/modules/roadmap/api/planning-sessions/${encodeURIComponent(boardDir)}/card-body/${encodeURIComponent(cardId)}`);
+			if (!res.ok) return;
+			const data = await res.json();
+			if (data.status === 'ok') {
+				cardHtmlCache.set(cardId, data.html || '');
+				const activeCard = getActiveCard();
+				if (activeCard && activeCard.id === cardId && currentMode === 'poker') {
+					const bodyEl = document.querySelector('#poker-active-card .ql-snow-view');
+					if (bodyEl) {
+						const renderedBody = sanitizeReadOnlyHtml(data.html || '');
+						bodyEl.innerHTML = renderedBody || '<em style="color:var(--muted);">No description</em>';
+					}
+				}
+			}
+		} catch (_) {
+		} finally {
+			cardHtmlInFlight.delete(cardId);
+		}
+	}
 
 	function esc(s) {
 		return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+	}
+
+	function isEpicCard(c) {
+		return Boolean(epicTagId && c && Array.isArray(c.labels) && c.labels.includes(epicTagId));
+	}
+
+	function renderCardPillsHtml(c) {
+		if (!c) return '';
+		const pills = [];
+		if (c.start_date) {
+			pills.push(`<span class="ep-date-pill" title="Start date">🗓️ ${esc(c.start_date)}</span>`);
+		}
+		if (c.deadline) {
+			pills.push(`<span class="ep-date-pill" title="Deadline">📅 ${esc(c.deadline)}</span>`);
+		}
+		if (Array.isArray(c.labels)) {
+			c.labels.forEach(tid => {
+				const tag = tagsMap[tid];
+				if (tag && !tag.hidden) {
+					pills.push(`<span class="ep-tag-pill" style="background:${esc(tag.color)};">${esc(tag.name)}</span>`);
+				}
+			});
+		}
+		return pills.join('');
+	}
+
+	function sanitizeReadOnlyHtml(rawHtml) {
+		const html = String(rawHtml || '').trim();
+		if (!html) return '';
+		try {
+			const doc = new DOMParser().parseFromString(html, 'text/html');
+			doc.querySelectorAll('script, style, iframe, object, embed, form, input, button, textarea, select').forEach(el => el.remove());
+			doc.querySelectorAll('*').forEach(el => {
+				Array.from(el.attributes).forEach(attr => {
+					const name = attr.name.toLowerCase();
+					const val = String(attr.value || '').trim().toLowerCase();
+					if (name.startsWith('on')) {
+						el.removeAttribute(attr.name);
+					} else if ((name === 'href' || name === 'src') && (val.startsWith('javascript:') || val.startsWith('vbscript:') || val.startsWith('data:text/html'))) {
+						el.removeAttribute(attr.name);
+					}
+				});
+				if (el.tagName === 'A') {
+					el.setAttribute('target', '_blank');
+					el.setAttribute('rel', 'noopener noreferrer');
+				}
+			});
+			return doc.body.innerHTML;
+		} catch (_) {
+			return esc(html.replace(/<[^>]+>/g, ' ').trim());
+		}
 	}
 
 	function isLaunched() {
@@ -224,29 +353,44 @@
 	};
 
 	window.launchOrLockSession = async function (action) {
-		if (!activeSession || !currentUser) return;
-		const res = await fetch(`/modules/roadmap/api/planning-sessions/${encodeURIComponent(boardDir)}/${encodeURIComponent(activeSession.slug)}/${action}`, {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ user_name: currentUser })
-		});
-		const data = await res.json();
-		if (!res.ok || data.status !== 'ok') return alert(data.message || 'Action failed.');
-		activeSession = data.session;
-		renderAll();
+		if (!activeSession) return;
+		if (!currentUser) {
+			if (typeof window.openIdentityGate === 'function') window.openIdentityGate();
+			return;
+		}
+		isMutatingSession = true;
+		try {
+			const res = await fetch(`/modules/roadmap/api/planning-sessions/${encodeURIComponent(boardDir)}/${encodeURIComponent(activeSession.slug)}/${action}`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ user_name: currentUser })
+			});
+			const data = await res.json();
+			if (!res.ok || data.status !== 'ok') return alert(data.message || 'Action failed.');
+			activeSession = data.session;
+			lastSidebarSig = '';
+			renderAll();
+		} finally {
+			isMutatingSession = false;
+		}
 	};
 
 	async function highlightCard(cardId) {
 		if (!isOwnerLaunched()) return;
-		const res = await fetch(`/modules/roadmap/api/planning-sessions/${encodeURIComponent(boardDir)}/${encodeURIComponent(activeSession.slug)}/highlight`, {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ user_name: currentUser, card_id: cardId })
-		});
-		const data = await res.json();
-		if (res.ok && data.status === 'ok') {
-			activeSession = data.session;
-			renderAll();
+		isMutatingSession = true;
+		try {
+			const res = await fetch(`/modules/roadmap/api/planning-sessions/${encodeURIComponent(boardDir)}/${encodeURIComponent(activeSession.slug)}/highlight`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ user_name: currentUser, card_id: cardId })
+			});
+			const data = await res.json();
+			if (res.ok && data.status === 'ok') {
+				activeSession = data.session;
+				renderAll();
+			}
+		} finally {
+			isMutatingSession = false;
 		}
 	}
 
@@ -281,11 +425,20 @@
 		}
 	}
 
-	window.renderSidebarCards = function () {
+	window.renderSidebarCards = function (opts) {
+		const options = opts && typeof opts === 'object' ? opts : {};
+		const anchorCardId = options.anchorCardId || null;
+		const force = Boolean(options.force || anchorCardId);
 		const listEl = document.getElementById('ep-card-list');
 		const q = (document.getElementById('ep-search')?.value || '').toLowerCase().trim();
 		const lf = document.getElementById('ep-list-filter')?.value || '';
 		const sortBy = document.getElementById('ep-sort')?.value || 'order';
+
+		const sig = `${q}|${lf}|${sortBy}|${activeSession?.active_card_id || ''}|${cards.length}|${cards.map(c => `${c.id}:${c.planning?.effort_points ?? ''}:${c.planning?.priority_score ?? ''}`).join(',')}`;
+		if (!force && sig === lastSidebarSig && listEl.children.length > 0) {
+			return;
+		}
+		lastSidebarSig = sig;
 
 		let filtered = cards.filter(c => {
 			if (lf && c.list_title !== lf) return false;
@@ -300,10 +453,46 @@
 		}
 
 		document.getElementById('ep-card-count').textContent = filtered.length;
-		listEl.innerHTML = '';
-		filtered.forEach(c => {
+		const collapsedCountEl = document.getElementById('ep-card-count-collapsed');
+		if (collapsedCountEl) collapsedCountEl.textContent = filtered.length;
+
+		const prevScrollTop = listEl.scrollTop;
+		let prevAnchorOffset = null;
+		if (anchorCardId) {
+			const prevAnchorEl = listEl.querySelector(`.ep-card-item[data-card-id="${CSS.escape(anchorCardId)}"]`);
+			if (prevAnchorEl) {
+				prevAnchorOffset = prevAnchorEl.getBoundingClientRect().top - listEl.getBoundingClientRect().top;
+			}
+		}
+
+		const frag = document.createDocumentFragment();
+		const filteredById = new Set(filtered.map(c => c.id));
+		const allChildIdsInFiltered = new Set();
+		if (!q) {
+			filtered.forEach(c => {
+				getCardDependenciesInScope(c, filteredById).forEach(ch => allChildIdsInFiltered.add(ch.id));
+			});
+		}
+		const renderedChildIds = new Set();
+
+		function appendSidebarCardItem(c, depChildren, isStackedParent) {
 			const el = document.createElement('div');
-			el.className = 'ep-card-item' + (activeSession?.active_card_id === c.id ? ' is-active' : '');
+			const epic = isEpicCard(c);
+			el.dataset.cardId = c.id;
+			el.className = 'ep-card-item'
+				+ (epic ? ' is-epic' : '')
+				+ (isStackedParent ? ' is-stacked' : '')
+				+ (activeSession?.active_card_id === c.id ? ' is-active' : '');
+			if (epic && epicColor) {
+				el.style.backgroundColor = epicColor;
+			}
+			if (Array.isArray(c.depends_on) && c.depends_on.length > 0) {
+				el.style.borderLeft = `5px solid ${depAssignedColor}`;
+			}
+			if (allDepTargetIds.has(c.id)) {
+				el.style.borderRight = `5px solid ${depTargetColor}`;
+			}
+
 			const eff = c.planning?.effort_points;
 			const ts = c.planning?.effort_tshirt;
 			const effBadge = eff !== '' && eff !== undefined
@@ -314,16 +503,63 @@
 			const prioBadge = prio !== '' && prio !== undefined
 				? `<span class="ep-pill" style="padding:1px 6px;background:#eff6ff;border-color:#93c5fd;color:#1e40af;">🎯 ${prio}${prioLbl ? ` · ${esc(prioLbl)}` : ''}</span>`
 				: '';
+			const metaPills = renderCardPillsHtml(c);
+			const stackBtnHtml = depChildren.length > 0
+				? `<button type="button" class="ep-card-stack-btn ${isStackedParent ? '' : 'is-unstacked'}" title="${isStackedParent ? `Unstack ${depChildren.length} dependencies` : `Stack ${depChildren.length} dependencies`}">${isStackedParent ? '📂' : '🗂️'} ${depChildren.length}</button>`
+				: '';
+
 			el.innerHTML = `
-				<div style="font-weight:700; font-size:0.86em;">${esc(c.title)}</div>
-				<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; font-size:0.76em; color:var(--muted);">
-					<span>${esc(c.list_title)} · #${esc(c.id)}</span>
-					<span style="display:flex; gap:4px; flex-wrap:wrap;">${effBadge}${prioBadge}</span>
+				<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px;">
+					<div style="font-weight:700; font-size:0.86em; flex:1; min-width:0;">${esc(c.title)}</div>
+					${stackBtnHtml}
 				</div>
+				${(metaPills || effBadge || prioBadge) ? `<div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center; margin-top:2px;">${metaPills}${effBadge}${prioBadge}</div>` : ''}
 			`;
+
+			if (depChildren.length > 0) {
+				const btn = el.querySelector('.ep-card-stack-btn');
+				if (btn) {
+					btn.addEventListener('click', (e) => {
+						e.stopPropagation();
+						e.preventDefault();
+						if (unstackedParentIds.has(c.id)) unstackedParentIds.delete(c.id);
+						else unstackedParentIds.add(c.id);
+						window.renderSidebarCards({ anchorCardId: c.id, force: true });
+					});
+				}
+			}
+
 			el.addEventListener('click', () => highlightCard(c.id));
-			listEl.appendChild(el);
+			frag.appendChild(el);
+		}
+
+		filtered.forEach(c => {
+			if (!q && allChildIdsInFiltered.has(c.id)) return;
+			const depChildren = getCardDependenciesInScope(c, filteredById);
+			const isStackedParent = !q && depChildren.length > 0 && !unstackedParentIds.has(c.id);
+
+			appendSidebarCardItem(c, depChildren, isStackedParent);
+
+			if (!q && depChildren.length > 0 && !isStackedParent) {
+				depChildren.forEach(child => {
+					if (!renderedChildIds.has(child.id)) {
+						renderedChildIds.add(child.id);
+						appendSidebarCardItem(child, [], false);
+					}
+				});
+			}
 		});
+
+		listEl.replaceChildren(frag);
+
+		if (anchorCardId && prevAnchorOffset !== null) {
+			const newAnchorEl = listEl.querySelector(`.ep-card-item[data-card-id="${CSS.escape(anchorCardId)}"]`);
+			if (newAnchorEl) {
+				listEl.scrollTop = Math.max(0, newAnchorEl.offsetTop - prevAnchorOffset);
+				return;
+			}
+		}
+		listEl.scrollTop = prevScrollTop;
 	};
 
 	function renderStage() {
@@ -355,17 +591,32 @@
 		const card = getActiveCard();
 		const centerEl = document.getElementById('poker-active-card');
 		if (!card) {
+			centerEl.style.backgroundColor = '';
 			centerEl.innerHTML = '<em style="color:var(--muted);">Waiting for the session owner to select a card from the Backlog...</em>';
 		} else {
+			centerEl.style.backgroundColor = (isEpicCard(card) && epicColor) ? epicColor : '';
 			const eff = card.planning?.effort_points;
 			const ts = card.planning?.effort_tshirt;
+			const hasCachedHtml = cardHtmlCache.has(card.id);
+			const renderedBody = hasCachedHtml ? sanitizeReadOnlyHtml(cardHtmlCache.get(card.id)) : '';
+			if (!hasCachedHtml) {
+				ensureCardHtmlLoaded(card.id);
+			}
+			const metaPills = renderCardPillsHtml(card);
+			const depsCount = getCardDependenciesInScope(card, null).length || (Array.isArray(card.depends_on) ? card.depends_on.length : 0);
 			centerEl.innerHTML = `
-				<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:4px;">
-					<span class="ep-pill">${esc(card.list_title)} · #${esc(card.id)}</span>
-					${eff !== '' && eff !== undefined ? `<span class="ep-pill ep-pill-launched">Saved: ${ts ? `${esc(ts)} (${eff} pts)` : `${eff} pts`}</span>` : ''}
+				<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:6px;">
+					<div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap; flex:1; min-width:0;">
+						<span class="ep-pill">${esc(card.list_title)} · #${esc(card.id)}</span>
+						${metaPills}
+					</div>
+					<div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+						${eff !== '' && eff !== undefined ? `<span class="ep-pill ep-pill-launched">Saved: ${ts ? `${esc(ts)} (${eff} pts)` : `${eff} pts`}</span>` : ''}
+						${depsCount > 0 ? `<span class="ep-dep-badge" title="${depsCount} dependencies">📂 ${depsCount}</span>` : ''}
+					</div>
 				</div>
 				<div style="font-weight:800; font-size:1.12em;">${esc(card.title)}</div>
-				<div style="font-size:0.88em; color:#475569; margin-top:6px; flex:1; max-height:230px; overflow-y:auto; line-height:1.45;">${esc((card.content || '').replace(/<[^>]+>/g, ' ').trim()) || 'No description'}</div>
+				<div class="ql-snow-view" style="font-size:0.88em; color:#334155; margin-top:8px; flex:1; min-height:0; overflow-y:auto; padding-right:4px;">${hasCachedHtml ? (renderedBody || '<em style="color:var(--muted);">No description</em>') : '<em style="color:var(--muted);">Loading card content...</em>'}</div>
 			`;
 		}
 
@@ -683,6 +934,7 @@
 		const budgetPill = document.getElementById('prio-budget-pill');
 
 		if (!card) {
+			cardBox.style.backgroundColor = '';
 			cardBox.innerHTML = '<em style="color:var(--muted);">Waiting for the session owner to select a card from the Backlog...</em>';
 			inputArea.style.display = 'none';
 			budgetPill.style.display = 'none';
@@ -691,7 +943,9 @@
 			return;
 		}
 
+		cardBox.style.backgroundColor = (isEpicCard(card) && epicColor) ? epicColor : '';
 		const p = card.planning || {};
+		const prioMetaPills = renderCardPillsHtml(card);
 		cardBox.innerHTML = `
 			<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
 				<strong>${esc(card.title)} (#${esc(card.id)})</strong>
@@ -700,6 +954,7 @@
 					${p.priority_score !== '' && p.priority_score !== undefined ? `<span class="ep-pill ep-pill-launched">Final: ${p.priority_score}/100${p.priority_label ? ` (${esc(p.priority_label)})` : ''}</span>` : ''}
 				</span>
 			</div>
+			${prioMetaPills ? `<div style="display:flex; gap:5px; flex-wrap:wrap; margin-top:6px;">${prioMetaPills}</div>` : ''}
 		`;
 
 		let spentOther = 0;
@@ -1053,7 +1308,8 @@
 	}
 
 	async function pollState() {
-		if (document.hidden) return;
+		if (document.hidden || pollInFlight || isMutatingSession) return;
+		pollInFlight = true;
 		try {
 			if (!activeSession) {
 				const res = await fetch(`/modules/roadmap/api/planning-sessions/${encodeURIComponent(boardDir)}/list`);
@@ -1064,9 +1320,14 @@
 				}
 				return;
 			}
-			const res = await fetch(`/modules/roadmap/api/planning-sessions/${encodeURIComponent(boardDir)}/${encodeURIComponent(activeSession.slug)}/state?version=${encodeURIComponent(activeSession.version || 0)}&session_count=${sessions.length}&user_name=${encodeURIComponent(currentUser || '')}`);
-			if (!res.ok) return;
+			const reqSlug = activeSession.slug;
+			const reqVersion = activeSession.version || 0;
+			const reqCardsVer = activeSession.cards_version || 0;
+			const res = await fetch(`/modules/roadmap/api/planning-sessions/${encodeURIComponent(boardDir)}/${encodeURIComponent(reqSlug)}/state?version=${encodeURIComponent(reqVersion)}&cards_version=${encodeURIComponent(reqCardsVer)}&session_count=${sessions.length}&user_name=${encodeURIComponent(currentUser || '')}`);
+			if (!res.ok || isMutatingSession) return;
 			const data = await res.json();
+			if (isMutatingSession) return;
+			if (activeSession && activeSession.slug !== reqSlug) return;
 			if (data.status === 'ok') {
 				if (Array.isArray(data.participants)) {
 					const changedP = JSON.stringify(participants) !== JSON.stringify(data.participants);
@@ -1076,20 +1337,44 @@
 					}
 				}
 				if (!data.unchanged) {
+					if (data.session && activeSession && (data.session.version || 0) < (activeSession.version || 0)) {
+						return;
+					}
 					activeSession = data.session;
 					if (Array.isArray(data.sessions)) sessions = data.sessions;
-					if (Array.isArray(data.cards)) cards = data.cards;
+					if (Array.isArray(data.cards)) {
+						cards = data.cards;
+						rebuildCardIndex();
+					}
 					renderAll();
 				}
 			}
-		} catch (_) {}
+		} catch (_) {
+		} finally {
+			pollInFlight = false;
+		}
 	}
 
+	window.toggleSidebarCollapse = function (forceState) {
+		const ws = document.getElementById('ep-workspace');
+		if (!ws) return;
+		const nextCollapsed = typeof forceState === 'boolean' ? forceState : !ws.classList.contains('sidebar-collapsed');
+		ws.classList.toggle('sidebar-collapsed', nextCollapsed);
+		try {
+			localStorage.setItem('ep_sidebar_collapsed', nextCollapsed ? '1' : '0');
+		} catch (_) {}
+	};
+
 	document.addEventListener('DOMContentLoaded', () => {
+		try {
+			if (localStorage.getItem('ep_sidebar_collapsed') === '1') {
+				window.toggleSidebarCollapse(true);
+			}
+		} catch (_) {}
 		const finalInp = document.getElementById('poker-final-val');
 		if (finalInp) finalInp.addEventListener('input', () => { finalInp.dataset.touched = '1'; });
 		if (!currentUser) window.openIdentityGate();
 		renderAll();
-		pollTimer = setInterval(pollState, 1800);
+		pollTimer = setInterval(pollState, 1200);
 	});
 })();

@@ -1,6 +1,8 @@
 import os
 import json
 import re
+import yaml
+import markdown
 from flask import Blueprint, render_template, redirect, url_for, request, jsonify, abort
 
 MODULE_DIR = os.path.abspath(os.path.dirname(__file__))
@@ -369,6 +371,182 @@ def _save_planning_session(board_dir: str, slug: str, data: dict) -> dict:
     return data
 
 
+_DANGEROUS_TAG_BLOCK_RE = re.compile(
+    r'<\s*(script|style|iframe|object|embed|form)\b[^>]*>.*?<\s*/\s*\1\s*>',
+    re.IGNORECASE | re.DOTALL,
+)
+_DANGEROUS_SELF_TAG_RE = re.compile(
+    r'<\s*/?\s*(script|style|iframe|object|embed|form|input|button|textarea|select)\b[^>]*>',
+    re.IGNORECASE,
+)
+_EVENT_ATTR_RE = re.compile(
+    r'\s+on[a-z]+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)',
+    re.IGNORECASE,
+)
+_DANGEROUS_URI_ATTR_RE = re.compile(
+    r'(\s+(?:href|src)\s*=\s*)(?:"\s*(?:javascript:|vbscript:|data:text/html)[^"]*"|\'\s*(?:javascript:|vbscript:|data:text/html)[^\']*\'|(?:javascript:|vbscript:|data:text/html)[^\s>]*)',
+    re.IGNORECASE,
+)
+
+
+def _render_safe_card_html(raw_content: str) -> str:
+    """Renders card Markdown/Quill content to sanitized read-only HTML."""
+    if not raw_content:
+        return ""
+    stripped = raw_content.strip()
+    html_str = stripped if stripped.startswith('<') else markdown.markdown(raw_content, extensions=['extra', 'sane_lists'])
+    html_str = _DANGEROUS_TAG_BLOCK_RE.sub('', html_str)
+    html_str = _DANGEROUS_SELF_TAG_RE.sub('', html_str)
+    html_str = _EVENT_ATTR_RE.sub('', html_str)
+    html_str = _DANGEROUS_URI_ATTR_RE.sub(r'\1"#"', html_str)
+    return html_str
+
+
+def _get_board_epic_and_tags(board_dir: str) -> tuple:
+    """Returns (board_visuals, epic_tag_id, tags_map) for a board."""
+    board_path = os.path.join(BASE_DIR, board_dir)
+    epic_color = ""
+    dep_assigned_color = "#3498db"
+    dep_target_color = "#e74c3c"
+    meta_path = os.path.join(board_path, ".board_metadata.md")
+    if not os.path.exists(meta_path):
+        meta_path = os.path.join(board_path, ".metadata.md")
+    if os.path.exists(meta_path) and is_safe_path(BASE_DIR, meta_path):
+        try:
+            b_meta = frontmatter.load(meta_path).metadata or {}
+            settings = b_meta.get("settings") or {}
+            if isinstance(settings, dict):
+                epic_color = str(settings.get("epic_color") or "").strip()
+                if settings.get("dep_assigned_color"):
+                    dep_assigned_color = str(settings.get("dep_assigned_color")).strip()
+                if settings.get("dep_target_color"):
+                    dep_target_color = str(settings.get("dep_target_color")).strip()
+        except Exception:
+            pass
+
+    global_path = os.path.join(board_path, "global_tags.json")
+    if not os.path.exists(global_path):
+        global_path = os.path.join(BASE_DIR, "global_tags.json")
+    custom_path = os.path.join(board_path, "custom_tags.json")
+
+    global_cats = []
+    if os.path.exists(global_path):
+        try:
+            with open(global_path, "r", encoding="utf-8") as f:
+                global_cats = json.load(f).get("categories", []) or []
+        except Exception:
+            global_cats = []
+
+    custom_cats = []
+    if os.path.exists(custom_path) and is_safe_path(BASE_DIR, custom_path):
+        try:
+            with open(custom_path, "r", encoding="utf-8") as f:
+                custom_cats = json.load(f).get("categories", []) or []
+        except Exception:
+            custom_cats = []
+
+    custom_by_id = {c.get("id"): c for c in custom_cats if isinstance(c, dict) and c.get("id")}
+    merged_cats = []
+    seen_ids = set()
+    for gc in global_cats:
+        if not isinstance(gc, dict) or not gc.get("id"):
+            continue
+        cid = gc["id"]
+        seen_ids.add(cid)
+        cc = custom_by_id.get(cid)
+        if not cc:
+            merged_cats.append(gc)
+        else:
+            c_tags_by_id = {t.get("id"): t for t in (cc.get("tags") or []) if isinstance(t, dict) and t.get("id")}
+            tags = []
+            seen_tids = set()
+            for gt in (gc.get("tags") or []):
+                tid = gt.get("id")
+                if not tid:
+                    continue
+                seen_tids.add(tid)
+                ct = c_tags_by_id.get(tid)
+                tags.append({**gt, "hidden": bool(ct.get("hidden"))} if ct else gt)
+            for ct in (cc.get("tags") or []):
+                if ct.get("id") and ct["id"] not in seen_tids:
+                    tags.append(ct)
+            merged_cats.append({**gc, "hidden": bool(cc.get("hidden")), "tags": tags})
+    for cc in custom_cats:
+        if isinstance(cc, dict) and cc.get("id") and cc["id"] not in seen_ids:
+            merged_cats.append(cc)
+
+    tags_map = {}
+    epic_tag_id = ""
+    for cat in merged_cats:
+        cat_hidden = bool(cat.get("hidden"))
+        for t in (cat.get("tags") or []):
+            tid = str(t.get("id") or "").strip()
+            if not tid:
+                continue
+            name = str(t.get("name") or "")
+            if name == "Epic" and not epic_tag_id:
+                epic_tag_id = tid
+            tags_map[tid] = {
+                "id": tid,
+                "name": name,
+                "color": str(t.get("color") or "#64748b"),
+                "hidden": cat_hidden or bool(t.get("hidden")),
+            }
+
+    return {
+        "epic_color": epic_color,
+        "dep_assigned_color": dep_assigned_color,
+        "dep_target_color": dep_target_color,
+    }, epic_tag_id, tags_map
+
+
+def _read_frontmatter_only(fp: str) -> dict:
+    """Reads only YAML frontmatter from a .md card file without loading large body/base64 images."""
+    try:
+        with open(fp, "r", encoding="utf-8") as f:
+            first_line = f.readline()
+            if first_line.strip() != "---":
+                f.seek(0)
+                return dict(frontmatter.load(fp).metadata or {})
+            fm_lines = []
+            for line in f:
+                if line.strip() == "---":
+                    break
+                fm_lines.append(line)
+            parsed = yaml.safe_load("".join(fm_lines))
+            return dict(parsed) if isinstance(parsed, dict) else {}
+    except Exception:
+        post = frontmatter.load(fp)
+        return dict(post.metadata or {})
+
+
+def _build_card_summary(meta: dict, list_dir: str, list_title: str, list_order: int, filename: str) -> dict:
+    p_meta = dict(meta.get("planning", {})) if isinstance(meta.get("planning"), dict) else {}
+    cid = str(meta.get("id") or filename.rsplit("-", 1)[-1].replace(".md", "")).strip()
+    return {
+        "id": cid,
+        "filename": filename,
+        "list_dir": list_dir,
+        "list_title": list_title,
+        "list_order": list_order,
+        "order": int(meta.get("order", 0) or 0),
+        "title": meta.get("title", filename.rsplit("-", 1)[0]),
+        "labels": [str(x) for x in (meta.get("labels") or []) if x],
+        "depends_on": [str(x).strip() for x in (meta.get("depends_on") or []) if x],
+        "start_date": str(meta.get("start_date") or ""),
+        "deadline": str(meta.get("deadline") or ""),
+        "progress": str(meta.get("progress") if meta.get("progress") is not None else "0"),
+        "planning": {
+            "effort_points": p_meta.get("effort_points", ""),
+            "effort_tshirt": p_meta.get("effort_tshirt", ""),
+            "priority_score": p_meta.get("priority_score", ""),
+            "priority_framework": p_meta.get("priority_framework", ""),
+            "priority_label": p_meta.get("priority_label", ""),
+            "priority_reason": p_meta.get("priority_reason", ""),
+        }
+    }
+
+
 def _collect_planning_cards(board_dir: str) -> list:
     board_path = os.path.join(BASE_DIR, board_dir)
     if not is_safe_path(BASE_DIR, board_path) or not os.path.isdir(board_path):
@@ -390,28 +568,8 @@ def _collect_planning_cards(board_dir: str) -> list:
             if not is_safe_path(board_path, fp):
                 continue
             try:
-                post = frontmatter.load(fp)
-                meta = dict(post.metadata) if post.metadata else {}
-                p_meta = dict(meta.get("planning", {})) if isinstance(meta.get("planning"), dict) else {}
-                cid = str(meta.get("id") or f.rsplit("-", 1)[-1].replace(".md", "")).strip()
-                cards.append({
-                    "id": cid,
-                    "filename": f,
-                    "list_dir": d,
-                    "list_title": list_title,
-                    "list_order": list_order,
-                    "order": int(meta.get("order", 0) or 0),
-                    "title": meta.get("title", f.rsplit("-", 1)[0]),
-                    "content": post.content or "",
-                    "planning": {
-                        "effort_points": p_meta.get("effort_points", ""),
-                        "effort_tshirt": p_meta.get("effort_tshirt", ""),
-                        "priority_score": p_meta.get("priority_score", ""),
-                        "priority_framework": p_meta.get("priority_framework", ""),
-                        "priority_label": p_meta.get("priority_label", ""),
-                        "priority_reason": p_meta.get("priority_reason", ""),
-                    }
-                })
+                meta = _read_frontmatter_only(fp)
+                cards.append(_build_card_summary(meta, d, list_title, list_order, f))
             except Exception as e:
                 print(f"Error reading planning card {fp}: {e}")
     cards.sort(key=lambda c: (c["list_order"], c["order"], c["title"]))
@@ -455,17 +613,34 @@ def effort_estimation_view(board_dir):
         active_session = _load_planning_session(board_dir, sessions[-1]["slug"]) if sessions else None
         latest_weights = _get_latest_weighted_scoring(board_dir)
     cards = _collect_planning_cards(board_dir)
+    board_visuals, epic_tag_id, tags_map = _get_board_epic_and_tags(board_dir)
+    active_card_html = ""
+    active_cid = str((active_session or {}).get("active_card_id") or "").strip()
+    if active_cid:
+        fp = _find_board_card_path(board_dir, active_cid)
+        if fp:
+            try:
+                active_card_html = _render_safe_card_html(frontmatter.load(fp).content or "")
+            except Exception:
+                active_card_html = ""
     return render_template(
         'effort_estimation.html',
         board_dir=board_dir,
-        board_name=f"{board_name} — Effort & Prioritization",
+        board_name=f"{board_name} — Sprint Planning",
         cards=cards,
+        active_card_id=active_cid,
+        active_card_html=active_card_html,
         sessions=sessions,
         active_session=active_session,
         frameworks=PRIORITIZATION_FRAMEWORKS,
         tshirt_map=TSHIRT_POINTS_MAP,
         fibonacci_deck=POKER_FIBONACCI_DECK,
         latest_weights=latest_weights,
+        epic_color=board_visuals["epic_color"],
+        dep_assigned_color=board_visuals["dep_assigned_color"],
+        dep_target_color=board_visuals["dep_target_color"],
+        epic_tag_id=epic_tag_id,
+        tags_map=tags_map,
     )
 
 
@@ -532,10 +707,23 @@ def api_create_planning_session(board_dir):
     return jsonify(status="ok", session=sess, sessions=sessions)
 
 
+@roadmap_bp.route('/api/planning-sessions/<board_dir>/card-body/<card_id>', methods=['GET'])
+def api_get_planning_card_body(board_dir, card_id):
+    fp = _find_board_card_path(board_dir, card_id)
+    if not fp:
+        return jsonify(status="error", message="Card not found"), 404
+    try:
+        post = frontmatter.load(fp)
+        return jsonify(status="ok", card_id=card_id, html=_render_safe_card_html(post.content or ""))
+    except Exception as e:
+        return jsonify(status="error", message=str(e)), 500
+
+
 @roadmap_bp.route('/api/planning-sessions/<board_dir>/<slug>/state', methods=['GET'])
 def api_get_planning_session_state(board_dir, slug):
     client_version = request.args.get("version", type=int)
     client_count = request.args.get("session_count", type=int)
+    client_cards_version = request.args.get("cards_version", type=int)
     user_name = str(request.args.get("user_name") or "").strip()
     with _PLANNING_SESSION_LOCK:
         participants = _touch_presence(board_dir, slug, user_name)
@@ -545,7 +733,8 @@ def api_get_planning_session_state(board_dir, slug):
         return jsonify(status="error", message="Session not found"), 404
     if client_version is not None and client_version == sess.get("version") and (client_count is None or client_count == len(sessions)):
         return jsonify(status="ok", unchanged=True, version=sess.get("version"), participants=participants)
-    cards = _collect_planning_cards(board_dir)
+    sess_cards_ver = int(sess.get("cards_version") or 0)
+    cards = _collect_planning_cards(board_dir) if (client_cards_version is None or client_cards_version != sess_cards_ver) else None
     return jsonify(status="ok", unchanged=False, session=sess, sessions=sessions, cards=cards, participants=participants)
 
 
@@ -882,9 +1071,18 @@ def api_poker_accept(board_dir, slug):
         with open(fp, "w", encoding="utf-8") as f:
             frontmatter.dump(post, f, sort_keys=False)
 
+        sess["cards_version"] = int(sess.get("cards_version") or 0) + 1
         sess = _save_planning_session(board_dir, slug, sess)
-    cards = _collect_planning_cards(board_dir)
-    updated_card = next((c for c in cards if c["id"] == card_id), None)
+    list_dir = os.path.basename(os.path.dirname(fp))
+    l_meta_path = os.path.join(os.path.dirname(fp), ".list_metadata.md")
+    l_meta = _read_frontmatter_only(l_meta_path) if os.path.exists(l_meta_path) else {}
+    updated_card = _build_card_summary(
+        dict(post.metadata or {}),
+        list_dir,
+        l_meta.get("title", list_dir.rsplit("-", 1)[0]),
+        int(l_meta.get("order", 0) or 0),
+        os.path.basename(fp),
+    )
     return jsonify(status="ok", session=sess, card=updated_card)
 
 
@@ -1032,7 +1230,16 @@ def api_priority_finalize(board_dir, slug):
         with open(fp, "w", encoding="utf-8") as f:
             frontmatter.dump(post, f, sort_keys=False)
 
+        sess["cards_version"] = int(sess.get("cards_version") or 0) + 1
         sess = _save_planning_session(board_dir, slug, sess)
-    cards = _collect_planning_cards(board_dir)
-    updated_card = next((c for c in cards if c["id"] == card_id), None)
+    list_dir = os.path.basename(os.path.dirname(fp))
+    l_meta_path = os.path.join(os.path.dirname(fp), ".list_metadata.md")
+    l_meta = _read_frontmatter_only(l_meta_path) if os.path.exists(l_meta_path) else {}
+    updated_card = _build_card_summary(
+        dict(post.metadata or {}),
+        list_dir,
+        l_meta.get("title", list_dir.rsplit("-", 1)[0]),
+        int(l_meta.get("order", 0) or 0),
+        os.path.basename(fp),
+    )
     return jsonify(status="ok", session=sess, card=updated_card)

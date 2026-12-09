@@ -1811,7 +1811,9 @@
 								{% if l.meta.description %}title="{{ l.meta.description }}"{% endif %}
 								{% if not is_module_subboard %}
 								contenteditable="true" 
-								onblur="saveInlineRename(this, '{{ l.dir }}', '{{ l.name }}')"
+								data-list-dir="{{ l.dir }}"
+								data-list-name="{{ l.name }}"
+								onblur="saveInlineRename(this, this.dataset.listDir, this.dataset.listName)"
 								onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}"
 								style="cursor: text; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: inline-block; min-width: 50px;"
 								{% else %}
@@ -2175,8 +2177,9 @@
 
 	
 	<!-- Tag manager modal -->
-	<dialog id="tagMgmtDlg" style="width: 500px; border-radius: 8px; border: 1px solid var(--border); padding: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.2);">
-		<h3 style="margin-top:0">Global Tag Manager</h3>
+	<dialog id="tagMgmtDlg" style="width: 540px; border-radius: 8px; border: 1px solid var(--border); padding: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.2);">
+		<h3 style="margin-top:0; margin-bottom:4px;">Board Tag Manager</h3>
+		<p style="font-size:0.78em; color:var(--muted); margin-top:0; margin-bottom:12px;">Global tags are inherited; hides, duplicates &amp; custom tags are saved to this board's <code>custom_tags.json</code>.</p>
 		
 		<div id="tag-categories-list" style="max-height: 400px; overflow-y: auto; border: 1px solid var(--border); padding: 10px; margin-bottom: 15px; background: #fdfdfd;"></div>
 		
@@ -2542,10 +2545,10 @@
 	</script>
 	<script src="/static/js/uiFeedback.js?v=1.0"></script>
 	<script src="/static/js/offlineSync.js?v=1.6"></script>
-	<script src="/static/js/cardEdition.js?v=4.0"></script>
-	<script src="/static/js/tagManagement.js?v=2.6"></script>
-	<script src="/static/js/listManagement.js?v=3.4"></script>
-	<script src="/static/js/settingsModal.js?v=2.8"></script>
+	<script src="/static/js/cardEdition.js?v=4.1"></script>
+	<script src="/static/js/tagManagement.js?v=2.7"></script>
+	<script src="/static/js/listManagement.js?v=3.5"></script>
+	<script src="/static/js/settingsModal.js?v=2.9"></script>
 	<script src="/static/js/cardRecovery.js?v=1.2"></script>
 	<script src="/static/js/eventListeners.js?v=3.0"></script>
 	<script src="/static/js/mobileNavigation.js?v=2.7"></script>
@@ -2680,6 +2683,7 @@
 				if (typeof colorizeCardPills === 'function') colorizeCardPills(slot);
 				if (typeof identifyAndColorEpicCards === 'function') identifyAndColorEpicCards(slot);
 				if (typeof window.updateDependencyBorderIndicators === 'function') window.updateDependencyBorderIndicators();
+				if (typeof window.initCardStacking === 'function') window.initCardStacking(slot);
 
 				if (queue.length === 0) {
 					delete lazyQueues[listDir];

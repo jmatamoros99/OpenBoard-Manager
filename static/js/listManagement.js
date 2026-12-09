@@ -545,7 +545,10 @@ function updateListCardCounters(targetListEl) {
         const deferredCount = (typeof window.getDeferredCardCount === 'function' && listDir) ? window.getDeferredCardCount(listDir) : 0;
         const searchEl = document.getElementById('cardSearch');
         const isFiltering = !!(searchEl && searchEl.value && searchEl.value.trim());
-        const visibleCount = Array.from(totalCards).filter(c => c.style.display !== 'none' || c.classList.contains('is-stacked-child')).length + (isFiltering ? 0 : deferredCount);
+        const visibleCount = Array.from(totalCards).filter(c => {
+            if (isFiltering) return c.style.display !== 'none';
+            return c.style.display !== 'none' || c.classList.contains('is-stacked-child');
+        }).length + (isFiltering ? 0 : deferredCount);
         
         const expandedCounter = listEl.querySelector('.expanded-header-content .card-count');
         if (expandedCounter) {
@@ -589,10 +592,14 @@ function filterCards() {
 	const cards = document.querySelectorAll('.card');
 
 	cards.forEach(card => {
+		if (!query) {
+			card.style.display = card.classList.contains('is-stacked-child') ? "none" : "";
+			return;
+		}
 		const title = card.querySelector('strong') ? card.querySelector('strong').innerText.toLowerCase() : "";
 		const content = card.innerText.toLowerCase();
 
-		if (!query || title.includes(query) || content.includes(query)) {
+		if (title.includes(query) || content.includes(query)) {
 			card.style.display = ""; 
 		} else {
 			card.style.display = "none"; 

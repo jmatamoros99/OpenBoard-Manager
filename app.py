@@ -393,6 +393,7 @@ def get_board_context(dir_name):
     clean_rel, path = resolve_board_path(dir_name)
     if not path or not os.path.exists(path):
         return None
+    _sync_board_tag_files(clean_rel)
     
     lists = []
     # Folder names to ignore
@@ -552,6 +553,7 @@ def create_board():
     
     board_path = os.path.join(BASE_DIR, dir_name)
     os.makedirs(board_path, exist_ok=True)
+    _sync_board_tag_files(dir_name)
 
     # 2. Get Template Data
     tpl = TEMPLATES.get(template_key, TEMPLATES["generic"])
@@ -1763,28 +1765,211 @@ def getTagIDfromValue(tagName):
             print(f"Error searching for tag '{tagName}': {e}")
     return None
 
+def _resolve_tag_board_root(board_dir):
+    norm = str(board_dir or '').strip().replace('\\', '/').strip('/')
+    if not norm:
+        return None, None
+    root_name = os.path.basename(norm.split('/')[0])
+    if not root_name:
+        return None, None
+    board_path = os.path.abspath(os.path.join(BASE_DIR, root_name))
+    base_abs = os.path.abspath(BASE_DIR)
+    if os.path.commonpath([base_abs]) != os.path.commonpath([base_abs, board_path]) or not os.path.isdir(board_path):
+        return None, None
+    return root_name, board_path
+
+
+def _sync_board_tag_files(board_dir):
+    root_name, board_path = _resolve_tag_board_root(board_dir)
+    if not board_path:
+        return None
+    local_global = os.path.join(board_path, 'global_tags.json')
+    local_custom = os.path.join(board_path, 'custom_tags.json')
+    if os.path.exists(TAGS_FILE):
+        try:
+            shutil.copyfile(TAGS_FILE, local_global)
+        except Exception as e:
+            print(f"Error copying global_tags.json to {root_name}: {e}")
+    if not os.path.exists(local_custom):
+        try:
+            with open(local_custom, 'w', encoding='utf-8') as f:
+                json.dump({"categories": [], "global_cat_extra_tags": {}, "hidden_categories": [], "hidden_tags": [], "category_order": []}, f, indent=4)
+        except Exception as e:
+            print(f"Error creating custom_tags.json in {root_name}: {e}")
+    return board_path
+
+
+def _merge_board_tags(board_dir):
+    board_path = _sync_board_tag_files(board_dir)
+    if not board_path:
+        return {"categories": []}
+    local_global = os.path.join(board_path, 'global_tags.json')
+    local_custom = os.path.join(board_path, 'custom_tags.json')
+
+    g_data = {"categories": []}
+    src_global = local_global if os.path.exists(local_global) else TAGS_FILE
+    if os.path.exists(src_global):
+        with open(src_global, 'r', encoding='utf-8') as f:
+            g_data = json.load(f)
+
+    c_data = {"categories": [], "global_cat_extra_tags": {}, "hidden_categories": [], "hidden_tags": [], "category_order": []}
+    if os.path.exists(local_custom):
+        with open(local_custom, 'r', encoding='utf-8') as f:
+            loaded_c = json.load(f)
+            if isinstance(loaded_c, dict):
+                c_data.update(loaded_c)
+
+    hidden_cats = set(c_data.get("hidden_categories") or [])
+    hidden_tags = set(c_data.get("hidden_tags") or [])
+    extra_tags_map = c_data.get("global_cat_extra_tags") or {}
+
+    merged_cats = []
+    seen_cat_ids = set()
+    for cat in g_data.get("categories", []):
+        cid = cat.get("id")
+        seen_cat_ids.add(cid)
+        m_tags = []
+        seen_tag_ids = set()
+        for t in cat.get("tags", []):
+            tid = t.get("id")
+            seen_tag_ids.add(tid)
+            m_tags.append({
+                **t,
+                "custom": bool(t.get("custom", False)),
+                "hidden": tid in hidden_tags,
+            })
+        for t in extra_tags_map.get(cid, []):
+            tid = t.get("id")
+            if tid not in seen_tag_ids:
+                m_tags.append({
+                    **t,
+                    "custom": True,
+                    "hidden": tid in hidden_tags,
+                })
+        merged_cats.append({
+            **cat,
+            "custom": bool(cat.get("custom", False)),
+            "hidden": cid in hidden_cats,
+            "tags": m_tags,
+        })
+
+    for cat in c_data.get("categories", []):
+        cid = cat.get("id")
+        if cid in seen_cat_ids:
+            continue
+        m_tags = [{**t, "custom": True, "hidden": t.get("id") in hidden_tags} for t in cat.get("tags", [])]
+        merged_cats.append({
+            **cat,
+            "custom": True,
+            "hidden": cid in hidden_cats,
+            "tags": m_tags,
+        })
+
+    cat_order = c_data.get("category_order") or []
+    if cat_order:
+        order_idx = {cid: i for i, cid in enumerate(cat_order)}
+        merged_cats.sort(key=lambda c: order_idx.get(c.get("id"), len(order_idx) + 1000))
+
+    return {"categories": merged_cats}
+
+
+def _save_board_custom_tags(board_dir, merged_data):
+    board_path = _sync_board_tag_files(board_dir)
+    if not board_path:
+        return False
+    local_global = os.path.join(board_path, 'global_tags.json')
+    local_custom = os.path.join(board_path, 'custom_tags.json')
+
+    g_data = {"categories": []}
+    if os.path.exists(local_global):
+        with open(local_global, 'r', encoding='utf-8') as f:
+            g_data = json.load(f)
+
+    global_cat_ids = {c.get("id") for c in g_data.get("categories", [])}
+    global_tag_ids_by_cat = {
+        c.get("id"): {t.get("id") for t in c.get("tags", [])}
+        for c in g_data.get("categories", [])
+    }
+
+    cats = merged_data.get("categories", [])
+    hidden_cats = [c.get("id") for c in cats if c.get("hidden")]
+    hidden_tags = [t.get("id") for c in cats for t in c.get("tags", []) if t.get("hidden")]
+    cat_order = [c.get("id") for c in cats]
+
+    custom_cats = []
+    extra_tags_map = {}
+    for c in cats:
+        cid = c.get("id")
+        if cid in global_cat_ids:
+            g_tids = global_tag_ids_by_cat.get(cid, set())
+            extras = [
+                {"id": t.get("id"), "name": t.get("name"), "color": t.get("color"), "custom": True}
+                for t in c.get("tags", []) if t.get("id") not in g_tids
+            ]
+            if extras:
+                extra_tags_map[cid] = extras
+        else:
+            custom_cats.append({
+                "id": cid,
+                "name": c.get("name"),
+                "custom": True,
+                "tags": [
+                    {"id": t.get("id"), "name": t.get("name"), "color": t.get("color"), "custom": True}
+                    for t in c.get("tags", [])
+                ]
+            })
+
+    payload = {
+        "categories": custom_cats,
+        "global_cat_extra_tags": extra_tags_map,
+        "hidden_categories": hidden_cats,
+        "hidden_tags": hidden_tags,
+        "category_order": cat_order,
+    }
+    with open(local_custom, 'w', encoding='utf-8') as f:
+        json.dump(payload, f, indent=4)
+    return True
+
+
 @app.route('/api/tags/get')
 def get_global_tags():
+    board_dir = request.args.get('board_dir', '').strip()
+    if board_dir:
+        return jsonify(_merge_board_tags(board_dir))
     if os.path.exists(TAGS_FILE):
-        with open(TAGS_FILE, 'r') as f: return jsonify(json.load(f))
+        with open(TAGS_FILE, 'r', encoding='utf-8') as f:
+            return jsonify(json.load(f))
     return jsonify({"categories": []})
+
 
 @app.route('/api/tags/save', methods=['POST'])
 def save_global_tags():
-    data = request.json
+    data = request.json or {}
+    board_dir = (request.args.get('board_dir') or data.get('board_dir') or '').strip()
+    if board_dir:
+        if not _save_board_custom_tags(board_dir, data):
+            return jsonify(status="error", message="Invalid board"), 400
+        return jsonify(status="ok")
+    clean_data = {"categories": data.get("categories", [])}
     with open(TAGS_FILE, 'w', encoding='utf-8') as f:
-        json.dump(data, f, indent=4)
+        json.dump(clean_data, f, indent=4)
     return jsonify(status="ok")
+
 
 @app.route('/api/tags/save_order', methods=['POST'])
 def save_tag_order():
     data = request.json # This should be the full dict from JS
     if not data or 'categories' not in data:
         return jsonify(status="error", message="Invalid data structure"), 400
-        
+    board_dir = (request.args.get('board_dir') or data.get('board_dir') or '').strip()
     try:
+        if board_dir:
+            if not _save_board_custom_tags(board_dir, data):
+                return jsonify(status="error", message="Invalid board"), 400
+            return jsonify(status="ok")
+        clean_data = {"categories": data.get("categories", [])}
         with open(TAGS_FILE, 'w', encoding='utf-8') as f:
-            json.dump(data, f, indent=4)
+            json.dump(clean_data, f, indent=4)
         return jsonify(status="ok")
     except Exception as e:
         return jsonify(status="error", message=str(e)), 500

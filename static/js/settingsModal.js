@@ -266,7 +266,8 @@ async function identifyAndColorEpicCards(scopeEl) {
 			});
 		}
 		if (!epicId) {
-			const response = await fetch('/api/tags/get');
+			const bDir = (window.APP_CONFIG && window.APP_CONFIG.boardDir) ? String(window.APP_CONFIG.boardDir) : '';
+			const response = await fetch(bDir ? `/api/tags/get?board_dir=${encodeURIComponent(bDir)}` : '/api/tags/get');
 			const data = await response.json();
 			(data.categories || []).forEach(cat => {
 				(cat.tags || []).forEach(tag => {

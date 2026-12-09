@@ -1592,7 +1592,7 @@ function getIntraListDependencies(cardEl) {
 /**
  * Stacks a parent card's intra-list dependencies.
  */
-function stackCard(cardEl) {
+function stackCard(cardEl, skipDraw = false) {
 	if (!cardEl) return;
 	const children = getIntraListDependencies(cardEl);
 	if (!children.length) return;
@@ -1612,7 +1612,7 @@ function stackCard(cardEl) {
 
 	updateStackButton(cardEl, true, children.length);
 
-	if (typeof drawDependencies === 'function') {
+	if (!skipDraw && typeof drawDependencies === 'function') {
 		drawDependencies();
 	}
 }
@@ -1620,7 +1620,7 @@ function stackCard(cardEl) {
 /**
  * Unstacks a parent card's intra-list dependencies and deploys them below the parent.
  */
-function unstackCard(cardEl) {
+function unstackCard(cardEl, skipDraw = false) {
 	if (!cardEl) return;
 	const children = getIntraListDependencies(cardEl);
 
@@ -1637,7 +1637,7 @@ function unstackCard(cardEl) {
 
 	updateStackButton(cardEl, false, children.length);
 
-	if (typeof drawDependencies === 'function') {
+	if (!skipDraw && typeof drawDependencies === 'function') {
 		drawDependencies();
 	}
 }
@@ -1654,8 +1654,12 @@ function toggleCardStack(event, cardId) {
 	if (!cardEl) return;
 
 	if (cardEl.classList.contains('is-stacked')) {
+		cardEl.dataset.userUnstacked = 'true';
+		delete cardEl.dataset.userStacked;
 		unstackCard(cardEl);
 	} else {
+		cardEl.dataset.userStacked = 'true';
+		delete cardEl.dataset.userUnstacked;
 		stackCard(cardEl);
 	}
 }
@@ -1698,25 +1702,28 @@ function updateStackButton(cardEl, isStacked, count) {
 }
 
 /**
- * Scans all cards on the board and initializes stack buttons and auto-stack state.
+ * Scans all cards on the board (or within a specific container) and initializes stack buttons and auto-stack state.
  */
-function initCardStacking() {
+function initCardStacking(scopeEl = document) {
+	const root = scopeEl && typeof scopeEl.querySelectorAll === 'function' ? scopeEl : document;
 	const autoStack = localStorage.getItem('board_auto_stack_dependencies') === 'true';
 
-	document.querySelectorAll('.card').forEach(cardEl => {
+	root.querySelectorAll('.card').forEach(cardEl => {
 		// If card is currently a hidden stacked child, skip initiating as parent
 		if (cardEl.classList.contains('is-stacked-child')) return;
 
 		const children = getIntraListDependencies(cardEl);
 		if (children.length > 0) {
-			if (autoStack) {
-				stackCard(cardEl);
-			} else {
-				if (cardEl.classList.contains('is-stacked')) {
-					unstackCard(cardEl);
+			if (autoStack && cardEl.dataset.userUnstacked !== 'true') {
+				stackCard(cardEl, true);
+			} else if (cardEl.classList.contains('is-stacked')) {
+				if (!autoStack && cardEl.dataset.userStacked !== 'true') {
+					unstackCard(cardEl, true);
 				} else {
-					updateStackButton(cardEl, false, children.length);
+					stackCard(cardEl, true);
 				}
+			} else {
+				updateStackButton(cardEl, false, children.length);
 			}
 		} else {
 			const btn = cardEl.querySelector('.card-stack-btn');
@@ -1734,13 +1741,15 @@ function initCardStacking() {
  */
 function applyAutoStackSetting(enabled) {
 	document.querySelectorAll('.card').forEach(cardEl => {
+		delete cardEl.dataset.userUnstacked;
+		delete cardEl.dataset.userStacked;
 		if (cardEl.classList.contains('is-stacked-child')) return;
 		const children = getIntraListDependencies(cardEl);
 		if (children.length > 0) {
 			if (enabled) {
-				stackCard(cardEl);
+				stackCard(cardEl, true);
 			} else {
-				unstackCard(cardEl);
+				unstackCard(cardEl, true);
 			}
 		}
 	});

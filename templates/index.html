@@ -270,8 +270,13 @@
 <body>
 	<div class="container">
 		<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
-			<h1 style="margin: 0;">OpenBoard</h1>
+			<h1 style="margin: 0;">OpenBoard Manager</h1>
 			<div style="display: flex; align-items: center; gap: 10px;">
+				<button onclick="openTagManager()" class="btn-primary"
+					style="background: #495057; display: flex; align-items: center; gap: 6px; padding: 8px 14px; font-size: 0.9em; border-radius: 6px;"
+					title="Global Tag Manager">
+					🏷️ <span style="font-weight: 600;">Global Tags</span>
+				</button>
 				<button onclick="openBackupModal()" class="btn-primary"
 					style="background: #495057; display: flex; align-items: center; gap: 6px; padding: 8px 14px; font-size: 0.9em; border-radius: 6px;"
 					title="Backup Boards & Schedules">
@@ -1531,8 +1536,11 @@
 
 			container.innerHTML = modules.map(mod => {
 				const isActive = !!mod.is_active;
+				const isIconFile = mod.icon && /\.(svg|png|jpe?g|webp|gif)$/i.test(String(mod.icon));
 				const iconHtml = mod.icon
-					? `<img src="/modules/${encodeURIComponent(mod.id)}/static/${encodeURIComponent(mod.icon)}" onerror="this.outerHTML='🧩'" style="width: 24px; height: 24px; object-fit: contain;">`
+					? (isIconFile
+						? `<img src="/modules/${encodeURIComponent(mod.id)}/static/${encodeURIComponent(mod.icon)}" onerror="this.outerHTML='🧩'" style="width: 24px; height: 24px; object-fit: contain;">`
+						: `<span style="font-size: 1.4em;">${mod.icon}</span>`)
 					: `<span style="font-size: 1.4em;">🧩</span>`;
 
 				return `
@@ -1566,11 +1574,6 @@
 									<span style="position: absolute; content: ''; height: 18px; width: 18px; left: ${isActive ? '23px' : '3px'}; bottom: 3px; background-color: white; transition: .3s; border-radius: 50%;"></span>
 								</span>
 							</label>
-							${isActive && mod.target_url ? `
-								<a href="${mod.target_url}" style="font-size: 0.78em; color: #007bff; text-decoration: none; font-weight: 500;">
-									${escapeHtml(mod.button_text || 'Open')} →
-								</a>
-							` : ''}
 						</div>
 					</div>
 				`;
@@ -1669,6 +1672,23 @@
 			}
 		});
 	</script>
+	<!-- Global Tag Manager Modal -->
+	<dialog id="tagMgmtDlg" style="width: 540px; border-radius: 8px; border: 1px solid #dee2e6; padding: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.2);">
+		<h3 style="margin-top:0; margin-bottom:6px;">Global Tag Manager</h3>
+		<p style="font-size:0.8em; color:#6c757d; margin-top:0; margin-bottom:12px;">Built-in tags cannot be edited or deleted. Duplicate a category or add new custom categories/tags.</p>
+		<div id="tag-categories-list" style="max-height: 400px; overflow-y: auto; border: 1px solid #dee2e6; padding: 10px; margin-bottom: 15px; background: #fdfdfd;"></div>
+		<div style="display: flex; gap: 10px; padding-top: 10px; border-top: 1px solid #dee2e6;">
+			<input type="text" id="new-category-name" placeholder="Category Name (e.g. Priority)" style="flex-grow: 1; padding: 8px; border: 1px solid #dee2e6; border-radius: 4px;">
+			<button onclick="addCategory()" style="background: #28a745; color: white; border: none; padding: 8px 15px; border-radius: 4px; cursor: pointer; white-space: nowrap;">+ Add Category</button>
+		</div>
+		<div style="margin-top: 15px; display: flex; justify-content: flex-end;">
+			<button onclick="saveTagOrderAndClose()" style="padding: 8px 15px; cursor: pointer; border: 1px solid #dee2e6; border-radius: 4px; background: white; font-weight: bold;">Close &amp; Save Order</button>
+		</div>
+	</dialog>
+
+	<script src="/static/js/uiFeedback.js?v=1.0"></script>
+	<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+	<script src="/static/js/tagManagement.js?v=2.7"></script>
 	<script src="/static/js/backupRestore.js"></script>
 </body>
 
