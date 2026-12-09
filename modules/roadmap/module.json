@@ -47,7 +47,7 @@
       {
         "id": "btn_roadmap_view",
         "slot": "board_header_actions",
-        "label": "Roadmap View",
+        "label": "Roadmap Planning",
         "icon": "🗺️",
         "action_type": "link",
         "url_template": "/modules/roadmap/board/{board_dir}",
@@ -67,7 +67,7 @@
       {
         "id": "menu_roadmap_link",
         "slot": "board_menu",
-        "label": "Roadmap View",
+        "label": "Roadmap Planning",
         "icon": "🗺️",
         "action_type": "link",
         "url_template": "/modules/roadmap/board/{board_dir}",

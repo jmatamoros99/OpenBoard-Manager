@@ -14,46 +14,37 @@
 	const depTargetColor = init.depTargetColor || '#e74c3c';
 	const epicTagId = init.epicTagId || '';
 	const tagsMap = init.tagsMap || {};
-	const unstackedParentIds = new Set();
-
-	const cardById = new Map();
-	const allDepTargetIds = new Set();
-	function rebuildCardIndex() {
-		cardById.clear();
-		allDepTargetIds.clear();
-		cards.forEach(c => {
-			cardById.set(c.id, c);
-		});
-		cards.forEach(c => {
-			if (Array.isArray(c.depends_on)) {
-				c.depends_on.forEach(depId => {
-					if (depId) allDepTargetIds.add(depId);
-				});
-			}
-		});
+	let sidebarPanel = null;
+	function getSidebarPanel() {
+		if (!sidebarPanel && typeof window.createBacklogCardPanel === 'function') {
+			sidebarPanel = window.createBacklogCardPanel({
+				containerEl: document.getElementById('ep-card-list'),
+				searchInputEl: document.getElementById('ep-search'),
+				listFilterEl: document.getElementById('ep-list-filter'),
+				sortSelectEl: document.getElementById('ep-sort'),
+				countEls: [document.getElementById('ep-card-count'), document.getElementById('ep-card-count-collapsed')],
+				cards,
+				epicColor,
+				depAssignedColor,
+				depTargetColor,
+				epicTagId,
+				tagsMap,
+				draggable: false,
+				getActiveCardId: () => activeSession?.active_card_id || '',
+				onCardClick: (c) => highlightCard(c.id)
+			});
+		}
+		return sidebarPanel;
 	}
-	rebuildCardIndex();
+
+	function rebuildCardIndex() {
+		const p = getSidebarPanel();
+		if (p) p.setCards(cards);
+	}
 
 	function getCardDependenciesInScope(card, allowedIdsSet) {
-		if (!card || !Array.isArray(card.depends_on) || card.depends_on.length === 0) return [];
-		const result = [];
-		const visited = new Set([card.id]);
-		const queue = [...card.depends_on];
-		while (queue.length > 0) {
-			const depId = queue.shift();
-			if (!depId || visited.has(depId)) continue;
-			visited.add(depId);
-			const child = cardById.get(depId);
-			if (child && (!allowedIdsSet || allowedIdsSet.has(depId))) {
-				result.push(child);
-				if (Array.isArray(child.depends_on)) {
-					child.depends_on.forEach(subId => {
-						if (!visited.has(subId)) queue.push(subId);
-					});
-				}
-			}
-		}
-		return result;
+		const p = getSidebarPanel();
+		return p ? p.getCardDependenciesInScope(card, allowedIdsSet) : [];
 	}
 
 	const CARD_META = {
@@ -87,7 +78,6 @@
 	let pollTimer = null;
 	let pollInFlight = false;
 	let isMutatingSession = false;
-	let lastSidebarSig = '';
 	const cardHtmlCache = new Map();
 	const cardHtmlInFlight = new Set();
 	if (init.activeCardId && init.activeCardHtml !== undefined) {
@@ -118,33 +108,10 @@
 		}
 	}
 
-	function esc(s) {
-		return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-	}
-
-	function isEpicCard(c) {
-		return Boolean(epicTagId && c && Array.isArray(c.labels) && c.labels.includes(epicTagId));
-	}
-
-	function renderCardPillsHtml(c) {
-		if (!c) return '';
-		const pills = [];
-		if (c.start_date) {
-			pills.push(`<span class="ep-date-pill" title="Start date">🗓️ ${esc(c.start_date)}</span>`);
-		}
-		if (c.deadline) {
-			pills.push(`<span class="ep-date-pill" title="Deadline">📅 ${esc(c.deadline)}</span>`);
-		}
-		if (Array.isArray(c.labels)) {
-			c.labels.forEach(tid => {
-				const tag = tagsMap[tid];
-				if (tag && !tag.hidden) {
-					pills.push(`<span class="ep-tag-pill" style="background:${esc(tag.color)};">${esc(tag.name)}</span>`);
-				}
-			});
-		}
-		return pills.join('');
-	}
+	const panelUtils = window.BacklogCardPanelUtils || {};
+	const esc = panelUtils.esc || (s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'));
+	const isEpicCard = c => (panelUtils.isEpicCard ? panelUtils.isEpicCard(c, epicTagId) : false);
+	const renderCardPillsHtml = c => (panelUtils.renderCardPillsHtml ? panelUtils.renderCardPillsHtml(c, tagsMap) : '');
 
 	function sanitizeReadOnlyHtml(rawHtml) {
 		const html = String(rawHtml || '').trim();
@@ -249,12 +216,8 @@
 	}
 
 	function populateListFilter() {
-		const sel = document.getElementById('ep-list-filter');
-		if (!sel) return;
-		const prev = sel.value;
-		const lists = Array.from(new Set(cards.map(c => c.list_title))).filter(Boolean);
-		sel.innerHTML = '<option value="">All Lists</option>' + lists.map(l => `<option value="${esc(l)}">${esc(l)}</option>`).join('');
-		if (prev && lists.includes(prev)) sel.value = prev;
+		const p = getSidebarPanel();
+		if (p) p.populateListFilter();
 	}
 
 	window.switchSession = async function (slug) {
@@ -368,7 +331,7 @@
 			const data = await res.json();
 			if (!res.ok || data.status !== 'ok') return alert(data.message || 'Action failed.');
 			activeSession = data.session;
-			lastSidebarSig = '';
+			if (sidebarPanel) sidebarPanel.invalidate();
 			renderAll();
 		} finally {
 			isMutatingSession = false;
@@ -426,140 +389,8 @@
 	}
 
 	window.renderSidebarCards = function (opts) {
-		const options = opts && typeof opts === 'object' ? opts : {};
-		const anchorCardId = options.anchorCardId || null;
-		const force = Boolean(options.force || anchorCardId);
-		const listEl = document.getElementById('ep-card-list');
-		const q = (document.getElementById('ep-search')?.value || '').toLowerCase().trim();
-		const lf = document.getElementById('ep-list-filter')?.value || '';
-		const sortBy = document.getElementById('ep-sort')?.value || 'order';
-
-		const sig = `${q}|${lf}|${sortBy}|${activeSession?.active_card_id || ''}|${cards.length}|${cards.map(c => `${c.id}:${c.planning?.effort_points ?? ''}:${c.planning?.priority_score ?? ''}`).join(',')}`;
-		if (!force && sig === lastSidebarSig && listEl.children.length > 0) {
-			return;
-		}
-		lastSidebarSig = sig;
-
-		let filtered = cards.filter(c => {
-			if (lf && c.list_title !== lf) return false;
-			if (q && !`${c.title} ${c.id} ${c.list_title}`.toLowerCase().includes(q)) return false;
-			return true;
-		});
-
-		if (sortBy === 'priority') {
-			filtered = [...filtered].sort((a, b) => (Number(b.planning?.priority_score || -1) - Number(a.planning?.priority_score || -1)));
-		} else if (sortBy === 'effort') {
-			filtered = [...filtered].sort((a, b) => (Number(a.planning?.effort_points || 9999) - Number(b.planning?.effort_points || 9999)));
-		}
-
-		document.getElementById('ep-card-count').textContent = filtered.length;
-		const collapsedCountEl = document.getElementById('ep-card-count-collapsed');
-		if (collapsedCountEl) collapsedCountEl.textContent = filtered.length;
-
-		const prevScrollTop = listEl.scrollTop;
-		let prevAnchorOffset = null;
-		if (anchorCardId) {
-			const prevAnchorEl = listEl.querySelector(`.ep-card-item[data-card-id="${CSS.escape(anchorCardId)}"]`);
-			if (prevAnchorEl) {
-				prevAnchorOffset = prevAnchorEl.getBoundingClientRect().top - listEl.getBoundingClientRect().top;
-			}
-		}
-
-		const frag = document.createDocumentFragment();
-		const filteredById = new Set(filtered.map(c => c.id));
-		const allChildIdsInFiltered = new Set();
-		if (!q) {
-			filtered.forEach(c => {
-				getCardDependenciesInScope(c, filteredById).forEach(ch => allChildIdsInFiltered.add(ch.id));
-			});
-		}
-		const renderedChildIds = new Set();
-
-		function appendSidebarCardItem(c, depChildren, isStackedParent) {
-			const el = document.createElement('div');
-			const epic = isEpicCard(c);
-			el.dataset.cardId = c.id;
-			el.className = 'ep-card-item'
-				+ (epic ? ' is-epic' : '')
-				+ (isStackedParent ? ' is-stacked' : '')
-				+ (activeSession?.active_card_id === c.id ? ' is-active' : '');
-			if (epic && epicColor) {
-				el.style.backgroundColor = epicColor;
-			}
-			if (Array.isArray(c.depends_on) && c.depends_on.length > 0) {
-				el.style.borderLeft = `5px solid ${depAssignedColor}`;
-			}
-			if (allDepTargetIds.has(c.id)) {
-				el.style.borderRight = `5px solid ${depTargetColor}`;
-			}
-
-			const eff = c.planning?.effort_points;
-			const ts = c.planning?.effort_tshirt;
-			const effBadge = eff !== '' && eff !== undefined
-				? `<span class="ep-pill" style="padding:1px 6px;background:#f0fdf4;border-color:#86efac;color:#166534;">⏱️ ${ts ? `${esc(ts)} (${eff})` : `${eff} pts`}</span>`
-				: '';
-			const prio = c.planning?.priority_score;
-			const prioLbl = c.planning?.priority_label;
-			const prioBadge = prio !== '' && prio !== undefined
-				? `<span class="ep-pill" style="padding:1px 6px;background:#eff6ff;border-color:#93c5fd;color:#1e40af;">🎯 ${prio}${prioLbl ? ` · ${esc(prioLbl)}` : ''}</span>`
-				: '';
-			const metaPills = renderCardPillsHtml(c);
-			const stackBtnHtml = depChildren.length > 0
-				? `<button type="button" class="ep-card-stack-btn ${isStackedParent ? '' : 'is-unstacked'}" title="${isStackedParent ? `Unstack ${depChildren.length} dependencies` : `Stack ${depChildren.length} dependencies`}">${isStackedParent ? '📂' : '🗂️'} ${depChildren.length}</button>`
-				: '';
-
-			el.innerHTML = `
-				<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px;">
-					<div style="font-weight:700; font-size:0.86em; flex:1; min-width:0;">${esc(c.title)}</div>
-					${stackBtnHtml}
-				</div>
-				${(metaPills || effBadge || prioBadge) ? `<div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center; margin-top:2px;">${metaPills}${effBadge}${prioBadge}</div>` : ''}
-			`;
-
-			if (depChildren.length > 0) {
-				const btn = el.querySelector('.ep-card-stack-btn');
-				if (btn) {
-					btn.addEventListener('click', (e) => {
-						e.stopPropagation();
-						e.preventDefault();
-						if (unstackedParentIds.has(c.id)) unstackedParentIds.delete(c.id);
-						else unstackedParentIds.add(c.id);
-						window.renderSidebarCards({ anchorCardId: c.id, force: true });
-					});
-				}
-			}
-
-			el.addEventListener('click', () => highlightCard(c.id));
-			frag.appendChild(el);
-		}
-
-		filtered.forEach(c => {
-			if (!q && allChildIdsInFiltered.has(c.id)) return;
-			const depChildren = getCardDependenciesInScope(c, filteredById);
-			const isStackedParent = !q && depChildren.length > 0 && !unstackedParentIds.has(c.id);
-
-			appendSidebarCardItem(c, depChildren, isStackedParent);
-
-			if (!q && depChildren.length > 0 && !isStackedParent) {
-				depChildren.forEach(child => {
-					if (!renderedChildIds.has(child.id)) {
-						renderedChildIds.add(child.id);
-						appendSidebarCardItem(child, [], false);
-					}
-				});
-			}
-		});
-
-		listEl.replaceChildren(frag);
-
-		if (anchorCardId && prevAnchorOffset !== null) {
-			const newAnchorEl = listEl.querySelector(`.ep-card-item[data-card-id="${CSS.escape(anchorCardId)}"]`);
-			if (newAnchorEl) {
-				listEl.scrollTop = Math.max(0, newAnchorEl.offsetTop - prevAnchorOffset);
-				return;
-			}
-		}
-		listEl.scrollTop = prevScrollTop;
+		const p = getSidebarPanel();
+		if (p) p.render(opts);
 	};
 
 	function renderStage() {

@@ -118,6 +118,15 @@ function scrapeCardsFromDOM() {
 			return (val === null || val === undefined || val === 'None' || val === 'none' || val === '') ? '' : val;
 		};
 
+		const listEl = el.closest('.list');
+		const listTitleInput = listEl ? listEl.querySelector('.list-title') : null;
+		const listDir = el.getAttribute('data-list-dir') || '';
+		const listTitle = (listTitleInput ? listTitleInput.value.trim() : '') || (listDir ? listDir.rsplit ? listDir : listDir.split('-')[0] : '');
+		const rawLabels = el.getAttribute('data-labels') || '';
+		const rawDeps = el.getAttribute('data-deps') || '';
+		const effPts = cleanAttr('data-effort-points');
+		const prioScore = cleanAttr('data-priority-score');
+
 		cachedCards.push({
 			id: cId,
 			filename: el.getAttribute('data-file') || '',
@@ -129,8 +138,16 @@ function scrapeCardsFromDOM() {
 			duration: el.getAttribute('data-duration') || '0d',
 			progress: el.getAttribute('data-progress') || '0',
 			workstream_id: cleanAttr('data-workstream-id') || cleanAttr('data-workstream') || '0',
-			
-			listDir: el.getAttribute('data-list-dir') || ''
+			labels: rawLabels ? rawLabels.split(',').map(s => s.trim()).filter(Boolean) : [],
+			depends_on: rawDeps ? rawDeps.split(',').map(s => s.trim()).filter(Boolean) : [],
+			planning: {
+				effort_points: effPts !== '' ? Number(effPts) : '',
+				effort_tshirt: cleanAttr('data-effort-tshirt'),
+				priority_score: prioScore !== '' ? Number(prioScore) : '',
+				priority_label: cleanAttr('data-priority-label')
+			},
+			list_title: listTitle,
+			listDir: listDir
 		});
 	});
 }
@@ -246,6 +263,7 @@ async function openRoadmapModal() {
 			resBoardData.lists.forEach(l => {
 				(l.cards || []).forEach(c => {
 					const meta = c.meta || {};
+					const pMeta = meta.planning || {};
 					const cleanVal = (val) => (!val || val === 'None' || val === 'none') ? '' : val;
 					cachedCards.push({
 						id: c.id,
@@ -256,6 +274,15 @@ async function openRoadmapModal() {
 						duration: c.duration || meta.duration || '0d',
 						progress: c.progress || meta.progress || '0',
 						workstream_id: cleanVal(c.workstream_id || meta.workstream_id || meta.workstream || '0'),
+						labels: Array.isArray(meta.labels) ? meta.labels.map(String) : [],
+						depends_on: Array.isArray(meta.depends_on) ? meta.depends_on.map(s => String(s).trim()).filter(Boolean) : [],
+						planning: {
+							effort_points: pMeta.effort_points !== undefined ? pMeta.effort_points : '',
+							effort_tshirt: pMeta.effort_tshirt || '',
+							priority_score: pMeta.priority_score !== undefined ? pMeta.priority_score : '',
+							priority_label: pMeta.priority_label || ''
+						},
+						list_title: l.name || (l.dir ? l.dir.split('-')[0] : ''),
 						listDir: l.dir
 					});
 				});
@@ -729,6 +756,8 @@ function renderUnassignedSidebar() {
 // Attach timeline drag over targets
 function attachTimelineDragOverTargets() {
 	document.querySelectorAll('.roadmap-drop-lane').forEach(lane => {
+		if (lane.dataset.dropBound === '1') return;
+		lane.dataset.dropBound = '1';
 		lane.addEventListener('dragover', (e) => {
 			e.preventDefault();
 			lane.style.background = "rgba(40, 167, 69, 0.05)";
@@ -940,96 +969,52 @@ async function saveScheduleModalValues() {
  * Forces lists to boot collapsed, prevents layout compression clipping,
  * and enables native independent scrolling tracking.
  */
+let roadmapBacklogPanel = null;
+
 function renderUnassignedSidebar() {
 	const accordion = document.getElementById('roadmap-unassigned-accordion');
 	if (!accordion) return;
-	accordion.innerHTML = '';
-	
+
 	// 1. Filter out unassigned cards accurately
 	const backlogCards = cachedCards.filter(c => {
 		const hasValidWorkstream = c.workstream_id && c.workstream_id !== "0" && c.workstream_id.toLowerCase() !== 'none';
 		const hasDates = c.start_date && c.deadline;
 		return !(hasValidWorkstream && hasDates);
 	});
-	
-	const counterEl = document.getElementById('unassigned-counter');
-	if (counterEl) counterEl.innerText = backlogCards.length;
-	const badgeEl = document.getElementById('unassigned-counter-badge');
-	if (badgeEl) badgeEl.innerText = backlogCards.length;
-	
-	// 2. Read live board column containers
-	const listsMap = {};
-	const listElements = document.querySelectorAll('.list');
-	
-	listElements.forEach(container => {
-		const dir = container.getAttribute('data-dir');
-		if (!dir) return;
-		const titleInput = container.querySelector('.list-title');
-		const titleText = titleInput ? titleInput.value.trim() : dir;
-		listsMap[dir.trim()] = { name: titleText, cards: [] };
-	});
-	
-	// 3. Populate cards into list buckets with automatic category fallback recovery
-	backlogCards.forEach(card => {
-		if (!card.listDir) return;
-		const targetKey = card.listDir.trim();
-		
-		if (!listsMap[targetKey]) {
-			const cleanListName = targetKey.split('-')[0] || "Unassigned Backlog";
-			listsMap[targetKey] = { name: cleanListName, cards: [] };
-		}
-		
-		listsMap[targetKey].cards.push(card);
-	});
-	
-	// 4. Generate clean HTML structures
-	Object.keys(listsMap).forEach(key => {
-		const group = listsMap[key];
-		if (group.cards.length === 0) return; // Ignore columns with 0 backlog cards
-		
-		const details = document.createElement('details');
-		details.style = "margin-bottom: 8px; background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 4px; overflow: hidden; display: block; width: 100%;";
-		
-		// FIX #1: Force collapsed status on bootup!
-		details.open = false; 
-		
-		const summary = document.createElement('summary');
-		// FIX #2 & #3: Using block padding rules and explicit list-item configuration to keep marker arrows alive
-		summary.style = "padding: 8px 12px; font-size: 12px; font-weight: bold; color: #495057; cursor: pointer; background: #e9ecef; user-select: none; display: list-item; list-style: reset; box-sizing: border-box; width: 100%; outline: none;";
-		summary.innerText = `${group.name} (${group.cards.length})`;
-		details.appendChild(summary);
-		
-		const cardBox = document.createElement('div');
-		cardBox.style = "padding: 8px; display: flex; flex-direction: column; gap: 6px; background: #ffffff; box-sizing: border-box; width: 100%;";
-		
-		group.cards.forEach(card => {
-			const el = document.createElement('div');
-			el.className = "roadmap-sidebar-draggable-item";
-			el.setAttribute('data-card-id', card.id);
-			el.style = "padding: 8px; background: #ffffff; border: 1px solid #ced4da; border-radius: 4px; font-size: 11px; cursor: grab; box-shadow: 0 1px 3px rgba(0,0,0,0.05); font-weight: 500; color: #212529; user-select: none; word-wrap: break-word; overflow-wrap: break-word;";
-			el.innerText = card.title;
-			
-			el.draggable = true;
-			el.addEventListener('dragstart', (e) => {
-				e.dataTransfer.setData('text/plain', card.id);
-				e.dataTransfer.effectAllowed = "move";
-				el.style.opacity = '0.4';
+
+	if (typeof window.createBacklogCardPanel === 'function') {
+		if (!roadmapBacklogPanel) {
+			const cfg = window.APP_CONFIG || {};
+			roadmapBacklogPanel = window.createBacklogCardPanel({
+				containerEl: accordion,
+				searchInputEl: document.getElementById('rm-search'),
+				listFilterEl: document.getElementById('rm-list-filter'),
+				sortSelectEl: document.getElementById('rm-sort'),
+				countEls: [document.getElementById('unassigned-counter'), document.getElementById('unassigned-counter-badge')],
+				cards: backlogCards,
+				epicColor: cfg.epicColor || '',
+				depAssignedColor: cfg.depAssignedColor || '#3498db',
+				depTargetColor: cfg.depTargetColor || '#e74c3c',
+				epicTagId: cfg.epicTagId || '',
+				tagsMap: cfg.tagsMap || {},
+				draggable: true,
+				onAfterRender: attachTimelineDragOverTargets
 			});
-			
-			el.addEventListener('dragend', () => { el.style.opacity = '1'; });
-			cardBox.appendChild(el);
-		});
-		
-		details.appendChild(cardBox);
-		accordion.appendChild(details);
-	});
-	
-	// Bind drag over listeners safely
+		} else {
+			roadmapBacklogPanel.setCards(backlogCards);
+		}
+		roadmapBacklogPanel.populateListFilter();
+		roadmapBacklogPanel.render({ force: true });
+		return;
+	}
+
 	attachTimelineDragOverTargets();
 }
 
 function attachTimelineDragOverTargets() {
 	document.querySelectorAll('.roadmap-drop-lane').forEach(lane => {
+		if (lane.dataset.dropBound === '1') return;
+		lane.dataset.dropBound = '1';
 		lane.addEventListener('dragover', (e) => {
 			e.preventDefault();
 			lane.style.background = "rgba(40, 167, 69, 0.05)";

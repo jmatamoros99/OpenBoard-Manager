@@ -163,6 +163,12 @@ def board_roadmap(board_dir):
     ctx = app.get_board_context(board_dir)
     if not ctx:
         return redirect('/')
+    board_visuals, epic_tag_id, tags_map = _get_board_epic_and_tags(board_dir)
+    ctx["epic_color"] = board_visuals["epic_color"]
+    ctx["dep_assigned_color"] = board_visuals["dep_assigned_color"]
+    ctx["dep_target_color"] = board_visuals["dep_target_color"]
+    ctx["epic_tag_id"] = epic_tag_id
+    ctx["tags_map"] = tags_map
     return render_template('roadmap/templates/roadmap.html', **ctx)
 
 # Module-scoped API endpoints (under /modules/roadmap/api/...)

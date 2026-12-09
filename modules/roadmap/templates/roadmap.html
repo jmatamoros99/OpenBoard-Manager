@@ -7,6 +7,7 @@
     <link rel="manifest" href="/manifest.json">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#343A40">
+    <link rel="stylesheet" href="/modules/roadmap/static/backlogCardPanel.css?v=1.0">
 
     <!-- DayJS & Plugins for Timeline Math -->
     <script src="https://cdn.jsdelivr.net/npm/dayjs@1.11.10/dayjs.min.js"></script>
@@ -224,12 +225,13 @@
 
         /* Unassigned Backlog Sidebar */
         .roadmap-sidebar {
-            width: 290px;
+            width: 320px;
             background: #ffffff;
             border-left: 1px solid var(--border);
             display: flex;
             flex-direction: column;
             height: 100%;
+            min-height: 0;
             flex-shrink: 0;
         }
 
@@ -307,11 +309,8 @@
         }
 
         #roadmap-unassigned-accordion {
-            flex-grow: 1;
-            overflow-y: auto;
-            overflow-x: hidden;
-            padding: 12px;
             background: #fdfdfd;
+            overflow-x: hidden;
         }
 
         /* Modals & Dialogs */
@@ -349,19 +348,8 @@
         <!-- Top Navigation & Controls Header -->
         <header class="roadmap-header">
             <div class="roadmap-brand-group">
-                <a href="/" class="roadmap-nav-link" title="OpenBoard Dashboard">
-                    <span>📋</span>
-                    <span>Boards</span>
-                </a>
-                <span style="color: var(--muted); font-size: 0.9em;">/</span>
-                <a href="/board/{{ board_dir }}" class="roadmap-board-title" title="Switch to Kanban Board View">
-                    {{ board_name }}
-                </a>
-                <span style="color: var(--muted); font-size: 0.9em;">/</span>
-                <div class="roadmap-badge">
-                    <span>🗺️</span>
-                    <span>Roadmap</span>
-                </div>
+                <a href="/board/{{ board_dir }}" class="btn-toolbar btn-secondary-action" onclick="if (window.history.length > 1) { event.preventDefault(); window.history.back(); }" title="Back to Previous Page" style="padding: 5px 10px;">↩️</a>
+                <strong style="font-size: 1.02em; color: #0f172a; white-space: nowrap;">🗺️ {{ board_name }} — Roadmap</strong>
             </div>
 
             <!-- Instruction Banner -->
@@ -413,8 +401,8 @@
                     📥 Export
                 </button>
 
-                <a href="/board/{{ board_dir }}" class="btn-toolbar btn-board-toggle" title="Switch back to Kanban Board View">
-                    ☷ Board View
+                <a href="/modules/roadmap/estimation/{{ board_dir }}" class="btn-toolbar btn-board-toggle" title="Open Sprint Planning">
+                    🃏 Sprint Planning
                 </a>
             </div>
         </header>
@@ -435,7 +423,18 @@
                         <button id="btn-collapse-sidebar" onclick="toggleRoadmapSidebar()" title="Collapse Backlog Panel" aria-label="Collapse Backlog Panel">✕</button>
                     </div>
                 </div>
-                <div id="roadmap-unassigned-accordion"></div>
+                <div class="ep-panel-controls">
+                    <input type="text" id="rm-search" autocomplete="off" placeholder="Search cards..." style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;">
+                    <div style="display:flex; gap:6px;">
+                        <select id="rm-list-filter" style="flex:1; padding:5px 6px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;"></select>
+                        <select id="rm-sort" style="padding:5px 6px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;">
+                            <option value="order">Board Order</option>
+                            <option value="priority">Priority ↓</option>
+                            <option value="effort">Effort ↑</option>
+                        </select>
+                    </div>
+                </div>
+                <div id="roadmap-unassigned-accordion" class="ep-card-list"></div>
             </aside>
 
             <!-- Floating button to reopen sidebar when collapsed -->
@@ -552,6 +551,10 @@
                  data-duration="{{ c.duration or c.meta.duration or '0d' }}"
                  data-progress="{{ c.progress or c.meta.progress or '0' }}"
                  data-workstream-id="{{ c.workstream_id or c.meta.workstream_id or '0' }}"
+                 data-effort-points="{{ c.meta.planning.effort_points if c.meta.planning and c.meta.planning.effort_points is defined else '' }}"
+                 data-effort-tshirt="{{ c.meta.planning.effort_tshirt if c.meta.planning and c.meta.planning.effort_tshirt else '' }}"
+                 data-priority-score="{{ c.meta.planning.priority_score if c.meta.planning and c.meta.planning.priority_score is defined else '' }}"
+                 data-priority-label="{{ c.meta.planning.priority_label if c.meta.planning and c.meta.planning.priority_label else '' }}"
                  data-list-dir="{{ l.dir }}">
             </div>
             {% endfor %}
@@ -564,13 +567,19 @@
         window.APP_CONFIG = {
             boardDir: "{{ board_dir }}",
             boardName: "{{ board_name }}",
-            isStandalone: true
+            isStandalone: true,
+            epicColor: {{ (epic_color or '') | tojson }},
+            depAssignedColor: {{ (dep_assigned_color or '#3498db') | tojson }},
+            depTargetColor: {{ (dep_target_color or '#e74c3c') | tojson }},
+            epicTagId: {{ (epic_tag_id or '') | tojson }},
+            tagsMap: {{ (tags_map or {}) | tojson }}
         };
     </script>
     <script src="/static/js/uiFeedback.js?v=1.0"></script>
     <script src="/modules/roadmap/static/workstreamManager.js"></script>
     <script src="/modules/roadmap/static/milestoneManager.js"></script>
-    <script src="/modules/roadmap/static/roadmap.js"></script>
+    <script src="/modules/roadmap/static/backlogCardPanel.js?v=1.0"></script>
+    <script src="/modules/roadmap/static/roadmap.js?v=2.0"></script>
     <script src="/modules/roadmap/static/roadmapExport.js"></script>
 
     <script>
