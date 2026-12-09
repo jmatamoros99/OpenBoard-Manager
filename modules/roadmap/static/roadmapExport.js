@@ -436,6 +436,7 @@ async function fetchRoadmapReportData() {
 				return { name: String(labelVal).replace(/^tag-\d+$/i, 'Tag'), color: '#6c757d' };
 			});
 
+			const pMeta = (meta.planning && typeof meta.planning === 'object') ? meta.planning : {};
 			const cardObj = {
 				id: card.id,
 				title: card.title || 'Untitled Card',
@@ -450,7 +451,13 @@ async function fetchRoadmapReportData() {
 				resolvedTags: resolvedTags,
 				depends_on: Array.isArray(meta.depends_on) ? meta.depends_on : [],
 				attachments: Array.isArray(meta.attachments) ? meta.attachments : [],
-				listName: list.name || ''
+				listName: list.name || '',
+				planning: {
+					effort_points: pMeta.effort_points !== undefined && pMeta.effort_points !== null ? pMeta.effort_points : '',
+					effort_tshirt: pMeta.effort_tshirt || '',
+					priority_score: pMeta.priority_score !== undefined && pMeta.priority_score !== null ? pMeta.priority_score : '',
+					priority_label: pMeta.priority_label || ''
+				}
 			};
 
 			allCards.push(cardObj);
@@ -1053,26 +1060,59 @@ async function generateRoadmapPdf(options, visualData, reportData) {
 					}
 					curY += Math.max(5.5, titleH) + 1;
 
-					if (card.resolvedTags && card.resolvedTags.length > 0) {
+					const p = card.planning || {};
+					const hasEff = p.effort_points !== '' && p.effort_points !== undefined && p.effort_points !== null;
+					const effBadgeTxt = hasEff ? pdfSafeText(`Effort: ${p.effort_tshirt ? `${p.effort_tshirt} (${p.effort_points})` : `${p.effort_points} pts`}`) : '';
+					const hasPrio = p.priority_score !== '' && p.priority_score !== undefined && p.priority_score !== null;
+					const prioBadgeTxt = hasPrio ? pdfSafeText(`Priority: ${p.priority_score}${p.priority_label ? ` - ${p.priority_label}` : ''}`) : '';
+
+					if ((card.resolvedTags && card.resolvedTags.length > 0) || hasEff || hasPrio) {
 						let tx = portMargin + 2;
-						card.resolvedTags.forEach(tag => {
-							const tName = pdfSafeText(tag.name);
+						if (card.resolvedTags && card.resolvedTags.length > 0) {
+							card.resolvedTags.forEach(tag => {
+								const tName = pdfSafeText(tag.name);
+								doc.setFont('helvetica', 'bold');
+								doc.setFontSize(7.5);
+								const tw = doc.getTextWidth(tName) + 4;
+								if (tx + tw > portW - portMargin) {
+									tx = portMargin + 2;
+									curY += 5;
+								}
+								if (!dryRun) {
+									const [tr, tg, tb] = hexToRgb(tag.color);
+									doc.setFillColor(tr, tg, tb);
+									doc.roundedRect(tx, curY - 3, tw, 4.2, 1, 1, 'F');
+									doc.setTextColor(255, 255, 255);
+									doc.text(tName, tx + 2, curY);
+								}
+								tx += tw + 1.5;
+							});
+						}
+						// Right-aligned Effort & Priority pills
+						if (hasEff || hasPrio) {
 							doc.setFont('helvetica', 'bold');
 							doc.setFontSize(7.5);
-							const tw = doc.getTextWidth(tName) + 4;
-							if (tx + tw > portW - portMargin) {
-								tx = portMargin + 2;
+							const rightBadges = [];
+							if (hasEff) rightBadges.push({ text: effBadgeTxt, bg: [240, 253, 244], border: [134, 239, 172], fg: [22, 101, 52] });
+							if (hasPrio) rightBadges.push({ text: prioBadgeTxt, bg: [239, 246, 255], border: [147, 197, 253], fg: [30, 64, 175] });
+							const totalRightW = rightBadges.reduce((acc, b) => acc + doc.getTextWidth(b.text) + 5, 0) + Math.max(0, rightBadges.length - 1) * 1.5;
+							if (tx > portMargin + 2 && tx + totalRightW > portW - portMargin) {
 								curY += 5;
 							}
-							if (!dryRun) {
-								const [tr, tg, tb] = hexToRgb(tag.color);
-								doc.setFillColor(tr, tg, tb);
-								doc.roundedRect(tx, curY - 3, tw, 4.2, 1, 1, 'F');
-								doc.setTextColor(255, 255, 255);
-								doc.text(tName, tx + 2, curY);
-							}
-							tx += tw + 1.5;
-						});
+							let rx = portW - portMargin - totalRightW;
+							rightBadges.forEach(b => {
+								const bw = doc.getTextWidth(b.text) + 5;
+								if (!dryRun) {
+									doc.setFillColor(b.bg[0], b.bg[1], b.bg[2]);
+									doc.setDrawColor(b.border[0], b.border[1], b.border[2]);
+									doc.setLineWidth(0.25);
+									doc.roundedRect(rx, curY - 3, bw, 4.2, 1, 1, 'FD');
+									doc.setTextColor(b.fg[0], b.fg[1], b.fg[2]);
+									doc.text(b.text, rx + 2.5, curY);
+								}
+								rx += bw + 1.5;
+							});
+						}
 						curY += 5.5;
 					}
 
@@ -1542,6 +1582,32 @@ async function generateRoadmapDocx(options, visualData, reportData) {
 								})
 							]
 						}),
+						...(() => {
+							const p = card.planning || {};
+							const hasEff = p.effort_points !== '' && p.effort_points !== undefined && p.effort_points !== null;
+							const hasPrio = p.priority_score !== '' && p.priority_score !== undefined && p.priority_score !== null;
+							if (!hasEff && !hasPrio) return [];
+							const pRuns = [];
+							if (hasEff) {
+								const effStr = p.effort_tshirt ? `${p.effort_tshirt} (${p.effort_points})` : `${p.effort_points} pts`;
+								pRuns.push(new docx.TextRun({ text: ` Effort: ${effStr} `, bold: true, size: 18, color: "166534", shading: { type: docx.ShadingType ? docx.ShadingType.CLEAR : "clear", fill: "F0FDF4" } }));
+							}
+							if (hasEff && hasPrio) pRuns.push(new docx.TextRun({ text: "   ", size: 18 }));
+							if (hasPrio) {
+								const prioStr = `${p.priority_score}${p.priority_label ? ` · ${p.priority_label}` : ''}`;
+								pRuns.push(new docx.TextRun({ text: ` Priority: ${prioStr} `, bold: true, size: 18, color: "1E40AF", shading: { type: docx.ShadingType ? docx.ShadingType.CLEAR : "clear", fill: "EFF6FF" } }));
+							}
+							return [new docx.TableRow({
+								children: [
+									new docx.TableCell({
+										children: [new docx.Paragraph({ children: [new docx.TextRun({ text: "Planning:", bold: true, size: 18 })] })]
+									}),
+									new docx.TableCell({
+										children: [new docx.Paragraph({ children: pRuns })]
+									})
+								]
+							})];
+						})(),
 						new docx.TableRow({
 							children: [
 								new docx.TableCell({

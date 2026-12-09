@@ -254,14 +254,27 @@ function renderWorkstreamCardLane(stream, cols, cellWidth, canvas, streamColWidt
 		cardEl.setAttribute('data-card-id', card.id);
 		cardEl.style = `position: absolute; left: ${startX}px; top: ${cardTopY}px; width: ${cardWidth}px; height: ${CARD_HEIGHT}px; background: #ffffff; border: 1px solid #ced4da; border-top: 4px solid ${stream.color || '#007bff'}; border-radius: 4px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); cursor: pointer; padding: 4px 8px; box-sizing: border-box; overflow: hidden; z-index: 10; font-size: 11px; display: flex; flex-direction: column; justify-content: space-between;`;
 		
+		const p = card.planning || {};
+		const hasEff = p.effort_points !== '' && p.effort_points !== undefined && p.effort_points !== null;
+		const effText = hasEff ? (p.effort_tshirt ? `${escapeHtml(p.effort_tshirt)} (${p.effort_points})` : `${p.effort_points} pts`) : '';
+		const hasPrio = p.priority_score !== '' && p.priority_score !== undefined && p.priority_score !== null;
+		const prioText = hasPrio ? `${p.priority_score}${p.priority_label ? ` · ${escapeHtml(p.priority_label)}` : ''}` : '';
+
 		// Standard native hover fallback tooltip
-		cardEl.title = card.title;
+		const tipParts = [card.title];
+		if (hasEff) tipParts.push(`Effort: ${effText}`);
+		if (hasPrio) tipParts.push(`Priority: ${prioText}`);
+		cardEl.title = tipParts.join(' | ');
+
+		const effPillHtml = hasEff ? `<span style="background:#f0fdf4; border:1px solid #86efac; color:#166534; padding:0 4px; border-radius:8px; font-weight:700; white-space:nowrap;">⏱️ ${effText}</span>` : '';
+		const prioPillHtml = hasPrio ? `<span style="background:#eff6ff; border:1px solid #93c5fd; color:#1e40af; padding:0 4px; border-radius:8px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">🎯 ${prioText}</span>` : '';
 
 		cardEl.innerHTML = `
 			<div class="card-title-text" style="font-weight:bold; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#343a40; width:100%; transition: transform 0.1s ease;">${escapeHtml(card.title)}</div>
-			<div style="display:flex; justify-content:space-between; font-size:9px; color:#6c757d; pointer-events:none;">
-				<span>${card.progress || 0}%</span>
-				<span>${card.duration || '0d'}</span>
+			<div style="display:flex; justify-content:space-between; align-items:center; gap:4px; font-size:9px; color:#6c757d; pointer-events:none; min-width:0;">
+				<span style="flex-shrink:0;">${card.progress || 0}%</span>
+				${(effPillHtml || prioPillHtml) ? `<span style="display:flex; align-items:center; gap:3px; overflow:hidden; min-width:0; justify-content:center;">${effPillHtml}${prioPillHtml}</span>` : ''}
+				<span style="flex-shrink:0;">${card.duration || '0d'}</span>
 			</div>
 		`;
 
