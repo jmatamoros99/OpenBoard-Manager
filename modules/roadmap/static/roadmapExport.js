@@ -571,357 +571,578 @@ async function generateRoadmapPdf(options, visualData, reportData) {
 
 	doc.addImage(visualData.dataUrl, 'PNG', imgX, imgY, imgW, imgH, undefined, 'FAST');
 
-	// ---- IF FULL REPORT: APPEND PORTRAIT CARDS INFORMATION PAGES ----
+	// ---- IF FULL REPORT: APPEND PORTRAIT CARDS INFORMATION PAGES (NATIVE SELECTABLE TEXT & LINKS) ----
 	if (options.scope === 'full' && reportData) {
 		const statusEl = document.getElementById('roadmap-export-status');
-		const prevScrollX = window.scrollX;
-		const prevScrollY = window.scrollY;
-
-		// Printable portrait page dimensions in mm
 		const portW = paperSize === 'letter' ? 215.9 : 210;
 		const portH = paperSize === 'letter' ? 279.4 : 297;
 		const portMargin = 12;
 		const portUsableW = portW - (portMargin * 2);
-		const portUsableH = portH - (portMargin * 2);
+		const headerY = portMargin + 4;
+		const contentTopY = portMargin + 11;
+		const contentBottomY = portH - portMargin - 4;
 
-		// Calibrated CSS page dimensions: Width 780px, Height matches exact aspect ratio of usable area
-		const PAGE_W_PX = 780;
-		const PAGE_H_PX = Math.round(PAGE_W_PX / (portUsableW / portUsableH)); // ~1145px for A4
-		const MAX_CONTENT_H_PX = PAGE_H_PX - 85;
+		function pdfSafeText(s) {
+			return String(s ?? '')
+				.replace(/[\u2018\u2019]/g, "'")
+				.replace(/[\u201C\u201D]/g, '"')
+				.replace(/\u2014/g, ' - ')
+				.replace(/\u2013/g, '-')
+				.replace(/\u2022/g, '*')
+				.replace(/\u2610/g, '[ ]')
+				.replace(/\u2611|\u2705/g, '[x]')
+				.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, '')
+				.replace(/[^\x09\x0A\x0D\x20-\xFF]/g, '');
+		}
 
-		// Staging container placed offscreen with background #ffffff
-		const stagingContainer = document.createElement('div');
-		stagingContainer.style = `position: absolute; left: 0px; top: 0px; width: ${PAGE_W_PX}px; z-index: -9998; pointer-events: none; background: #ffffff;`;
-		document.body.appendChild(stagingContainer);
+		function hexToRgb(hex) {
+			const h = cssColorToHex6(hex) || '343A40';
+			return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+		}
 
-		try {
-			window.scrollTo(0, 0);
-
-			// Factory: Single portrait page DOM container
-			function createPageBox(displayPageNum) {
-				const box = document.createElement('div');
-				box.style = `width: ${PAGE_W_PX}px; height: ${PAGE_H_PX}px; max-height: ${PAGE_H_PX}px; background: #ffffff; padding: 18px 24px; box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #212529; font-size: 13px; line-height: 1.45; overflow: hidden; display: flex; flex-direction: column;`;
-
-				const runningHeader = document.createElement('div');
-				runningHeader.style = "display: flex; justify-content: space-between; font-size: 10px; color: #868e96; border-bottom: 1px solid #dee2e6; padding-bottom: 4px; margin-bottom: 12px; font-weight: 500;";
-				runningHeader.innerHTML = `<span>${escapeHtml(boardTitle)} &mdash; Scheduled Cards Report</span><span class="page-num-tag">Page ${displayPageNum}</span>`;
-				box.appendChild(runningHeader);
-
-				const content = document.createElement('div');
-				content.style = "flex: 1; display: flex; flex-direction: column; overflow: hidden;";
-				box.appendChild(content);
-
-				return { box, content };
-			}
-
-			// --- PHASE 1: PAGINATE SCHEDULED CARDS INTO DISCRETE PAGES ---
-			const cardPages = [];
-			const cardRelativePageMap = new Map();
-			const streamRelativePageMap = new Map();
-
-			let currentCardPage = createPageBox(1);
-			stagingContainer.appendChild(currentCardPage.box);
-			cardPages.push(currentCardPage);
-
-			reportData.streamsWithCards.forEach(group => {
-				if (!group.cards || group.cards.length === 0) return;
-				const stream = group.stream;
-
-				// Workstream header element
-				const wsEl = document.createElement('div');
-				wsEl.id = `ws-${stream.id}`;
-				wsEl.style = `display: flex; align-items: center; gap: 10px; padding: 7px 12px; background: #FAF6ED; border-left: 6px solid ${stream.color || '#007bff'}; border-radius: 4px; border-top: 1px solid #D8CEBA; border-right: 1px solid #D8CEBA; border-bottom: 1px solid #D8CEBA; margin-bottom: 10px; margin-top: 4px;`;
-				wsEl.innerHTML = `
-					<h2 style="margin: 0; font-size: 15px; font-weight: 700; color: #343a40;">${escapeHtml(stream.title)}</h2>
-					<span style="font-size: 11px; background: rgba(0,0,0,0.06); padding: 2px 8px; border-radius: 10px; font-weight: 600; color: #495057;">${group.cards.length} card${group.cards.length === 1 ? '' : 's'}</span>
-				`;
-
-				currentCardPage.content.appendChild(wsEl);
-				if (currentCardPage.content.scrollHeight > MAX_CONTENT_H_PX && currentCardPage.content.children.length > 1) {
-					currentCardPage.content.removeChild(wsEl);
-					currentCardPage = createPageBox(cardPages.length + 1);
-					stagingContainer.appendChild(currentCardPage.box);
-					cardPages.push(currentCardPage);
-					currentCardPage.content.appendChild(wsEl);
-				}
-
-				streamRelativePageMap.set(String(stream.id), cardPages.length - 1);
-
-				// Cards in this workstream
-				group.cards.forEach(card => {
-					// Tags pills
-					let tagsHtml = '';
-					if (card.resolvedTags && card.resolvedTags.length > 0) {
-						tagsHtml = card.resolvedTags.map(tag => {
-							return `<span style="display: inline-block; padding: 2px 10px; border-radius: 12px; background: ${tag.color}; color: #ffffff; font-size: 11px; font-weight: 700; margin-right: 5px; box-shadow: 0 1px 2px rgba(0,0,0,0.12); letter-spacing: 0.3px;">${escapeHtml(tag.name)}</span>`;
-						}).join('');
-					} else {
-						tagsHtml = '<span style="color: #adb5bd; font-size: 11px;">None</span>';
-					}
-
-					// Progress bar
-					const progColor = getProgressColor(card.progress);
-					const progressHtml = `
-						<div style="display: flex; align-items: center; gap: 10px; width: 100%;">
-							<div style="flex: 1; height: 12px; background: #DEE2E6; border-radius: 6px; overflow: hidden; position: relative;">
-								<div style="width: ${card.progress}%; height: 100%; background: ${progColor}; border-radius: 6px;"></div>
-							</div>
-							<span style="font-size: 11px; font-weight: 700; color: ${progColor}; min-width: 35px;">${card.progress}%</span>
-						</div>
-					`;
-
-					// Prerequisites links
-					const dependsOnList = (card.depends_on || []).map(id => {
-						const t = reportData.cardMap.get(id);
-						const isScheduled = reportData.scheduledCardIds.has(String(id));
-						const label = t ? `${escapeHtml(t.title)} <span style="color:#868e96;">(#${id})</span>` : `#${id}`;
-						return isScheduled
-							? `<a href="#card-${id}" style="text-decoration: underline; color: #007bff; font-weight: 500;">${label}</a>`
-							: label;
+		if (statusEl) statusEl.innerText = '⏳ Preparing images for PDF...';
+		const pdfImgCache = new Map();
+		const uniqueImgSrcs = new Set();
+		for (const group of reportData.streamsWithCards) {
+			for (const card of (group.cards || [])) {
+				const rawHtml = card.html || card.content || '';
+				if (rawHtml.includes('<img')) {
+					const tmp = document.createElement('div');
+					tmp.innerHTML = rawHtml;
+					tmp.querySelectorAll('img').forEach(img => {
+						const src = img.getAttribute('src');
+						if (src) uniqueImgSrcs.add(src);
 					});
-					const dependsOnStr = dependsOnList.length > 0 ? dependsOnList.join(', ') : '<span style="color:#adb5bd;">None</span>';
-
-					// Dependents links
-					const dependentList = (card.dependents || []).map(dep => {
-						const isScheduled = reportData.scheduledCardIds.has(String(dep.id));
-						const label = `${escapeHtml(dep.title)} <span style="color:#868e96;">(#${dep.id})</span>`;
-						return isScheduled
-							? `<a href="#card-${dep.id}" style="text-decoration: underline; color: #007bff; font-weight: 500;">${label}</a>`
-							: label;
-					});
-					const dependentStr = dependentList.length > 0 ? dependentList.join(', ') : '<span style="color:#adb5bd;">None</span>';
-
-					// Attachments
-					const attachments = extractCardAttachments(card);
-					const attachmentsHtml = attachments.length > 0
-						? attachments.map(att => `<div style="font-size: 11px; color: #007bff; display: flex; align-items: center; gap: 4px;">📎 ${escapeHtml(att)}</div>`).join('')
-						: '<span style="color:#adb5bd; font-size: 11px;">None</span>';
-
-					const cleanContentHtml = card.html ? card.html : '<p style="color: #adb5bd; font-style: italic; margin: 0;">No description provided.</p>';
-
-					const cardEl = document.createElement('div');
-					cardEl.id = `card-${card.id}`;
-					cardEl.style = "background: #ffffff; border: 1px solid #dee2e6; border-radius: 6px; padding: 10px 14px; margin-bottom: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.03);";
-					cardEl.innerHTML = `
-						<div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 6px; border-bottom: 1px solid #f1f3f5; padding-bottom: 5px;">
-							<div>
-								<h3 style="margin: 0; font-size: 13px; font-weight: 700; color: #212529;">${escapeHtml(card.title)}</h3>
-								<div style="margin-top: 4px;">${tagsHtml}</div>
-							</div>
-							<span style="font-size: 11px; font-family: monospace; background: #e9ecef; color: #495057; padding: 2px 6px; border-radius: 3px; font-weight: 600;">#${escapeHtml(card.id)}</span>
-						</div>
-
-						<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px 14px; background: #f8f9fa; border: 1px solid #e9ecef; border-radius: 4px; padding: 8px 10px; margin-bottom: 8px; font-size: 11px;">
-							<div style="grid-column: 1 / -1;">
-								<span style="font-weight: 700; color: #495057; margin-bottom: 2px; display: block;">Progress:</span>
-								${progressHtml}
-							</div>
-							<div><span style="font-weight: 700; color: #495057;">Start Date:</span> ${card.start_date || 'N/A'}</div>
-							<div><span style="font-weight: 700; color: #495057;">Deadline:</span> ${card.deadline || 'N/A'}</div>
-							<div><span style="font-weight: 700; color: #495057;">Duration:</span> ${card.duration || '0d'}</div>
-							<div><span style="font-weight: 700; color: #495057;">List:</span> ${escapeHtml(card.listName || 'Board')}</div>
-							<div style="grid-column: 1 / -1;"><span style="font-weight: 700; color: #495057;">Prerequisites (Depends on):</span> ${dependsOnStr}</div>
-							<div style="grid-column: 1 / -1;"><span style="font-weight: 700; color: #495057;">Dependents (Blocks):</span> ${dependentStr}</div>
-							<div style="grid-column: 1 / -1;">
-								<span style="font-weight: 700; color: #495057;">Attachments:</span>
-								<div style="margin-top: 2px;">${attachmentsHtml}</div>
-							</div>
-						</div>
-
-						<div style="font-size: 12px; color: #343a40; line-height: 1.45;">
-							<div style="font-weight: 700; font-size: 11px; text-transform: uppercase; color: #6c757d; margin-bottom: 3px;">Description:</div>
-							<div class="card-report-content">${cleanContentHtml}</div>
-						</div>
-					`;
-
-					currentCardPage.content.appendChild(cardEl);
-					if (currentCardPage.content.scrollHeight > MAX_CONTENT_H_PX && currentCardPage.content.children.length > 1) {
-						currentCardPage.content.removeChild(cardEl);
-						currentCardPage = createPageBox(cardPages.length + 1);
-						stagingContainer.appendChild(currentCardPage.box);
-						cardPages.push(currentCardPage);
-						currentCardPage.content.appendChild(cardEl);
-					}
-
-					cardRelativePageMap.set(String(card.id), cardPages.length - 1);
-				});
-			});
-
-			// --- PHASE 2: PAGINATE TABLE OF CONTENTS PAGES ---
-			const tocPages = [];
-			function createTocPageBox(isFirst) {
-				const box = document.createElement('div');
-				box.style = `width: ${PAGE_W_PX}px; height: ${PAGE_H_PX}px; max-height: ${PAGE_H_PX}px; background: #ffffff; padding: 22px 28px; box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #212529; font-size: 13px; line-height: 1.45; overflow: hidden; display: flex; flex-direction: column;`;
-
-				if (isFirst) {
-					const titleHeader = document.createElement('div');
-					titleHeader.style = "border-bottom: 2px solid #343a40; padding-bottom: 10px; margin-bottom: 14px;";
-					titleHeader.innerHTML = `
-						<h1 style="margin: 0 0 6px 0; font-size: 21px; color: #212529;">${escapeHtml(boardTitle)}</h1>
-						<div style="font-size: 11px; color: #6c757d;">Detailed Scheduled Cards Report &bull; Generated: ${escapeHtml(exportDate)} &bull; Timeframe: ${escapeHtml(dateRange)}</div>
-					`;
-					box.appendChild(titleHeader);
-
-					const tocTitle = document.createElement('div');
-					tocTitle.style = "font-size: 15px; font-weight: 700; color: #343A40; margin-bottom: 12px; display: flex; align-items: center; gap: 8px;";
-					tocTitle.innerHTML = `<span>📑</span> Table of Contents`;
-					box.appendChild(tocTitle);
-				} else {
-					const contHeader = document.createElement('div');
-					contHeader.style = "display: flex; justify-content: space-between; font-size: 10px; color: #868e96; border-bottom: 1px solid #dee2e6; padding-bottom: 4px; margin-bottom: 12px; font-weight: 500;";
-					contHeader.innerHTML = `<span>${escapeHtml(boardTitle)} &mdash; Table of Contents (Cont.)</span><span>Table of Contents</span>`;
-					box.appendChild(contHeader);
 				}
-
-				const content = document.createElement('div');
-				content.style = "flex: 1; display: flex; flex-direction: column; overflow: hidden; gap: 8px;";
-				box.appendChild(content);
-
-				return { box, content };
-			}
-
-			let currentTocPage = createTocPageBox(true);
-			stagingContainer.appendChild(currentTocPage.box);
-			tocPages.push(currentTocPage);
-
-			reportData.streamsWithCards.forEach(group => {
-				if (!group.cards || group.cards.length === 0) return;
-				const stream = group.stream;
-
-				const groupTocBox = document.createElement('div');
-				groupTocBox.style = "margin-bottom: 6px; background: #FAF6ED; border: 1px solid #D8CEBA; border-radius: 6px; padding: 8px 12px;";
-
-				let cardsLinksHtml = '';
-				group.cards.forEach(card => {
-					cardsLinksHtml += `
-						<div style="margin-left: 18px; margin-top: 3px; display: flex; justify-content: space-between; align-items: center;">
-							<a href="#card-${card.id}" style="text-decoration: underline; color: #007bff; font-size: 12px; font-weight: 500;">• ${escapeHtml(card.title)} <span style="color: #6c757d; font-family: monospace;">(#${card.id})</span></a>
-							<span style="font-size: 11px; color: #868e96;" class="toc-page-label" data-card-id="${card.id}">${card.start_date || ''}</span>
-						</div>
-					`;
-				});
-
-				groupTocBox.innerHTML = `
-					<div style="margin-bottom: 3px;">
-						<a href="#ws-${stream.id}" style="text-decoration: underline; color: #212529; font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 6px;">
-							<span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: ${stream.color || '#007bff'};"></span>
-							Workstream: ${escapeHtml(stream.title)} (${group.cards.length} cards)
-						</a>
-					</div>
-					<div>${cardsLinksHtml}</div>
-				`;
-
-				currentTocPage.content.appendChild(groupTocBox);
-				if (currentTocPage.content.scrollHeight > MAX_CONTENT_H_PX && currentTocPage.content.children.length > 1) {
-					currentTocPage.content.removeChild(groupTocBox);
-					currentTocPage = createTocPageBox(false);
-					stagingContainer.appendChild(currentTocPage.box);
-					tocPages.push(currentTocPage);
-					currentTocPage.content.appendChild(groupTocBox);
-				}
-			});
-
-			const numTocPages = tocPages.length;
-
-			// --- PHASE 3: COMPUTE FINAL ABSOLUTE PAGE NUMBERS & TARGET MAP ---
-			const targetPageMap = new Map();
-
-			reportData.streamsWithCards.forEach(group => {
-				if (!group.cards || group.cards.length === 0) return;
-				const stream = group.stream;
-				const streamRelPage = streamRelativePageMap.get(String(stream.id)) || 0;
-				const finalStreamPage = 1 + numTocPages + streamRelPage + 1;
-				targetPageMap.set(`ws-${stream.id}`, finalStreamPage);
-
-				group.cards.forEach(card => {
-					const cardRelPage = cardRelativePageMap.get(String(card.id)) || 0;
-					const finalCardPage = 1 + numTocPages + cardRelPage + 1;
-					targetPageMap.set(`card-${card.id}`, finalCardPage);
-				});
-			});
-
-			// Update running page numbers on card page headers
-			cardPages.forEach((cp, idx) => {
-				const finalPdfPageNum = 1 + numTocPages + idx + 1;
-				const tag = cp.box.querySelector('.page-num-tag');
-				if (tag) tag.innerText = `Page ${finalPdfPageNum}`;
-			});
-
-			// --- PHASE 4: RENDER & APPEND TO jsPDF DOCUMENT PAGE BY PAGE ---
-			const totalPagesToRender = 1 + numTocPages + cardPages.length;
-
-			// 1. Render TOC Pages
-			for (let i = 0; i < tocPages.length; i++) {
-				const pdfPageNum = 2 + i;
-				if (statusEl) statusEl.innerText = `⏳ Building PDF page ${pdfPageNum} of ${totalPagesToRender} (Index)...`;
-
-				const pageCanvas = await html2canvas(tocPages[i].box, {
-					scale: 1.8,
-					useCORS: true,
-					backgroundColor: '#ffffff',
-					logging: false
-				});
-
-				doc.addPage(paperSize, 'portrait');
-				doc.addImage(pageCanvas.toDataURL('image/png'), 'PNG', portMargin, portMargin, portUsableW, portUsableH, undefined, 'FAST');
-
-				// Register interactive jump links on this TOC page
-				tocPages[i].box.querySelectorAll('a[href^="#"]').forEach(linkEl => {
-					const targetId = linkEl.getAttribute('href').replace('#', '');
-					const targetPage = targetPageMap.get(targetId);
-					if (targetPage) {
-						const linkRect = linkEl.getBoundingClientRect();
-						const boxRect = tocPages[i].box.getBoundingClientRect();
-						const xMm = portMargin + ((linkRect.left - boxRect.left) / boxRect.width) * portUsableW;
-						const yMm = portMargin + ((linkRect.top - boxRect.top) / boxRect.height) * portUsableH;
-						const wMm = (linkRect.width / boxRect.width) * portUsableW;
-						const hMm = Math.max(3.5, (linkRect.height / boxRect.height) * portUsableH);
-
-						doc.setPage(pdfPageNum);
-						doc.link(xMm, yMm, wMm, hMm, { pageNumber: targetPage });
-					}
-				});
-			}
-
-			// 2. Render Card Pages
-			for (let i = 0; i < cardPages.length; i++) {
-				const pdfPageNum = 2 + numTocPages + i;
-				if (statusEl) statusEl.innerText = `⏳ Building PDF page ${pdfPageNum} of ${totalPagesToRender} (Cards)...`;
-
-				const pageCanvas = await html2canvas(cardPages[i].box, {
-					scale: 1.8,
-					useCORS: true,
-					backgroundColor: '#ffffff',
-					logging: false
-				});
-
-				doc.addPage(paperSize, 'portrait');
-				doc.addImage(pageCanvas.toDataURL('image/png'), 'PNG', portMargin, portMargin, portUsableW, portUsableH, undefined, 'FAST');
-
-				// Register interactive jump links on this card page
-				cardPages[i].box.querySelectorAll('a[href^="#"]').forEach(linkEl => {
-					const targetId = linkEl.getAttribute('href').replace('#', '');
-					const targetPage = targetPageMap.get(targetId);
-					if (targetPage) {
-						const linkRect = linkEl.getBoundingClientRect();
-						const boxRect = cardPages[i].box.getBoundingClientRect();
-						const xMm = portMargin + ((linkRect.left - boxRect.left) / boxRect.width) * portUsableW;
-						const yMm = portMargin + ((linkRect.top - boxRect.top) / boxRect.height) * portUsableH;
-						const wMm = (linkRect.width / boxRect.width) * portUsableW;
-						const hMm = Math.max(3.5, (linkRect.height / boxRect.height) * portUsableH);
-
-						doc.setPage(pdfPageNum);
-						doc.link(xMm, yMm, wMm, hMm, { pageNumber: targetPage });
-					}
-				});
-			}
-
-		} finally {
-			window.scrollTo(prevScrollX, prevScrollY);
-			if (stagingContainer.parentNode) {
-				stagingContainer.parentNode.removeChild(stagingContainer);
 			}
 		}
+		for (const src of uniqueImgSrcs) {
+			try {
+				let loadSrc = src;
+				let revoke = false;
+				if (!src.startsWith('data:image/')) {
+					const resp = await fetch(src);
+					if (!resp.ok) continue;
+					const blob = await resp.blob();
+					loadSrc = URL.createObjectURL(blob);
+					revoke = true;
+				}
+				const loaded = await new Promise((resolve) => {
+					const im = new Image();
+					im.crossOrigin = 'anonymous';
+					im.onload = () => {
+						try {
+							const nw = im.naturalWidth || 400;
+							const nh = im.naturalHeight || 220;
+							const c = document.createElement('canvas');
+							c.width = nw;
+							c.height = nh;
+							c.getContext('2d').drawImage(im, 0, 0);
+							const pngUrl = c.toDataURL('image/png');
+							const maxImgW = portUsableW - 6;
+							const maxImgH = 125;
+							let wMm = nw * 0.264583;
+							let hMm = nh * 0.264583;
+							if (wMm > maxImgW) {
+								hMm = hMm * (maxImgW / wMm);
+								wMm = maxImgW;
+							}
+							if (hMm > maxImgH) {
+								wMm = wMm * (maxImgH / hMm);
+								hMm = maxImgH;
+							}
+							resolve({ dataUrl: pngUrl, wMm: Math.max(8, wMm), hMm: Math.max(8, hMm) });
+						} catch (_) {
+							resolve(null);
+						}
+					};
+					im.onerror = () => resolve(null);
+					im.src = loadSrc;
+				});
+				if (revoke) URL.revokeObjectURL(loadSrc);
+				if (loaded) pdfImgCache.set(src, loaded);
+			} catch (_) {}
+		}
+
+		function extractPdfInlineSpans(rootEl) {
+			const spans = [];
+			function walk(node, st, href) {
+				if (node.nodeType === Node.TEXT_NODE) {
+					const txt = pdfSafeText(node.textContent);
+					if (txt) spans.push({ text: txt, ...st, href });
+				} else if (node.nodeType === Node.ELEMENT_NODE) {
+					const tag = node.tagName.toLowerCase();
+					if (tag === 'img') return;
+					if (tag === 'br') {
+						spans.push({ br: true });
+						return;
+					}
+					const next = { ...st };
+					if (tag === 'b' || tag === 'strong') next.bold = true;
+					if (tag === 'i' || tag === 'em') next.italic = true;
+					if (tag === 'u') next.underline = true;
+					if (tag === 'code') next.code = true;
+					if (tag === 'mark' && !next.bgColor) next.bgColor = 'FFFF00';
+					if (node.style) {
+						const fg = cssColorToHex6(node.style.color);
+						if (fg) next.color = fg;
+						const bg = cssColorToHex6(node.style.backgroundColor);
+						if (bg) next.bgColor = bg;
+					}
+					let nextHref = href;
+					if (tag === 'a') {
+						let h = (node.getAttribute('href') || '').trim();
+						if (h && !h.startsWith('#')) {
+							if (h.startsWith('/') && window.location) h = window.location.origin + h;
+							nextHref = h;
+						}
+					}
+					node.childNodes.forEach(ch => walk(ch, next, nextHref));
+				}
+			}
+			walk(rootEl, { bold: false, italic: false, underline: false, code: false, color: '', bgColor: '' }, '');
+			return spans;
+		}
+
+		function parseHtmlToPdfBlocks(htmlStr) {
+			const blocks = [];
+			if (!htmlStr || !htmlStr.trim()) {
+				blocks.push({ type: 'p', spans: [{ text: 'No description provided.', italic: true, color: 'ADB5BD' }] });
+				return blocks;
+			}
+			const tmp = document.createElement('div');
+			tmp.innerHTML = htmlStr;
+			function emitImages(el) {
+				el.querySelectorAll('img').forEach(img => {
+					const src = img.getAttribute('src');
+					if (src && pdfImgCache.has(src)) blocks.push({ type: 'img', img: pdfImgCache.get(src) });
+				});
+			}
+			Array.from(tmp.childNodes).forEach(node => {
+				if (node.nodeType === Node.TEXT_NODE) {
+					const t = pdfSafeText(node.textContent).trim();
+					if (t) blocks.push({ type: 'p', spans: [{ text: t }] });
+				} else if (node.nodeType === Node.ELEMENT_NODE) {
+					const tag = node.tagName.toLowerCase();
+					if (tag === 'img') {
+						const src = node.getAttribute('src');
+						if (src && pdfImgCache.has(src)) blocks.push({ type: 'img', img: pdfImgCache.get(src) });
+					} else if (tag === 'p' || tag === 'div' || tag === 'blockquote') {
+						if (node.classList && node.classList.contains('ql-code-block-container')) {
+							const lines = Array.from(node.querySelectorAll('.ql-code-block')).map(b => pdfSafeText(b.textContent));
+							blocks.push({ type: 'pre', text: lines.join('\n') || pdfSafeText(node.textContent) });
+						} else {
+							const spans = extractPdfInlineSpans(node);
+							if (spans.length > 0) blocks.push({ type: 'p', spans });
+							emitImages(node);
+						}
+					} else if (tag === 'ul' || tag === 'ol') {
+						let ord = 1;
+						Array.from(node.querySelectorAll('li')).forEach(li => {
+							const dl = li.getAttribute('data-list');
+							let prefix = '* ';
+							if (dl === 'checked') prefix = '[x] ';
+							else if (dl === 'unchecked') prefix = '[ ] ';
+							else if (dl === 'ordered' || (tag === 'ol' && !dl)) prefix = `${ord++}. `;
+							const spans = extractPdfInlineSpans(li);
+							blocks.push({ type: 'li', prefix, spans });
+							emitImages(li);
+						});
+					} else if (/^h[1-6]$/.test(tag)) {
+						const lvl = parseInt(tag[1], 10) || 3;
+						const spans = extractPdfInlineSpans(node);
+						if (spans.length > 0) blocks.push({ type: 'h', level: lvl, spans });
+					} else if (tag === 'pre' || tag === 'code') {
+						blocks.push({ type: 'pre', text: pdfSafeText(node.textContent) });
+					} else {
+						const spans = extractPdfInlineSpans(node);
+						if (spans.length > 0) blocks.push({ type: 'p', spans });
+						emitImages(node);
+					}
+				}
+			});
+			if (blocks.length === 0) {
+				blocks.push({ type: 'p', spans: [{ text: pdfSafeText(tmp.textContent).trim() || 'No description provided.' }] });
+			}
+			return blocks;
+		}
+
+		function setDocFont(style, fontSizePt) {
+			const family = style.code ? 'courier' : 'helvetica';
+			const weight = style.bold && style.italic ? 'bolditalic' : (style.bold ? 'bold' : (style.italic ? 'italic' : 'normal'));
+			doc.setFont(family, weight);
+			doc.setFontSize(fontSizePt);
+		}
+
+		function layoutAndDrawSpans(spans, startX, startY, maxW, fontSizePt, lineH, defaultColorHex, dryRun) {
+			const spaceWCache = {};
+			function getSpaceW(st) {
+				const k = `${st.code ? 'c' : 'h'}_${st.bold ? 1 : 0}_${st.italic ? 1 : 0}_${fontSizePt}`;
+				if (spaceWCache[k] === undefined) {
+					setDocFont(st, fontSizePt);
+					spaceWCache[k] = doc.getTextWidth(' ');
+				}
+				return spaceWCache[k];
+			}
+
+			const lines = [[]];
+			let lineWidth = 0;
+
+			spans.forEach(sp => {
+				if (sp.br) {
+					lines.push([]);
+					lineWidth = 0;
+					return;
+				}
+				setDocFont(sp, fontSizePt);
+				const tokens = String(sp.text || '').match(/\S+|\s+/g) || [];
+				tokens.forEach(tok => {
+					const isWs = /^\s+$/.test(tok);
+					const tokW = isWs ? getSpaceW(sp) : doc.getTextWidth(tok);
+					if (!isWs && lineWidth > 0 && lineWidth + tokW > maxW) {
+						lines.push([]);
+						lineWidth = 0;
+					}
+					if (isWs && lineWidth === 0) return;
+					const curLine = lines[lines.length - 1];
+					const prevSeg = curLine[curLine.length - 1];
+					if (prevSeg && prevSeg.bold === sp.bold && prevSeg.italic === sp.italic && prevSeg.underline === sp.underline
+						&& prevSeg.code === sp.code && prevSeg.color === sp.color && prevSeg.bgColor === sp.bgColor
+						&& prevSeg.href === sp.href && prevSeg.targetPage === sp.targetPage) {
+						prevSeg.text += isWs ? ' ' : tok;
+						prevSeg.w += tokW;
+					} else {
+						curLine.push({ ...sp, text: isWs ? ' ' : tok, w: tokW });
+					}
+					lineWidth += tokW;
+				});
+			});
+
+			if (!dryRun) {
+				const fontMm = fontSizePt * 0.352778;
+				lines.forEach((lineSegs, li) => {
+					let curX = startX;
+					const y = startY + li * lineH;
+					lineSegs.forEach(seg => {
+						setDocFont(seg, fontSizePt);
+						if (seg.bgColor) {
+							const [br, bg, bb] = hexToRgb(seg.bgColor);
+							doc.setFillColor(br, bg, bb);
+							doc.rect(curX, y - fontMm * 0.85, seg.w, lineH * 0.88, 'F');
+						}
+						const fgHex = seg.color || (seg.href || seg.targetPage ? '0563C1' : (defaultColorHex || '343A40'));
+						const [fr, fg, fb] = hexToRgb(fgHex);
+						doc.setTextColor(fr, fg, fb);
+						doc.text(seg.text, curX, y);
+						if (seg.underline || seg.href) {
+							doc.setDrawColor(fr, fg, fb);
+							doc.setLineWidth(0.2);
+							doc.line(curX, y + 0.65, curX + seg.w, y + 0.65);
+						}
+						if (seg.href) {
+							doc.link(curX, y - fontMm * 0.85, seg.w, lineH, { url: seg.href });
+						}
+						if (seg.targetPage) {
+							doc.link(curX, y - fontMm * 0.85, seg.w, lineH, { pageNumber: seg.targetPage });
+						}
+						curX += seg.w;
+					});
+				});
+			}
+
+			return lines.length * lineH;
+		}
+
+		function runPortraitPass(dryRun, targetPageMap) {
+			let curY = contentTopY;
+			let relPageCount = 0;
+			const relStreamPages = new Map();
+			const relCardPages = new Map();
+
+			function beginPortraitPage(sectionLabel, absPageNum) {
+				relPageCount++;
+				if (!dryRun) {
+					doc.addPage(paperSize, 'portrait');
+					doc.setFont('helvetica', 'normal');
+					doc.setFontSize(8.5);
+					doc.setTextColor(134, 142, 150);
+					doc.text(pdfSafeText(`${boardTitle} - ${sectionLabel}`), portMargin, headerY);
+					const pTxt = `Page ${absPageNum}`;
+					doc.text(pTxt, portW - portMargin - doc.getTextWidth(pTxt), headerY);
+					doc.setDrawColor(222, 226, 230);
+					doc.setLineWidth(0.25);
+					doc.line(portMargin, headerY + 2, portW - portMargin, headerY + 2);
+				}
+				curY = contentTopY;
+			}
+
+			// --- A. TABLE OF CONTENTS ---
+			beginPortraitPage('Table of Contents', 2);
+			if (!dryRun) {
+				doc.setFont('helvetica', 'bold');
+				doc.setFontSize(16);
+				doc.setTextColor(33, 37, 41);
+				doc.text(pdfSafeText(boardTitle), portMargin, curY + 2);
+				curY += 7;
+				doc.setFont('helvetica', 'normal');
+				doc.setFontSize(9.5);
+				doc.setTextColor(108, 117, 125);
+				doc.text(pdfSafeText(`Detailed Scheduled Cards Report  |  Generated: ${exportDate}`), portMargin, curY);
+				curY += 6;
+				doc.setFont('helvetica', 'bold');
+				doc.setFontSize(12);
+				doc.setTextColor(52, 58, 64);
+				doc.text('Table of Contents', portMargin, curY + 2);
+				curY += 7;
+			} else {
+				curY += 20;
+			}
+
+			for (const group of reportData.streamsWithCards) {
+				if (!group.cards || group.cards.length === 0) continue;
+				const stream = group.stream;
+				if (curY + 12 > contentBottomY) {
+					beginPortraitPage('Table of Contents (Cont.)', 1 + relPageCount + 1);
+				}
+				const wsTarget = targetPageMap ? targetPageMap.get(`ws-${stream.id}`) : null;
+				const wsTitle = pdfSafeText(`Workstream: ${stream.title} (${group.cards.length} cards)`);
+				if (!dryRun) {
+					const [sr, sg, sb] = hexToRgb(stream.color || '#007bff');
+					doc.setFillColor(248, 249, 250);
+					doc.setDrawColor(222, 226, 230);
+					doc.rect(portMargin, curY - 3.5, portUsableW, 6.5, 'FD');
+					doc.setFillColor(sr, sg, sb);
+					doc.rect(portMargin, curY - 3.5, 1.5, 6.5, 'F');
+				}
+				layoutAndDrawSpans(
+					[{ text: wsTitle, bold: true, color: '212529', targetPage: wsTarget }],
+					portMargin + 3.5,
+					curY + 1,
+					portUsableW - 6,
+					10,
+					4.5,
+					'212529',
+					dryRun
+				);
+				curY += 7;
+
+				for (const card of group.cards) {
+					if (curY + 5 > contentBottomY) {
+						beginPortraitPage('Table of Contents (Cont.)', 1 + relPageCount + 1);
+					}
+					const cTarget = targetPageMap ? targetPageMap.get(`card-${card.id}`) : null;
+					const cLabel = pdfSafeText(`${card.title} (#${card.id}) - ${card.start_date} to ${card.deadline} (${card.progress}%)`);
+					const h = layoutAndDrawSpans(
+						[{ text: cLabel, color: '0563C1', underline: true, targetPage: cTarget }],
+						portMargin + 6,
+						curY,
+						portUsableW - 8,
+						8.5,
+						4.2,
+						'0563C1',
+						dryRun
+					);
+					curY += h + 0.8;
+				}
+				curY += 2;
+			}
+			const tocPagesCount = relPageCount;
+
+			// --- B. DETAILED CARDS ---
+			const cardSectionStartPage = relPageCount;
+			beginPortraitPage('Scheduled Cards Report', 1 + relPageCount + 1);
+
+			function ensureSpace(neededMm, sectionTitle) {
+				if (curY + neededMm > contentBottomY) {
+					beginPortraitPage(sectionTitle || 'Scheduled Cards Report', 1 + relPageCount + 1);
+					return true;
+				}
+				return false;
+			}
+
+			for (const group of reportData.streamsWithCards) {
+				if (!group.cards || group.cards.length === 0) continue;
+				const stream = group.stream;
+				ensureSpace(18, 'Scheduled Cards Report');
+				relStreamPages.set(String(stream.id), relPageCount - cardSectionStartPage - 1);
+
+				if (!dryRun) {
+					const [sr, sg, sb] = hexToRgb(stream.color || '#007bff');
+					doc.setFillColor(250, 246, 237);
+					doc.setDrawColor(216, 206, 186);
+					doc.roundedRect(portMargin, curY - 3.5, portUsableW, 9, 1.2, 1.2, 'FD');
+					doc.setFillColor(sr, sg, sb);
+					doc.rect(portMargin, curY - 3.5, 1.8, 9, 'F');
+					doc.setFont('helvetica', 'bold');
+					doc.setFontSize(11.5);
+					doc.setTextColor(52, 58, 64);
+					doc.text(pdfSafeText(`${stream.title} (${group.cards.length} card${group.cards.length === 1 ? '' : 's'})`), portMargin + 4, curY + 2.5);
+				}
+				curY += 10;
+
+				for (const card of group.cards) {
+					ensureSpace(42, 'Scheduled Cards Report');
+					relCardPages.set(String(card.id), relPageCount - cardSectionStartPage - 1);
+
+					const titleH = layoutAndDrawSpans(
+						[{ text: pdfSafeText(card.title), bold: true }],
+						portMargin + 2,
+						curY + 1,
+						portUsableW - 24,
+						11,
+						5,
+						'212529',
+						dryRun
+					);
+					if (!dryRun) {
+						doc.setDrawColor(222, 226, 230);
+						doc.setLineWidth(0.3);
+						doc.line(portMargin, curY - 3, portW - portMargin, curY - 3);
+						doc.setFont('courier', 'bold');
+						doc.setFontSize(8.5);
+						doc.setTextColor(73, 80, 87);
+						const idTxt = `#${card.id}`;
+						doc.text(idTxt, portW - portMargin - doc.getTextWidth(idTxt) - 2, curY + 1);
+					}
+					curY += Math.max(5.5, titleH) + 1;
+
+					if (card.resolvedTags && card.resolvedTags.length > 0) {
+						let tx = portMargin + 2;
+						card.resolvedTags.forEach(tag => {
+							const tName = pdfSafeText(tag.name);
+							doc.setFont('helvetica', 'bold');
+							doc.setFontSize(7.5);
+							const tw = doc.getTextWidth(tName) + 4;
+							if (tx + tw > portW - portMargin) {
+								tx = portMargin + 2;
+								curY += 5;
+							}
+							if (!dryRun) {
+								const [tr, tg, tb] = hexToRgb(tag.color);
+								doc.setFillColor(tr, tg, tb);
+								doc.roundedRect(tx, curY - 3, tw, 4.2, 1, 1, 'F');
+								doc.setTextColor(255, 255, 255);
+								doc.text(tName, tx + 2, curY);
+							}
+							tx += tw + 1.5;
+						});
+						curY += 5.5;
+					}
+
+					const dependsSpans = [];
+					(card.depends_on || []).forEach((id, idx) => {
+						if (idx > 0) dependsSpans.push({ text: ', ' });
+						const t = reportData.cardMap.get(id);
+						const lbl = pdfSafeText(t ? `${t.title} (#${id})` : `#${id}`);
+						const tPage = targetPageMap ? targetPageMap.get(`card-${id}`) : null;
+						dependsSpans.push(tPage ? { text: lbl, color: '0563C1', underline: true, targetPage: tPage } : { text: lbl });
+					});
+					const depOnSpans = dependsSpans.length > 0 ? dependsSpans : [{ text: 'None', color: 'ADB5BD' }];
+
+					const blocksSpans = [];
+					(card.dependents || []).forEach((dep, idx) => {
+						if (idx > 0) blocksSpans.push({ text: ', ' });
+						const lbl = pdfSafeText(`${dep.title} (#${dep.id})`);
+						const tPage = targetPageMap ? targetPageMap.get(`card-${dep.id}`) : null;
+						blocksSpans.push(tPage ? { text: lbl, color: '0563C1', underline: true, targetPage: tPage } : { text: lbl });
+					});
+					const depBySpans = blocksSpans.length > 0 ? blocksSpans : [{ text: 'None', color: 'ADB5BD' }];
+
+					const atts = extractCardAttachments(card);
+					const attText = atts.length > 0 ? pdfSafeText(atts.join(', ')) : 'None';
+
+					const metaBoxStartY = curY;
+					const progColor = getProgressColor(card.progress);
+					if (!dryRun) {
+						doc.setFont('helvetica', 'bold');
+						doc.setFontSize(8);
+						doc.setTextColor(73, 80, 87);
+						doc.text(`Progress: ${card.progress}%`, portMargin + 3, curY + 2.5);
+						const barX = portMargin + 30;
+						const barW = portUsableW - 34;
+						doc.setFillColor(222, 226, 230);
+						doc.roundedRect(barX, curY, barW, 2.8, 1, 1, 'F');
+						const [pr, pg, pb] = hexToRgb(progColor);
+						doc.setFillColor(pr, pg, pb);
+						const fillW = Math.max(0, Math.min(barW, barW * (Number(card.progress || 0) / 100)));
+						if (fillW > 0) doc.roundedRect(barX, curY, fillW, 2.8, 1, 1, 'F');
+					}
+					curY += 5.5;
+
+					const metaInfo = `Start: ${card.start_date}   |   Deadline: ${card.deadline}   |   Duration: ${card.duration || '0d'}   |   List: ${card.listName || 'Backlog'}`;
+					curY += layoutAndDrawSpans([{ text: pdfSafeText(metaInfo), color: '495057' }], portMargin + 3, curY, portUsableW - 6, 8, 3.8, '495057', dryRun);
+					curY += layoutAndDrawSpans([{ text: 'Prerequisites: ', bold: true }, ...depOnSpans], portMargin + 3, curY, portUsableW - 6, 8, 3.8, '495057', dryRun);
+					curY += layoutAndDrawSpans([{ text: 'Dependents: ', bold: true }, ...depBySpans], portMargin + 3, curY, portUsableW - 6, 8, 3.8, '495057', dryRun);
+					curY += layoutAndDrawSpans([{ text: 'Attachments: ', bold: true }, { text: attText, color: atts.length > 0 ? '0563C1' : 'ADB5BD' }], portMargin + 3, curY, portUsableW - 6, 8, 3.8, '495057', dryRun);
+					if (!dryRun) {
+						doc.setDrawColor(222, 226, 230);
+						doc.setLineWidth(0.25);
+						doc.rect(portMargin, metaBoxStartY - 1.5, portUsableW, curY - metaBoxStartY + 0.5, 'S');
+					}
+					curY += 4;
+
+					ensureSpace(10, 'Scheduled Cards Report');
+					if (!dryRun) {
+						doc.setFont('helvetica', 'bold');
+						doc.setFontSize(8);
+						doc.setTextColor(108, 117, 125);
+						doc.text('DESCRIPTION:', portMargin + 1, curY);
+					}
+					curY += 4.5;
+
+					const descBlocks = parseHtmlToPdfBlocks(card.html || card.content || '');
+					for (const blk of descBlocks) {
+						if (blk.type === 'img') {
+							ensureSpace(blk.img.hMm + 4, 'Scheduled Cards Report');
+							if (!dryRun) {
+								doc.addImage(blk.img.dataUrl, 'PNG', portMargin + 2, curY, blk.img.wMm, blk.img.hMm, undefined, 'FAST');
+							}
+							curY += blk.img.hMm + 3;
+						} else if (blk.type === 'h') {
+							const fSize = blk.level === 1 ? 11.5 : (blk.level === 2 ? 10.5 : 9.5);
+							const lh = blk.level === 1 ? 5.2 : 4.5;
+							const hNeed = layoutAndDrawSpans(blk.spans, portMargin + 1, curY, portUsableW - 2, fSize, lh, '212529', true);
+							ensureSpace(hNeed + 2, 'Scheduled Cards Report');
+							curY += layoutAndDrawSpans(blk.spans.map(s => ({ ...s, bold: true })), portMargin + 1, curY, portUsableW - 2, fSize, lh, '212529', dryRun) + 1.2;
+						} else if (blk.type === 'li') {
+							const liSpans = [{ text: blk.prefix, bold: true }, ...blk.spans];
+							const hNeed = layoutAndDrawSpans(liSpans, portMargin + 4, curY, portUsableW - 6, 9, 4.2, '343A40', true);
+							ensureSpace(hNeed + 1, 'Scheduled Cards Report');
+							curY += layoutAndDrawSpans(liSpans, portMargin + 4, curY, portUsableW - 6, 9, 4.2, '343A40', dryRun) + 0.8;
+						} else if (blk.type === 'pre') {
+							const codeSpans = [{ text: blk.text || '', code: true, color: '212529' }];
+							const hNeed = layoutAndDrawSpans(codeSpans, portMargin + 4, curY, portUsableW - 8, 8, 3.8, '212529', true);
+							ensureSpace(Math.min(hNeed + 3, 40), 'Scheduled Cards Report');
+							if (!dryRun) {
+								doc.setFillColor(241, 243, 245);
+								doc.rect(portMargin + 2, curY - 3, portUsableW - 4, Math.min(hNeed + 2, contentBottomY - curY), 'F');
+							}
+							curY += layoutAndDrawSpans(codeSpans, portMargin + 4, curY, portUsableW - 8, 8, 3.8, '212529', dryRun) + 2;
+						} else {
+							const hNeed = layoutAndDrawSpans(blk.spans, portMargin + 1, curY, portUsableW - 2, 9, 4.2, '343A40', true);
+							ensureSpace(Math.min(hNeed + 1, 30), 'Scheduled Cards Report');
+							curY += layoutAndDrawSpans(blk.spans, portMargin + 1, curY, portUsableW - 2, 9, 4.2, '343A40', dryRun) + 1.2;
+						}
+					}
+					curY += 5;
+				}
+			}
+
+			return { tocPagesCount, relStreamPages, relCardPages };
+		}
+
+		if (statusEl) statusEl.innerText = '⏳ Paginating PDF report...';
+		const pass1 = runPortraitPass(true, null);
+		const targetPageMap = new Map();
+		pass1.relStreamPages.forEach((rel, sid) => {
+			targetPageMap.set(`ws-${sid}`, 1 + pass1.tocPagesCount + rel + 1);
+		});
+		pass1.relCardPages.forEach((rel, cid) => {
+			targetPageMap.set(`card-${cid}`, 1 + pass1.tocPagesCount + rel + 1);
+		});
+
+		if (statusEl) statusEl.innerText = '⏳ Rendering selectable PDF pages...';
+		runPortraitPass(false, targetPageMap);
 	}
 
 	// Trigger PDF download
@@ -1111,8 +1332,8 @@ async function generateRoadmapDocx(options, visualData, reportData) {
 		);
 
 		// 2. Scheduled Cards Breakdown Sections
-		reportData.streamsWithCards.forEach(group => {
-			if (!group.cards || group.cards.length === 0) return;
+		for (const group of reportData.streamsWithCards) {
+			if (!group.cards || group.cards.length === 0) continue;
 			const stream = group.stream;
 			const cleanStreamColor = (stream.color || "007BFF").replace('#', '').toUpperCase();
 
@@ -1138,7 +1359,7 @@ async function generateRoadmapDocx(options, visualData, reportData) {
 			);
 
 			// Each Card in Workstream
-			group.cards.forEach(card => {
+			for (const card of group.cards) {
 				// Heading 2: Card Title + ID with Bookmark target
 				portraitChildren.push(
 					new docx.Paragraph({
@@ -1327,7 +1548,7 @@ async function generateRoadmapDocx(options, visualData, reportData) {
 					})
 				);
 
-				const contentParagraphs = parseHtmlToDocxParagraphs(card.html || card.content, docx);
+				const contentParagraphs = await parseHtmlToDocxParagraphs(card.html || card.content, docx);
 				contentParagraphs.forEach(p => portraitChildren.push(p));
 
 				// Subtle divider between cards
@@ -1338,8 +1559,8 @@ async function generateRoadmapDocx(options, visualData, reportData) {
 						spacing: { before: 120, after: 120 }
 					})
 				);
-			});
-		});
+			}
+		}
 
 		sections.push({
 			properties: {
@@ -1368,10 +1589,47 @@ async function generateRoadmapDocx(options, visualData, reportData) {
 	downloadBlobFile(blob, `${safeName}_Roadmap_${suffix}.docx`);
 }
 
+async function loadImageForDocx(src, maxW = 580, maxH = 500) {
+	if (!src) return null;
+	try {
+		let bytes;
+		let imgSrc = src;
+		if (src.startsWith('data:image/')) {
+			bytes = dataUrlToUint8Array(src);
+		} else {
+			const resp = await fetch(src);
+			if (!resp.ok) return null;
+			const buf = await resp.arrayBuffer();
+			bytes = new Uint8Array(buf);
+			imgSrc = URL.createObjectURL(new Blob([bytes]));
+		}
+		const dims = await new Promise((resolve) => {
+			const img = new Image();
+			img.onload = () => resolve({ w: img.naturalWidth || 480, h: img.naturalHeight || 270 });
+			img.onerror = () => resolve({ w: 480, h: 270 });
+			img.src = imgSrc;
+		});
+		if (imgSrc !== src) URL.revokeObjectURL(imgSrc);
+		let w = dims.w;
+		let h = dims.h;
+		if (w > maxW) {
+			h = Math.round(h * (maxW / w));
+			w = maxW;
+		}
+		if (h > maxH) {
+			w = Math.round(w * (maxH / h));
+			h = maxH;
+		}
+		return { bytes, width: Math.max(20, w), height: Math.max(20, h) };
+	} catch (_) {
+		return null;
+	}
+}
+
 /**
- * Convert HTML or raw text into structured docx Paragraphs
+ * Convert HTML or raw text into structured docx Paragraphs (including embedded images)
  */
-function parseHtmlToDocxParagraphs(htmlString, docx) {
+async function parseHtmlToDocxParagraphs(htmlString, docx) {
 	if (!htmlString || htmlString.trim() === '') {
 		return [new docx.Paragraph({ text: "No description provided.", italics: true, color: "ADB5BD" })];
 	}
@@ -1380,8 +1638,26 @@ function parseHtmlToDocxParagraphs(htmlString, docx) {
 	const tempDiv = document.createElement('div');
 	tempDiv.innerHTML = htmlString;
 
-	// Traverse top-level elements
-	tempDiv.childNodes.forEach(node => {
+	async function appendImagesFromElement(el) {
+		const imgs = Array.from(el.querySelectorAll('img'));
+		for (const img of imgs) {
+			const src = img.getAttribute('src');
+			const loaded = await loadImageForDocx(src);
+			if (loaded) {
+				paragraphs.push(new docx.Paragraph({
+					children: [
+						new docx.ImageRun({
+							data: loaded.bytes,
+							transformation: { width: loaded.width, height: loaded.height }
+						})
+					],
+					spacing: { before: 80, after: 80 }
+				}));
+			}
+		}
+	}
+
+	for (const node of Array.from(tempDiv.childNodes)) {
 		if (node.nodeType === Node.TEXT_NODE) {
 			const txt = node.textContent.trim();
 			if (txt) {
@@ -1389,8 +1665,21 @@ function parseHtmlToDocxParagraphs(htmlString, docx) {
 			}
 		} else if (node.nodeType === Node.ELEMENT_NODE) {
 			const tag = node.tagName.toLowerCase();
-			
-			if (tag === 'p' || tag === 'div' || tag === 'blockquote') {
+
+			if (tag === 'img') {
+				const loaded = await loadImageForDocx(node.getAttribute('src'));
+				if (loaded) {
+					paragraphs.push(new docx.Paragraph({
+						children: [
+							new docx.ImageRun({
+								data: loaded.bytes,
+								transformation: { width: loaded.width, height: loaded.height }
+							})
+						],
+						spacing: { before: 80, after: 80 }
+					}));
+				}
+			} else if (tag === 'p' || tag === 'div' || tag === 'blockquote') {
 				const runs = extractTextRunsFromNode(node, docx);
 				if (runs.length > 0) {
 					paragraphs.push(new docx.Paragraph({
@@ -1398,23 +1687,29 @@ function parseHtmlToDocxParagraphs(htmlString, docx) {
 						spacing: { after: 80 }
 					}));
 				}
+				await appendImagesFromElement(node);
 			} else if (tag === 'ul' || tag === 'ol') {
-				node.querySelectorAll('li').forEach(li => {
+				for (const li of Array.from(node.querySelectorAll('li'))) {
 					const runs = extractTextRunsFromNode(li, docx);
-					paragraphs.push(new docx.Paragraph({
-						children: runs,
-						bullet: { level: 0 },
-						spacing: { after: 40 }
-					}));
-				});
+					if (runs.length > 0) {
+						paragraphs.push(new docx.Paragraph({
+							children: runs,
+							bullet: { level: 0 },
+							spacing: { after: 40 }
+						}));
+					}
+					await appendImagesFromElement(li);
+				}
 			} else if (tag.startsWith('h')) {
 				const lvl = parseInt(tag[1]) || 3;
 				const runs = extractTextRunsFromNode(node, docx);
-				paragraphs.push(new docx.Paragraph({
-					children: runs,
-					heading: lvl === 1 ? docx.HeadingLevel.HEADING_2 : (lvl === 2 ? docx.HeadingLevel.HEADING_3 : docx.HeadingLevel.HEADING_4),
-					spacing: { before: 120, after: 60 }
-				}));
+				if (runs.length > 0) {
+					paragraphs.push(new docx.Paragraph({
+						children: runs,
+						heading: lvl === 1 ? docx.HeadingLevel.HEADING_2 : (lvl === 2 ? docx.HeadingLevel.HEADING_3 : docx.HeadingLevel.HEADING_4),
+						spacing: { before: 120, after: 60 }
+					}));
+				}
 			} else if (tag === 'pre' || tag === 'code') {
 				paragraphs.push(new docx.Paragraph({
 					children: [new docx.TextRun({ text: node.textContent, font: "Courier New", size: 18 })],
@@ -1425,9 +1720,10 @@ function parseHtmlToDocxParagraphs(htmlString, docx) {
 				if (runs.length > 0) {
 					paragraphs.push(new docx.Paragraph({ children: runs }));
 				}
+				await appendImagesFromElement(node);
 			}
 		}
-	});
+	}
 
 	if (paragraphs.length === 0) {
 		paragraphs.push(new docx.Paragraph({ text: tempDiv.textContent.trim() || "No description provided." }));
@@ -1436,39 +1732,103 @@ function parseHtmlToDocxParagraphs(htmlString, docx) {
 	return paragraphs;
 }
 
+function cssColorToHex6(cssColor) {
+	if (!cssColor) return '';
+	const raw = String(cssColor).trim().toLowerCase();
+	if (!raw || raw === 'transparent' || raw === 'inherit' || raw === 'initial') return '';
+	if (/^[0-9a-f]{6}$/i.test(raw)) return raw.toUpperCase();
+	if (/^[0-9a-f]{3}$/i.test(raw)) return raw.split('').map(c => c + c).join('').toUpperCase();
+	if (raw.startsWith('#')) {
+		let h = raw.slice(1);
+		if (h.length === 3) h = h.split('').map(c => c + c).join('');
+		return /^[0-9a-f]{6}$/i.test(h) ? h.toUpperCase() : '';
+	}
+	const rgb = raw.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
+	if (rgb) {
+		const hex = [rgb[1], rgb[2], rgb[3]].map(n => Math.max(0, Math.min(255, parseInt(n, 10))).toString(16).padStart(2, '0')).join('');
+		return hex.toUpperCase();
+	}
+	const named = { yellow: 'FFFF00', red: 'FF0000', blue: '0000FF', green: '008000', orange: 'FFA500', purple: '800080', black: '000000', white: 'FFFFFF', gray: '808080', grey: '808080', cyan: '00FFFF', magenta: 'FF00FF', lime: '00FF00' };
+	return named[raw] || '';
+}
+
 /**
- * Extract inline TextRuns with bold, italic, code formatting
+ * Extract inline TextRuns & ExternalHyperlinks with bold, italic, underline, code, color, and highlight formatting
  */
 function extractTextRunsFromNode(element, docx) {
 	const runs = [];
 
-	function traverse(node, currentStyle) {
+	function buildTextRun(text, style, isLink) {
+		const opts = {
+			text: text,
+			bold: style.bold,
+			italics: style.italic,
+			underline: (style.underline || isLink) ? {} : undefined,
+			font: style.code ? "Courier New" : undefined,
+			color: style.color || (isLink ? "0563C1" : undefined),
+			size: 20 // 10pt
+		};
+		if (style.bgColor) {
+			opts.shading = {
+				type: docx.ShadingType ? docx.ShadingType.CLEAR : "clear",
+				fill: style.bgColor
+			};
+		}
+		return new docx.TextRun(opts);
+	}
+
+	function traverse(node, currentStyle, linkHref) {
 		if (node.nodeType === Node.TEXT_NODE) {
 			const text = node.textContent;
 			if (text) {
-				runs.push(new docx.TextRun({
-					text: text,
-					bold: currentStyle.bold,
-					italics: currentStyle.italic,
-					underline: currentStyle.underline ? {} : undefined,
-					font: currentStyle.code ? "Courier New" : undefined,
-					size: 20 // 10pt
-				}));
+				const tr = buildTextRun(text, currentStyle, Boolean(linkHref));
+				if (linkHref && docx.ExternalHyperlink) {
+					runs.push(new docx.ExternalHyperlink({
+						children: [tr],
+						link: linkHref
+					}));
+				} else {
+					runs.push(tr);
+				}
 			}
 		} else if (node.nodeType === Node.ELEMENT_NODE) {
 			const tag = node.tagName.toLowerCase();
+			if (tag === 'img') return;
+			if (tag === 'br') {
+				runs.push(new docx.TextRun({ break: 1 }));
+				return;
+			}
 			const newStyle = { ...currentStyle };
 
 			if (tag === 'b' || tag === 'strong') newStyle.bold = true;
 			if (tag === 'i' || tag === 'em') newStyle.italic = true;
 			if (tag === 'u') newStyle.underline = true;
 			if (tag === 'code') newStyle.code = true;
+			if (tag === 'mark' && !newStyle.bgColor) newStyle.bgColor = 'FFFF00';
 
-			node.childNodes.forEach(child => traverse(child, newStyle));
+			if (node.style) {
+				const fg = cssColorToHex6(node.style.color);
+				if (fg) newStyle.color = fg;
+				const bg = cssColorToHex6(node.style.backgroundColor);
+				if (bg) newStyle.bgColor = bg;
+			}
+
+			let nextHref = linkHref;
+			if (tag === 'a') {
+				let href = (node.getAttribute('href') || '').trim();
+				if (href && !href.startsWith('#')) {
+					if (href.startsWith('/') && typeof window !== 'undefined' && window.location) {
+						href = window.location.origin + href;
+					}
+					nextHref = href;
+				}
+			}
+
+			node.childNodes.forEach(child => traverse(child, newStyle, nextHref));
 		}
 	}
 
-	traverse(element, { bold: false, italic: false, underline: false, code: false });
+	traverse(element, { bold: false, italic: false, underline: false, code: false, color: '', bgColor: '' }, '');
 	return runs;
 }
 
