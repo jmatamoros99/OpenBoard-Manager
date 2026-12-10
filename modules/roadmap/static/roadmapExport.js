@@ -247,7 +247,7 @@ async function executeRoadmapExport() {
 			if (statusEl) statusEl.innerText = `⏳ Exporting ${ppi} ppi PNG image...`;
 			const boardTitle = (window.APP_CONFIG && window.APP_CONFIG.boardName) ? window.APP_CONFIG.boardName : 'OpenBoard';
 			const safeName = boardTitle.replace(/[^a-zA-Z0-9_\-]/g, '_');
-			const bytes = dataUrlToUint8Array(visualData.dataUrl);
+			const bytes = stampPngDpi(dataUrlToUint8Array(visualData.dataUrl), ppi);
 			downloadBlobFile(new Blob([bytes], { type: 'image/png' }), `${safeName}_Roadmap_Visual_${ppi}ppi.png`);
 		} else if (format === 'pdf') {
 			if (statusEl) statusEl.innerText = '⏳ Building PDF document...';
@@ -1957,6 +1957,36 @@ function dataUrlToUint8Array(dataUrl) {
 		bytes[i] = binary.charCodeAt(i);
 	}
 	return bytes;
+}
+
+function crc32PngBytes(bytes) {
+	let crc = 0xFFFFFFFF;
+	for (let i = 0; i < bytes.length; i++) {
+		crc ^= bytes[i];
+		for (let j = 0; j < 8; j++) {
+			crc = (crc >>> 1) ^ (crc & 1 ? 0xEDB88320 : 0);
+		}
+	}
+	return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+
+function stampPngDpi(bytes, ppi) {
+	if (!bytes || bytes.length < 33 || bytes[0] !== 0x89 || bytes[1] !== 0x50 || !ppi) return bytes;
+	const ppm = Math.round(Number(ppi) / 0.0254);
+	const phys = new Uint8Array(21);
+	const dv = new DataView(phys.buffer);
+	dv.setUint32(0, 9);
+	phys[4] = 0x70; phys[5] = 0x48; phys[6] = 0x59; phys[7] = 0x73; // 'pHYs'
+	dv.setUint32(8, ppm);
+	dv.setUint32(12, ppm);
+	phys[16] = 1; // meter
+	dv.setUint32(17, crc32PngBytes(phys.subarray(4, 17)));
+
+	const out = new Uint8Array(bytes.length + phys.length);
+	out.set(bytes.subarray(0, 33), 0);
+	out.set(phys, 33);
+	out.set(bytes.subarray(33), 33 + phys.length);
+	return out;
 }
 
 /**
