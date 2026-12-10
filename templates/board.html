@@ -1664,6 +1664,9 @@
 				</div>
 				{% endif %}
 			{% endif %}
+			<button type="button" id="btnBoardExport" class="list-btn header-btn" onclick="if (typeof openCanvasExportModal === 'function') openCanvasExportModal();" title="Export Board">
+				📥 <span class="btn-text">Export</span>
+			</button>
 			<script>
 				function closeHeaderDropdowns() {
 					document.querySelectorAll('.header-dropdown-menu.open').forEach(m => m.classList.remove('open'));
@@ -2764,6 +2767,8 @@
 			});
 		})();
 	</script>
+
+	<script src="/static/js/canvasExport.js?v=2.7"></script>
 
 	<!-- Dynamic Slot: Injected Module Modals -->
 	{% if module_ui and module_ui.modals %}
