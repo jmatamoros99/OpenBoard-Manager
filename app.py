@@ -1774,13 +1774,19 @@ def _resolve_tag_board_root(board_dir):
     norm = str(board_dir or '').strip().replace('\\', '/').strip('/')
     if not norm:
         return None, None
-    root_name = os.path.basename(norm.split('/')[0])
+    parts = [p for p in norm.split('/') if p and p != '.']
+    root_name = os.path.basename(parts[0]) if parts else ''
     if not root_name:
         return None, None
-    board_path = os.path.abspath(os.path.join(BASE_DIR, root_name))
     base_abs = os.path.abspath(BASE_DIR)
+    board_path = os.path.abspath(os.path.join(BASE_DIR, root_name))
     if os.path.commonpath([base_abs]) != os.path.commonpath([base_abs, board_path]) or not os.path.isdir(board_path):
         return None, None
+    # Allow sub-boards (e.g. <board>/.decision_log) to use their own custom_tags.json if present
+    if len(parts) > 1:
+        sub_path = os.path.abspath(os.path.join(board_path, os.path.basename(parts[1])))
+        if os.path.commonpath([board_path]) == os.path.commonpath([board_path, sub_path]) and os.path.exists(os.path.join(sub_path, 'custom_tags.json')):
+            return f"{root_name}/{os.path.basename(parts[1])}", sub_path
     return root_name, board_path
 
 

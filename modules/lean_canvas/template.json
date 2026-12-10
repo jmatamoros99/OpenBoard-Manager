@@ -5,20 +5,20 @@
     "methodology": "generic",
     "palette": {
       "colors": [
-        "#cbcbf4ff",
-        "#ec4899ff"
+        "#cbcbf426",
+        "#cbcbf454"
       ],
-      "gradient": "radial-gradient(at 69% 42%, #cbcbf4ff 0%, transparent 80%), radial-gradient(at 80% 25%, #ec4899ff 0%, transparent 80%), linear-gradient(0deg, #cbcbf4ff, #cbcbf4ff)",
+      "gradient": "radial-gradient(at 69% 42%, #cbcbf426 0%, transparent 80%), radial-gradient(at 80% 25%, #cbcbf454 0%, transparent 80%), linear-gradient(0deg, #cbcbf426, #cbcbf426)",
       "palette_name": "Mesh 01.scss"
     },
     "settings": {
       "auto_stack_dependencies": false,
       "canvas_2d_enabled": true,
-      "canvas_gap": 0,
+      "canvas_gap": 2,
       "canvas_grid_cols": 5,
       "canvas_grid_rows": 4,
       "canvas_padding_y": 2,
-      "card_height_limit": 60,
+      "card_height_limit": 600,
       "epic_auto_enabled": true,
       "epic_color": "#fff9c4",
       "epic_threshold": 2,
@@ -28,7 +28,7 @@
   "lists": [
     {
       "meta": {
-        "color": "#cbcbf4ff",
+        "color": "#cbcbf426",
         "description": "Top 1–3 high-priority customer problems you intend to solve and how they are currently addressed (existing alternatives).",
         "grid": {
           "col": 1,
@@ -37,7 +37,7 @@
           "row_span": 8
         },
         "order": 0,
-        "title": "Problem"
+        "title": "🙈Problem"
       },
       "cards": [
         {
@@ -89,7 +89,7 @@
     },
     {
       "meta": {
-        "color": "#ec4899ff",
+        "color": "#cbcbf454",
         "description": "Top features or capabilities that directly address each identified problem.",
         "grid": {
           "col": 2,
@@ -98,7 +98,7 @@
           "row_span": 4
         },
         "order": 1,
-        "title": "Solution"
+        "title": "🧩Solution"
       },
       "cards": [
         {
@@ -151,7 +151,7 @@
     {
       "meta": {
         "collapsed": false,
-        "color": "#cbcbf4ff",
+        "color": "#cbcbf426",
         "grid": {
           "col": 2,
           "col_span": 1,
@@ -159,7 +159,7 @@
           "row_span": 4
         },
         "order": 2,
-        "title": "Key Metrics",
+        "title": "🥇Key Metrics",
         "description": "Key numbers and activities that measure customer acquisition, activation, retention, and business health."
       },
       "cards": [
@@ -212,7 +212,7 @@
     },
     {
       "meta": {
-        "color": "#cbcbf4ff",
+        "color": "#cbcbf454",
         "description": "Single, clear, compelling message explaining why your product is different and worth buying.",
         "grid": {
           "col": 3,
@@ -221,7 +221,7 @@
           "row_span": 8
         },
         "order": 3,
-        "title": "Unique Value Proposition"
+        "title": "🔮Unique Value Proposition"
       },
       "cards": [
         {
@@ -274,7 +274,7 @@
     {
       "meta": {
         "collapsed": false,
-        "color": "#ec4899ff",
+        "color": "#cbcbf426",
         "grid": {
           "col": 4,
           "col_span": 1,
@@ -282,7 +282,7 @@
           "row_span": 4
         },
         "order": 4,
-        "title": "Unfair Advantage",
+        "title": "💪🏻Unfair Advantage",
         "description": "Something that cannot be easily copied or bought by competitors (e.g., insider info, network effects, IP, community)."
       },
       "cards": [
@@ -336,7 +336,7 @@
     {
       "meta": {
         "collapsed": false,
-        "color": "#ec4899ff",
+        "color": "#cbcbf454",
         "grid": {
           "col": 4,
           "col_span": 1,
@@ -344,7 +344,7 @@
           "row_span": 4
         },
         "order": 5,
-        "title": "Channels",
+        "title": "🏅Channels",
         "description": "Inbound and outbound pathways to reach, acquire, and deliver value to your customer segments."
       },
       "cards": [
@@ -398,7 +398,7 @@
     {
       "meta": {
         "collapsed": false,
-        "color": "#cbcbf4ff",
+        "color": "#cbcbf426",
         "grid": {
           "col": 5,
           "col_span": 1,
@@ -406,7 +406,7 @@
           "row_span": 8
         },
         "order": 6,
-        "title": "Customer Segments",
+        "title": "🙎🏻Customer Segments",
         "description": "Target users, buyers, and early adopters who experience the problem most acutely."
       },
       "cards": [
@@ -460,7 +460,7 @@
     {
       "meta": {
         "collapsed": false,
-        "color": "#cbcbf4ff",
+        "color": "#cbcbf454",
         "grid": {
           "col": 1,
           "col_span": 3,
@@ -468,7 +468,7 @@
           "row_span": 2
         },
         "order": 7,
-        "title": "Cost Structure",
+        "title": "💵Cost Structure",
         "description": "Fixed and variable costs required to build, operate, acquire customers, and deliver the solution."
       },
       "cards": [
@@ -522,7 +522,7 @@
     {
       "meta": {
         "collapsed": false,
-        "color": "#ec4899ff",
+        "color": "#cbcbf426",
         "grid": {
           "col": 4,
           "col_span": 2,
@@ -530,7 +530,7 @@
           "row_span": 2
         },
         "order": 8,
-        "title": "Revenue Streams",
+        "title": "💵Revenue Streams",
         "description": "Pricing model, revenue sources, lifetime value, and gross margins."
       },
       "cards": [
@@ -599,7 +599,7 @@
     {
       "meta": {
         "collapsed": false,
-        "color": "#ec4899ff",
+        "color": "#cbcbf454",
         "grid": {
           "col": 1,
           "col_span": 5,
@@ -607,7 +607,7 @@
           "row_span": 2
         },
         "order": 9,
-        "title": "Brainstorming Space",
+        "title": "🧠Brainstorming Space",
         "description": "Scratchpad for raw ideas, hypotheses, and experiments before placing them into canvas blocks."
       },
       "cards": []

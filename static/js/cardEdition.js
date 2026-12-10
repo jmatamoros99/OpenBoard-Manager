@@ -896,10 +896,12 @@ document.getElementById('cardForm').onsubmit = async function(e) {
 		}
 	});
 
-	// Dispatch pre-save lifecycle event for modules
-	window.dispatchEvent(new CustomEvent('openboard:card-modal-saving', {
+	// Dispatch pre-save lifecycle event for modules (cancelable for module-level validation)
+	const savingEvent = new CustomEvent('openboard:card-modal-saving', {
+		cancelable: true,
 		detail: { form: this }
-	}));
+	});
+	if (!window.dispatchEvent(savingEvent)) return;
 
 	// 4. Gather Payload
 	const formData = new FormData(this);

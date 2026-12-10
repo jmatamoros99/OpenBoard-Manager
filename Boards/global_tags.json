@@ -222,6 +222,37 @@
                     "name": "2031"
                 }
             ]
+        },
+        {
+            "custom": false,
+            "id": "cat-1796891785397",
+            "name": "Decision",
+            "tags": [
+                {
+                    "color": "#ff1f80",
+                    "custom": false,
+                    "id": "tag-1796891801916",
+                    "name": "Proposed"
+                },
+                {
+                    "color": "#c2e83b",
+                    "custom": false,
+                    "id": "tag-1796891807768",
+                    "name": "Approved"
+                },
+                {
+                    "color": "#0cdd08",
+                    "custom": false,
+                    "id": "tag-1796891868260",
+                    "name": "Implemented"
+                },
+                {
+                    "color": "#ff3333",
+                    "custom": false,
+                    "id": "tag-1796894196866",
+                    "name": "Rejected"
+                }
+            ]
         }
     ]
 }

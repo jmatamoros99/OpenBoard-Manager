@@ -1,0 +1,42 @@
+{
+  "id": "decision_log",
+  "name": "Decision Log",
+  "description": "Project-scoped Decision Log (Strategy, Scope, Architecture, Budget, Timeline) stored inside .decision_log with structured decision template, auto-tagging, and mandatory review deadline.",
+  "icon": "📜",
+  "button_text": "Open Decision Log",
+  "target_url": "/modules/decision_log/board/{board_dir}",
+  "version": "1.0.0",
+  "author": "OpenBoard Team",
+  "min_ob_version": "1.0.0",
+  "scope": "board",
+  "ui_extensions": {
+    "scripts": [
+      "/modules/decision_log/static/decisionLog.js"
+    ],
+    "styles": [],
+    "modals": [],
+    "card_properties": [],
+    "buttons": [
+      {
+        "id": "btn_decision_log_view",
+        "slot": "board_header_actions",
+        "label": "Decision Log",
+        "icon": "📜",
+        "action_type": "link",
+        "url_template": "/modules/decision_log/board/{board_dir}",
+        "class": "header-btn",
+        "order": 40
+      },
+      {
+        "id": "menu_decision_log_link",
+        "slot": "board_menu",
+        "label": "Decision Log",
+        "icon": "📜",
+        "action_type": "link",
+        "url_template": "/modules/decision_log/board/{board_dir}",
+        "order": 25
+      }
+    ]
+  },
+  "dependencies": []
+}

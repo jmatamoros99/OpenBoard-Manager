@@ -10,7 +10,9 @@
   "min_ob_version": "1.0.0",
   "scope": "board",
   "ui_extensions": {
-    "scripts": [],
+    "scripts": [
+      "/modules/business_model_canvas/static/bmcCardLayout.js"
+    ],
     "styles": [],
     "modals": [],
     "card_properties": [],

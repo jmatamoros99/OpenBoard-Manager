@@ -1,0 +1,76 @@
+{
+  "decision_category_id": "cat-1796891785397",
+  "board_meta": {
+    "display_name": "Decision Log",
+    "description": "Structured project decision register across Strategy, Scope, Architecture, Budget, and Timeline.",
+    "methodology": "generic",
+    "palette": {
+      "colors": [
+        "#ffffffff",
+        "#d4fb95a6",
+        "#ffffffff",
+        "#d4fb95a6"
+      ],
+      "gradient": "radial-gradient(at 87% 72%, #ffffffff 0%, transparent 80%), radial-gradient(at 12% 37%, #d4fb95a6 0%, transparent 80%), radial-gradient(at 85% 58%, #ffffffff 0%, transparent 80%), radial-gradient(at 67% 88%, #d4fb95a6 0%, transparent 80%), linear-gradient(0deg, #ffffffff, #ffffffff)",
+      "palette_name": "Mesh 01.scss"
+    },
+    "settings": {
+      "auto_stack_dependencies": true,
+      "canvas_2d_enabled": false,
+      "canvas_gap": 4,
+      "canvas_grid_cols": 10,
+      "canvas_grid_rows": 3,
+      "canvas_padding_y": 2,
+      "card_height_limit": 120,
+      "dep_assigned_color": "#0079bf",
+      "dep_target_color": "#f59e0b",
+      "epic_auto_enabled": true,
+      "epic_color": "#fff9c4",
+      "epic_threshold": 2,
+      "hide_card_ids": true,
+      "hide_dependency_lines": false
+    }
+  },
+  "lists": [
+    {
+      "meta": {
+        "title": "Strategy",
+        "description": "Decisions impacting product strategy",
+        "color": "#ffffffff",
+        "order": 0
+      }
+    },
+    {
+      "meta": {
+        "title": "Scope",
+        "description": "Decisions impacting project/product scope",
+        "color": "#d4fb95a6",
+        "order": 1
+      }
+    },
+    {
+      "meta": {
+        "title": "Architecture",
+        "description": "Decisions impacting Technical Architecture and Business Process Integration",
+        "color": "#ffffffff",
+        "order": 2
+      }
+    },
+    {
+      "meta": {
+        "title": "Budget",
+        "description": "Decisions impacting project/product budget or financial sustainability",
+        "color": "#d4fb95a6",
+        "order": 3
+      }
+    },
+    {
+      "meta": {
+        "title": "Timeline",
+        "description": "Decisions impacting delivery timelines",
+        "color": "#ffffffff",
+        "order": 4
+      }
+    }
+  ]
+}

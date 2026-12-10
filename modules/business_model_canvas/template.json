@@ -5,21 +5,20 @@
     "methodology": "generic",
     "palette": {
       "colors": [
-        "#fefefeff",
-        "#ec489a99",
-        "#fbe2ef99"
+        "#bbdbb312",
+        "#7ebc8912"
       ],
-      "gradient": "radial-gradient(at 46% 16%, #fefefeff 0%, transparent 80%), radial-gradient(at 26% 34%, #ec489a99 0%, transparent 80%), radial-gradient(at 60% 49%, #fbe2ef99 0%, transparent 80%), linear-gradient(0deg, #fefefeff, #fefefeff)",
-      "palette_name": "custom"
+      "gradient": "radial-gradient(at 16% 22%, #bbdbb312 0%, transparent 60%), radial-gradient(at 84% 20%, #7ebc8912 0%, transparent 60%), linear-gradient(0deg, #bbdbb312, #bbdbb312)",
+      "palette_name": "palette 01.scss"
     },
     "settings": {
       "auto_stack_dependencies": false,
       "canvas_2d_enabled": true,
-      "canvas_gap": 0,
+      "canvas_gap": 2,
       "canvas_grid_cols": 5,
       "canvas_grid_rows": 4,
       "canvas_padding_y": 2,
-      "card_height_limit": 60,
+      "card_height_limit": 600,
       "epic_auto_enabled": true,
       "epic_color": "#fff9c4",
       "epic_threshold": 2,
@@ -29,7 +28,7 @@
   "lists": [
     {
       "meta": {
-        "color": "#fefefeff",
+        "color": "#bbdbb312",
         "description": "Key suppliers, strategic alliances, and external partners needed to make the business model work.",
         "grid": {
           "col": 1,
@@ -38,7 +37,7 @@
           "row_span": 8
         },
         "order": 0,
-        "title": "Key Partners"
+        "title": "👨🏻‍💼Key Partners"
       },
       "cards": [
         {
@@ -105,7 +104,7 @@
     },
     {
       "meta": {
-        "color": "#ec489a99",
+        "color": "#7ebc8912",
         "description": "Most important actions the company must perform to deliver its value proposition and operate successfully.",
         "grid": {
           "col": 2,
@@ -114,7 +113,7 @@
           "row_span": 4
         },
         "order": 1,
-        "title": "Key Activities"
+        "title": "📌Key Activities"
       },
       "cards": [
         {
@@ -182,7 +181,7 @@
     {
       "meta": {
         "collapsed": false,
-        "color": "#fbe2ef99",
+        "color": "#bbdbb312",
         "grid": {
           "col": 2,
           "col_span": 1,
@@ -190,7 +189,7 @@
           "row_span": 4
         },
         "order": 2,
-        "title": "Key Resources",
+        "title": "🛒Key Resources",
         "description": "Essential physical, intellectual, human, and financial assets required to create and offer value."
       },
       "cards": [
@@ -258,7 +257,7 @@
     },
     {
       "meta": {
-        "color": "#fefefeff",
+        "color": "#7ebc8912",
         "description": "Bundle of products and services that create value and solve problems for each customer segment.",
         "grid": {
           "col": 3,
@@ -267,7 +266,7 @@
           "row_span": 8
         },
         "order": 3,
-        "title": "Value Propositions"
+        "title": "🔮Value Propositions"
       },
       "cards": [
         {
@@ -335,7 +334,7 @@
     {
       "meta": {
         "collapsed": false,
-        "color": "#ec489a99",
+        "color": "#bbdbb312",
         "grid": {
           "col": 4,
           "col_span": 1,
@@ -343,7 +342,7 @@
           "row_span": 4
         },
         "order": 4,
-        "title": "Customer Relationships",
+        "title": "🙋🏻Customer Relationships",
         "description": "Types of relationships established with each segment (e.g., self-service, personal assistance, communities)."
       },
       "cards": [
@@ -412,7 +411,7 @@
     {
       "meta": {
         "collapsed": false,
-        "color": "#fbe2ef99",
+        "color": "#7ebc8912",
         "grid": {
           "col": 4,
           "col_span": 1,
@@ -420,7 +419,7 @@
           "row_span": 4
         },
         "order": 5,
-        "title": "Channels",
+        "title": "🏅Channels",
         "description": "How the company communicates with, reaches, and delivers its value proposition to customer segments."
       },
       "cards": [
@@ -519,7 +518,7 @@
     {
       "meta": {
         "collapsed": false,
-        "color": "#fefefeff",
+        "color": "#bbdbb312",
         "grid": {
           "col": 5,
           "col_span": 1,
@@ -527,7 +526,7 @@
           "row_span": 8
         },
         "order": 6,
-        "title": "Customer Segments",
+        "title": "🙎🏻Customer Segments",
         "description": "Distinct groups of people or organizations the enterprise aims to reach and serve."
       },
       "cards": [
@@ -566,7 +565,7 @@
     {
       "meta": {
         "collapsed": false,
-        "color": "#ec489a99",
+        "color": "#7ebc8912",
         "grid": {
           "col": 1,
           "col_span": 3,
@@ -574,7 +573,7 @@
           "row_span": 2
         },
         "order": 7,
-        "title": "Cost Structure",
+        "title": "💵Cost Structure",
         "description": "All major costs incurred to operate the business model (cost-driven vs. value-driven, fixed & variable)."
       },
       "cards": [
@@ -628,7 +627,7 @@
     {
       "meta": {
         "collapsed": false,
-        "color": "#fbe2ef99",
+        "color": "#bbdbb312",
         "grid": {
           "col": 4,
           "col_span": 2,
@@ -636,7 +635,7 @@
           "row_span": 2
         },
         "order": 8,
-        "title": "Revenue Streams",
+        "title": "💵Revenue Streams",
         "description": "Cash generated from each customer segment (asset sales, subscriptions, licensing, usage fees, etc.)."
       },
       "cards": [
@@ -720,7 +719,7 @@
     {
       "meta": {
         "collapsed": false,
-        "color": "#fefefeff",
+        "color": "#7ebc8912",
         "grid": {
           "col": 1,
           "col_span": 5,
@@ -728,7 +727,7 @@
           "row_span": 2
         },
         "order": 9,
-        "title": "Brainstorming Space",
+        "title": "🧠Brainstorming Space",
         "description": "Scratchpad for raw ideas, hypotheses, and notes before placing them into canvas blocks."
       },
       "cards": []
