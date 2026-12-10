@@ -1330,13 +1330,29 @@ function moveSelectedCardVertically(cardObj, direction) {
 		activeTargetCard = cardObj;
 		reRenderedEl.style.zIndex = "1000";
 		reRenderedEl.style.boxShadow = "0 0 0 3px #007bff";
-		reRenderedEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+		ensureCardVisibleInViewport(reRenderedEl);
 	}
 
 	if (keyboardSaveTimer) clearTimeout(keyboardSaveTimer);
 	keyboardSaveTimer = setTimeout(() => {
 		saveRoadmapCardModifications(cardObj, { keepSelected: true, skipRender: true, previousStreamId: prevStreamId });
 	}, 350);
+}
+
+function ensureCardVisibleInViewport(cardEl) {
+	const scrollContainer = document.getElementById('roadmap-scroll-canvas');
+	if (!scrollContainer || !cardEl) return;
+
+	const headerEl = document.querySelector('.roadmap-calendar-header');
+	const containerRect = scrollContainer.getBoundingClientRect();
+	const topSafeEdge = headerEl ? headerEl.getBoundingClientRect().bottom : containerRect.top;
+	const cardRect = cardEl.getBoundingClientRect();
+
+	if (cardRect.top < topSafeEdge + 8) {
+		scrollContainer.scrollTop -= (topSafeEdge + 8 - cardRect.top);
+	} else if (cardRect.bottom > containerRect.bottom - 8) {
+		scrollContainer.scrollTop += (cardRect.bottom - (containerRect.bottom - 8));
+	}
 }
 
 function syncCardKeyboardDates(cardObj) {
