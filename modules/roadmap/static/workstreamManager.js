@@ -280,6 +280,7 @@ function renderWorkstreamCardLane(stream, cols, cellWidth, canvas, streamColWidt
 		const cardEl = document.createElement('div');
 		cardEl.className = "roadmap-card-segment";
 		cardEl.setAttribute('data-card-id', card.id);
+		cardEl.setAttribute('data-slot-index', String(slotIndex));
 		cardEl.style = `position: absolute; left: ${startX}px; top: ${cardTopY}px; width: ${cardWidth}px; height: ${CARD_HEIGHT}px; background: #ffffff; border: 1px solid #ced4da; border-top: 4px solid ${stream.color || '#007bff'}; border-radius: 4px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); cursor: pointer; padding: 4px 8px; box-sizing: border-box; overflow: hidden; z-index: 10; font-size: 11px; display: flex; flex-direction: column; justify-content: space-between;`;
 		
 		const p = card.planning || {};

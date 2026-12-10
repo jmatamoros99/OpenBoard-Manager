@@ -986,7 +986,7 @@ function selectRoadmapCard(cardEl, card) {
 	if (banner && text) {
 		banner.style.background = "#fff3cd";
 		banner.style.borderColor = "#ffeba2";
-		text.innerHTML = "💡 <strong>Drag to move (auto-saves on drop), or use Left/Right arrows to nudge dates and Escape to revert</strong>";
+		text.innerHTML = "💡 <strong>Drag cards to move or click a card and use the arrow keys</strong>";
 		text.style.color = "#856404";
 	}
 	window.addEventListener('keydown', handleRoadmapKeyboardEvents);
@@ -1202,7 +1202,7 @@ function resetRoadmapSelectionState() {
 	if (banner && text) {
 		banner.style.background = "#f8f9fa"; 
 		banner.style.borderColor = "#dee2e6";
-		text.innerHTML = "💡 Drag cards horizontally for dates or vertically between swimlanes/rows.";
+		text.innerHTML = "💡 Drag cards horizontally for dates or vertically across workstreams";
 		text.style.color = "#495057";
 	}
 }
@@ -1224,6 +1224,12 @@ function handleRoadmapKeyboardEvents(e) {
 		e.preventDefault();
 		selectedRoadmapCardElement.style.left = `${currentLeft + offsetShift}px`;
 		syncCardKeyboardDates(cardObj);
+	} else if (e.key === "ArrowUp") {
+		e.preventDefault();
+		moveSelectedCardVertically(cardObj, -1);
+	} else if (e.key === "ArrowDown") {
+		e.preventDefault();
+		moveSelectedCardVertically(cardObj, 1);
 	} else if (e.key === "Escape") {
 		e.preventDefault();
 		cancelRoadmapCardModifications(cardObj);
@@ -1231,6 +1237,106 @@ function handleRoadmapKeyboardEvents(e) {
 		e.preventDefault();
 		saveRoadmapCardModifications(cardObj);
 	}
+}
+
+function hasRowOverlapInStream(streamId, targetRow, cardObj) {
+	const laneEl = document.querySelector(`.roadmap-drop-lane[data-stream-id="${CSS.escape(String(streamId))}"]`);
+	const start = dayjs(cardObj.start_date);
+	const end = dayjs(cardObj.deadline);
+	if (!laneEl) return false;
+
+	const rowCards = laneEl.querySelectorAll(`.roadmap-card-segment[data-slot-index="${targetRow}"]`);
+	for (const el of rowCards) {
+		const otherId = el.getAttribute('data-card-id');
+		if (String(otherId) === String(cardObj.id)) continue;
+		const otherCard = (cachedCards || []).find(c => String(c.id) === String(otherId));
+		if (!otherCard || !otherCard.start_date || !otherCard.deadline) continue;
+		const oStart = dayjs(otherCard.start_date);
+		const oEnd = dayjs(otherCard.deadline);
+		if (!(end.isBefore(oStart, 'day') || start.isAfter(oEnd, 'day'))) {
+			return true;
+		}
+	}
+	return false;
+}
+
+function moveSelectedCardVertically(cardObj, direction) {
+	if (!selectedRoadmapCardElement || !cardObj) return;
+	const prevStreamId = String(cardObj.workstream_id || '');
+	const prevRow = cardObj.roadmap_row;
+	const currentLaneEl = selectedRoadmapCardElement.parentElement;
+	const currentRowCount = currentLaneEl ? (parseInt(currentLaneEl.getAttribute('data-row-count')) || 1) : 1;
+	const currentRow = parseInt(selectedRoadmapCardElement.getAttribute('data-slot-index')) || 0;
+
+	let targetStreamId = prevStreamId;
+	let targetRow = null;
+
+	if (direction < 0) {
+		for (let r = currentRow - 1; r >= 0; r--) {
+			if (!hasRowOverlapInStream(prevStreamId, r, cardObj)) {
+				targetRow = r;
+				break;
+			}
+		}
+		if (targetRow === null) {
+			const streamIdx = (cachedStreams || []).findIndex(s => String(s.id) === prevStreamId);
+			if (streamIdx > 0) {
+				targetStreamId = String(cachedStreams[streamIdx - 1].id);
+				const nextLaneEl = document.querySelector(`.roadmap-drop-lane[data-stream-id="${CSS.escape(targetStreamId)}"]`);
+				const nextRowCount = nextLaneEl ? (parseInt(nextLaneEl.getAttribute('data-row-count')) || 1) : 1;
+				for (let r = nextRowCount - 1; r >= 0; r--) {
+					if (!hasRowOverlapInStream(targetStreamId, r, cardObj)) {
+						targetRow = r;
+						break;
+					}
+				}
+				if (targetRow === null) targetRow = nextRowCount;
+			}
+		}
+	} else {
+		for (let r = currentRow + 1; r < currentRowCount; r++) {
+			if (!hasRowOverlapInStream(prevStreamId, r, cardObj)) {
+				targetRow = r;
+				break;
+			}
+		}
+		if (targetRow === null) {
+			const streamIdx = (cachedStreams || []).findIndex(s => String(s.id) === prevStreamId);
+			if (streamIdx >= 0 && streamIdx < cachedStreams.length - 1) {
+				targetStreamId = String(cachedStreams[streamIdx + 1].id);
+				const nextLaneEl = document.querySelector(`.roadmap-drop-lane[data-stream-id="${CSS.escape(targetStreamId)}"]`);
+				const nextRowCount = nextLaneEl ? (parseInt(nextLaneEl.getAttribute('data-row-count')) || 1) : 1;
+				for (let r = 0; r <= nextRowCount; r++) {
+					if (!hasRowOverlapInStream(targetStreamId, r, cardObj)) {
+						targetRow = r;
+						break;
+					}
+				}
+			}
+		}
+	}
+
+	if (targetRow === null || (targetStreamId === prevStreamId && targetRow === prevRow && targetRow === currentRow)) {
+		return;
+	}
+
+	cardObj.workstream_id = targetStreamId;
+	cardObj.roadmap_row = targetRow;
+
+	refreshWorkstreamLanes([prevStreamId, targetStreamId]);
+	const reRenderedEl = document.querySelector(`.roadmap-card-segment[data-card-id="${CSS.escape(String(cardObj.id))}"]`);
+	if (reRenderedEl) {
+		selectedRoadmapCardElement = reRenderedEl;
+		activeTargetCard = cardObj;
+		reRenderedEl.style.zIndex = "1000";
+		reRenderedEl.style.boxShadow = "0 0 0 3px #007bff";
+		reRenderedEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+	}
+
+	if (keyboardSaveTimer) clearTimeout(keyboardSaveTimer);
+	keyboardSaveTimer = setTimeout(() => {
+		saveRoadmapCardModifications(cardObj, { keepSelected: true, skipRender: true, previousStreamId: prevStreamId });
+	}, 350);
 }
 
 function syncCardKeyboardDates(cardObj) {
