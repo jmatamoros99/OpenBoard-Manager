@@ -529,9 +529,13 @@
 
 	function cloneListForVisualExport(block, opts = {}) {
 		const box = document.createElement('div');
+		box.className = 'export-list-box';
+		const perListGrad = (!opts.useContinuousBoardGrad && block.bgImage && block.bgImage !== 'none')
+			? `background-image: ${block.bgImage}; background-size: 100% 100%; background-repeat: no-repeat;`
+			: '';
 		box.style = `
 			background-color: ${block.bg};
-			${block.bgImage && block.bgImage !== 'none' ? `background-image: ${block.bgImage}; background-size: 100% 100%; background-repeat: no-repeat;` : ''}
+			${perListGrad}
 			border: 1px solid rgba(0,0,0,0.12);
 			border-radius: 8px;
 			padding: 10px;
@@ -682,8 +686,15 @@
 		offscreen.appendChild(titleBar);
 
 		const gridContainer = document.createElement('div');
+		const canvasEl = document.getElementById('canvas');
+		const hasBoardGrad = Boolean(canvasEl && canvasEl.classList.contains('has-board-gradient'));
+		const boardGrad = hasBoardGrad
+			? (canvasEl.style.getPropertyValue('--board-gradient') || window.getComputedStyle(canvasEl).getPropertyValue('--board-gradient') || '').trim()
+			: '';
+
 		if (use2dLayout) {
 			gridContainer.style = `
+				position: relative;
 				display: grid;
 				grid-template-columns: repeat(${gridCols}, minmax(0, 1fr));
 				grid-auto-rows: auto;
@@ -691,7 +702,7 @@
 				align-items: stretch;
 			`;
 			blocks.forEach(blk => {
-				const el = cloneListForVisualExport(blk);
+				const el = cloneListForVisualExport(blk, { useContinuousBoardGrad: hasBoardGrad });
 				if (blk.gridCol && blk.gridColSpan) {
 					el.style.gridColumn = `${blk.gridCol} / span ${blk.gridColSpan}`;
 				}
@@ -702,21 +713,22 @@
 			});
 		} else if (isCrowdedBoard) {
 			// Crowded non-2D board: compact lists in a top row, large (>24 card) lists full-width below in multi-column grids
-			gridContainer.style = 'display:flex; flex-direction:column; gap:10px;';
+			gridContainer.style = 'position:relative; display:flex; flex-direction:column; gap:10px;';
 			const smallBlocks = blocks.filter(b => b.cards.length <= 24);
 			const largeBlocks = blocks.filter(b => b.cards.length > 24);
 			if (smallBlocks.length > 0) {
 				const topRow = document.createElement('div');
 				topRow.style = `display:grid; grid-template-columns:repeat(${smallBlocks.length}, minmax(0, 1fr)); gap:8px; align-items:start;`;
-				smallBlocks.forEach(blk => topRow.appendChild(cloneListForVisualExport(blk, { subCols: 1, compactPreview: true })));
+				smallBlocks.forEach(blk => topRow.appendChild(cloneListForVisualExport(blk, { subCols: 1, compactPreview: true, useContinuousBoardGrad: hasBoardGrad })));
 				gridContainer.appendChild(topRow);
 			}
 			largeBlocks.forEach(blk => {
 				const subCols = blk.cards.length > 120 ? 7 : 4;
-				gridContainer.appendChild(cloneListForVisualExport(blk, { subCols, compactPreview: true }));
+				gridContainer.appendChild(cloneListForVisualExport(blk, { subCols, compactPreview: true, useContinuousBoardGrad: hasBoardGrad }));
 			});
 		} else {
 			gridContainer.style = `
+				position: relative;
 				display: grid;
 				grid-template-columns: repeat(${gridCols}, minmax(0, 1fr));
 				grid-auto-rows: auto;
@@ -724,12 +736,22 @@
 				align-items: start;
 			`;
 			blocks.forEach(blk => {
-				gridContainer.appendChild(cloneListForVisualExport(blk));
+				gridContainer.appendChild(cloneListForVisualExport(blk, { useContinuousBoardGrad: hasBoardGrad }));
 			});
 		}
 		offscreen.appendChild(gridContainer);
 
 		document.body.appendChild(offscreen);
+		if (hasBoardGrad && boardGrad && boardGrad !== 'none') {
+			const gw = gridContainer.scrollWidth || offscreen.scrollWidth;
+			const gh = gridContainer.scrollHeight || offscreen.scrollHeight;
+			gridContainer.querySelectorAll('.export-list-box').forEach(el => {
+				el.style.backgroundImage = boardGrad;
+				el.style.backgroundSize = `${gw}px ${gh}px`;
+				el.style.backgroundPosition = `-${el.offsetLeft}px -${el.offsetTop}px`;
+				el.style.backgroundRepeat = 'no-repeat';
+			});
+		}
 		try {
 			const rawScale = (Number(ppi) || 300) / 96;
 			const maxDim = Math.max(offscreen.scrollWidth, offscreen.scrollHeight, 1);
