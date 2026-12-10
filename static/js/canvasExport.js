@@ -380,8 +380,14 @@
 
 			const descEl = listEl.querySelector('.list-description');
 			const description = descEl ? descEl.textContent.trim() : '';
-			const computedBg = window.getComputedStyle(listEl).backgroundColor || '#ffffff';
-			const inlineBg = listEl.style.backgroundColor || listEl.style.background || computedBg;
+			const cs = window.getComputedStyle(listEl);
+			const computedBg = cs.backgroundColor || '#ffffff';
+			const inlineBg = listEl.style.backgroundColor || computedBg;
+			const canvasEl = document.getElementById('canvas');
+			const boardGrad = (canvasEl && canvasEl.classList.contains('has-board-gradient'))
+				? (canvasEl.style.getPropertyValue('--board-gradient') || window.getComputedStyle(canvasEl).getPropertyValue('--board-gradient') || '').trim()
+				: '';
+			const bgImage = (cs.backgroundImage && cs.backgroundImage !== 'none') ? cs.backgroundImage : boardGrad;
 
 			const gridCol = parseInt(listEl.style.getPropertyValue('--grid-col'), 10) || null;
 			const gridColSpan = parseInt(listEl.style.getPropertyValue('--grid-col-span'), 10) || null;
@@ -460,6 +466,7 @@
 				description,
 				isBrainstorming,
 				bg: inlineBg,
+				bgImage,
 				gridCol,
 				gridColSpan,
 				gridRow,
@@ -523,7 +530,8 @@
 	function cloneListForVisualExport(block, opts = {}) {
 		const box = document.createElement('div');
 		box.style = `
-			background: ${block.bg};
+			background-color: ${block.bg};
+			${block.bgImage && block.bgImage !== 'none' ? `background-image: ${block.bgImage}; background-size: 100% 100%; background-repeat: no-repeat;` : ''}
 			border: 1px solid rgba(0,0,0,0.12);
 			border-radius: 8px;
 			padding: 10px;
