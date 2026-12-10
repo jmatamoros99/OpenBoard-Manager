@@ -283,7 +283,10 @@
 		}
 		const sel = document.getElementById('rlp-target-list');
 		sel.innerHTML = cachedParentLists.map(l => `<option value="${escHtml(l.dir)}">${escHtml(l.title)}</option>`).join('') || '<option value="">No lists found</option>';
-		document.getElementById('rlp-title').value = card.title;
+		const sprintName = (sessionState?.session?.name || activeSession || '').trim();
+		document.getElementById('rlp-title').value = sprintName
+			? `[RETRO ${sprintName}] ${card.title}`
+			: `[RETRO] ${card.title}`;
 		document.getElementById('retroLinkParentDlg').showModal();
 	};
 
