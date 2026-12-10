@@ -354,7 +354,7 @@
 
             <!-- Instruction Banner -->
             <div id="gantt-instruction-banner">
-                <span id="gantt-instruction-text">💡 Click and then drag cards to modify dates.</span>
+                <span id="gantt-instruction-text">💡 Drag cards horizontally for dates or vertically between swimlanes/rows.</span>
             </div>
             <!-- Alias banner to prevent potential reference mismatch -->
             <span id="roadmap-instruction-banner" style="display: none;"></span>
@@ -551,6 +551,7 @@
                  data-duration="{{ c.duration or c.meta.duration or '0d' }}"
                  data-progress="{{ c.progress or c.meta.progress or '0' }}"
                  data-workstream-id="{{ c.workstream_id or c.meta.workstream_id or '0' }}"
+                 data-roadmap-row="{{ c.meta.roadmap_row if c.meta and c.meta.roadmap_row is defined and c.meta.roadmap_row is not none else '' }}"
                  data-effort-points="{{ c.meta.planning.effort_points if c.meta.planning and c.meta.planning.effort_points is defined else '' }}"
                  data-effort-tshirt="{{ c.meta.planning.effort_tshirt if c.meta.planning and c.meta.planning.effort_tshirt else '' }}"
                  data-priority-score="{{ c.meta.planning.priority_score if c.meta.planning and c.meta.planning.priority_score is defined else '' }}"
@@ -576,10 +577,10 @@
         };
     </script>
     <script src="/static/js/uiFeedback.js?v=1.0"></script>
-    <script src="/modules/roadmap/static/workstreamManager.js?v=1.1"></script>
+    <script src="/modules/roadmap/static/workstreamManager.js?v=1.3"></script>
     <script src="/modules/roadmap/static/milestoneManager.js?v=1.1"></script>
     <script src="/modules/roadmap/static/backlogCardPanel.js?v=1.0"></script>
-    <script src="/modules/roadmap/static/roadmap.js?v=2.0"></script>
+    <script src="/modules/roadmap/static/roadmap.js?v=2.6"></script>
     <script src="/modules/roadmap/static/roadmapExport.js?v=1.8"></script>
 
     <script>

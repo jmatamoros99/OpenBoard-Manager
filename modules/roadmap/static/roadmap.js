@@ -126,6 +126,7 @@ function scrapeCardsFromDOM() {
 		const rawDeps = el.getAttribute('data-deps') || '';
 		const effPts = cleanAttr('data-effort-points');
 		const prioScore = cleanAttr('data-priority-score');
+		const rawRow = cleanAttr('data-roadmap-row');
 
 		cachedCards.push({
 			id: cId,
@@ -138,6 +139,7 @@ function scrapeCardsFromDOM() {
 			duration: el.getAttribute('data-duration') || '0d',
 			progress: el.getAttribute('data-progress') || '0',
 			workstream_id: cleanAttr('data-workstream-id') || cleanAttr('data-workstream') || '0',
+			roadmap_row: rawRow !== '' && !isNaN(Number(rawRow)) ? Number(rawRow) : null,
 			labels: rawLabels ? rawLabels.split(',').map(s => s.trim()).filter(Boolean) : [],
 			depends_on: rawDeps ? rawDeps.split(',').map(s => s.trim()).filter(Boolean) : [],
 			planning: {
@@ -401,6 +403,7 @@ function renderRoadmapView() {
 	// Lock canvas explicit pixel lengths footprint calculations safely
 	const totalWidth = (totalColsCount * cellWidth) + streamColWidth;
 	gridCanvas.style.width = `${totalWidth}px`;
+	lastRoadmapLayout = { columnsArray, cellWidth, streamColWidth };
 	
 	// Render calendar header with sticky dark cream styling and global milestones on bottom line
 	renderCalendarHeader(columnsArray, cellWidth, gridCanvas, streamColWidth);
@@ -411,6 +414,31 @@ function renderRoadmapView() {
 	});
 	
 	renderUnassignedSidebar();
+}
+
+let lastRoadmapLayout = null;
+
+function refreshWorkstreamLanes(streamIds) {
+	if (!lastRoadmapLayout || typeof renderWorkstreamCardLane !== 'function') {
+		renderRoadmapView();
+		return;
+	}
+	const uniqueIds = [...new Set((streamIds || []).map(id => String(id || '')).filter(id => id && id !== '0'))];
+	if (uniqueIds.length === 0) return;
+
+	const { columnsArray, cellWidth, streamColWidth } = lastRoadmapLayout;
+	uniqueIds.forEach(streamId => {
+		const stream = (cachedStreams || []).find(s => String(s.id) === streamId);
+		const existingRow = document.querySelector(`.roadmap-workstream-row[data-stream-id="${CSS.escape(streamId)}"]`);
+		if (!stream || !existingRow) return;
+
+		const tempContainer = document.createElement('div');
+		renderWorkstreamCardLane(stream, columnsArray, cellWidth, tempContainer, streamColWidth);
+		if (tempContainer.firstElementChild) {
+			existingRow.replaceWith(tempContainer.firstElementChild);
+		}
+	});
+	attachTimelineDragOverTargets();
 }
 
 // Generate roadmap columns
@@ -773,141 +801,6 @@ function attachTimelineDragOverTargets() {
 	});
 }
 
-// Attach card interaction listeners
-function attachCardInteractionListeners(cardEl, cardData) {
-	cardEl.addEventListener('click', function(e) {
-		e.stopPropagation();
-		if (activeTargetCard && activeTargetCard !== cardEl) resetActiveCardState();
-		
-		activeTargetCard = cardEl;
-		originalCardBackup = {
-			start_date: cardData.start_date,
-			deadline: cardData.deadline,
-			left: cardEl.style.left,
-			width: cardEl.style.width
-		};
-		
-		cardEl.style.background = "#fff3cd";
-		cardEl.style.border = "2px solid #ffc107";
-		const bannerEl = document.getElementById('roadmap-instruction-banner') || document.getElementById('gantt-instruction-banner');
-		if (bannerEl) bannerEl.style.display = 'block';
-		window.addEventListener('keydown', handleRoadmapKeyboardEvents);
-	});
-
-	let isDragging = false;
-	let clickStartX = 0;
-	let initialOffsetLeft = 0;
-
-	cardEl.addEventListener('mousedown', function(e) {
-		if (!activeTargetCard || activeTargetCard !== cardEl) return;
-		isDragging = true;
-		clickStartX = e.clientX;
-		initialOffsetLeft = parseInt(cardEl.style.left) || 0;
-		e.preventDefault();
-	});
-
-	window.addEventListener('mousemove', function(e) {
-		if (!isDragging || !activeTargetCard) return;
-		const deltaX = e.clientX - clickStartX;
-		const targetLeftPx = initialOffsetLeft + deltaX;
-		activeTargetCard.style.left = `${targetLeftPx}px`;
-		
-		const cols = generateTimelineColumns();
-		const cellWidth = baseUnitWidths[scaleUnit] || 100;
-		const elWidth = parseInt(activeTargetCard.style.width) || 0;
-		
-		cardData.start_date = calculateDateFromOffset(targetLeftPx, cols, cellWidth);
-		cardData.deadline = calculateDateFromOffset(targetLeftPx + elWidth, cols, cellWidth);
-		activeTargetCard.querySelector('.card-title-text').innerText = `(${cardData.start_date} -> ${cardData.deadline})`;
-	});
-
-	window.addEventListener('mouseup', () => { if (isDragging) isDragging = false; });
-}
-
-// Handle roadmap keyboard events
-function DUPLICATED_handleRoadmapKeyboardEvents(e) {
-	if (!activeTargetCard) return;
-	const cellWidth = baseUnitWidths[scaleUnit] || 100;
-	const currentLeft = parseInt(activeTargetCard.style.left) || 0;
-	const cardId = activeTargetCard.getAttribute('data-card-id');
-	const cardObj = cachedCards.find(c => c.id === cardId);
-	const offsetShift = scaleUnit === 'days' ? cellWidth : 12;
-
-	if (e.key === "ArrowLeft") {
-		e.preventDefault();
-		activeTargetCard.style.left = `${currentLeft - offsetShift}px`;
-		syncCardKeyboardDates(cardObj);
-	} else if (e.key === "ArrowRight") {
-		e.preventDefault();
-		activeTargetCard.style.left = `${currentLeft + offsetShift}px`;
-		syncCardKeyboardDates(cardObj);
-	} else if (e.key === "Escape") {
-		e.preventDefault();
-		cancelRoadmapCardModifications(cardObj);
-	} else if (e.key === "Enter") {
-		e.preventDefault();
-		saveRoadmapCardModifications(cardObj);
-	}
-}
-
-// Synchronize card dates when moving with beyboard
-function syncCardKeyboardDates(cardObj) {
-	const cols = generateTimelineColumns();
-	const cellWidth = baseUnitWidths[scaleUnit] || 100;
-	const currentLeft = parseInt(activeTargetCard.style.left) || 0;
-	const elWidth = parseInt(activeTargetCard.style.width) || 0;
-	cardObj.start_date = calculateDateFromOffset(currentLeft, cols, cellWidth);
-	cardObj.deadline = calculateDateFromOffset(currentLeft + elWidth, cols, cellWidth);
-	activeTargetCard.querySelector('.card-title-text').innerText = `(${cardObj.start_date} -> ${cardObj.deadline})`;
-}
-
-// Reset active card state when move canceled
-function resetActiveCardState() {
-	if (!activeTargetCard) return;
-	activeTargetCard.style.background = "#ffffff";
-	activeTargetCard.style.border = "1px solid #ced4da";
-	const bannerEl = document.getElementById('roadmap-instruction-banner') || document.getElementById('gantt-instruction-banner');
-	if (bannerEl) bannerEl.style.display = 'none';
-	window.removeEventListener('keydown', handleRoadmapKeyboardEvents);
-}
-
-// Cancel card move (dates)
-function cancelRoadmapCardModifications(cardObj) {
-	if (!activeTargetCard || !originalCardBackup) return;
-	cardObj.start_date = originalCardBackup.start_date;
-	cardObj.deadline = originalCardBackup.deadline;
-	resetActiveCardState();
-	activeTargetCard = null;
-	renderRoadmapView();
-}
-
-// Save card move (dates)
-async function saveRoadmapCardModifications(cardObj) {
-	if (!activeTargetCard) return;
-	const boardDir = window.APP_CONFIG.boardDir;
-	
-	try {
-		const res = await fetch(`/api/card/update_roadmap/${boardDir}/${cardObj.listDir}/${cardObj.id}`, {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ start_date: cardObj.start_date, deadline: cardObj.deadline })
-		}).then(r => r.json());
-		
-		if (res.status === "success") {
-			const mainDomNode = document.getElementById(`card-${cardObj.id}`);
-			if (mainDomNode) {
-				mainDomNode.setAttribute('data-start-date', cardObj.start_date);
-				mainDomNode.setAttribute('data-deadline', cardObj.deadline);
-			}
-			resetActiveCardState();
-			activeTargetCard = null;
-			renderRoadmapView();
-		} else {
-			showInlineToast("Error syncing data attributes: " + res.message, "error");
-		}
-	} catch(err) { console.error(err); }
-}
-
 // Open the dates modal when a card is dropped into the timeline
 function openScheduleModal(cardId, streamId) {
 	document.getElementById('schedule-card-id').value = cardId;
@@ -931,9 +824,10 @@ async function saveScheduleModalValues() {
 	
 	const cardObj = cachedCards.find(c => c.id === cardId);
 	const boardDir = window.APP_CONFIG.boardDir;
+	const prevStreamId = cardObj ? cardObj.workstream_id : null;
 	
 	try {
-		const res = await fetch(`/api/card/update_roadmap/${boardDir}/${cardObj.listDir}/${cardId}`, {
+		const res = await fetch(`/api/card/update_roadmap/${encodeURIComponent(boardDir)}/${encodeURIComponent(cardObj.listDir)}/${encodeURIComponent(cardId)}`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ workstream_id: streamId, start_date: startDate, deadline: endDate })
@@ -951,7 +845,8 @@ async function saveScheduleModalValues() {
 				rootNode.setAttribute('data-deadline', endDate);
 			}
 			closeScheduleModal();
-			renderRoadmapView();
+			refreshWorkstreamLanes([prevStreamId, streamId]);
+			renderUnassignedSidebar();
 		} else { showInlineToast("Error saving properties: " + res.message, "error"); }
 	} catch(err) { console.error(err); }
 }
@@ -1072,111 +967,209 @@ window.addEventListener('resize', () => {
 });
 
 // Add a global tracker at your script level if not already present
-let selectedRoadmapCardElement = null; 
+let selectedRoadmapCardElement = null;
+let keyboardSaveTimer = null;
+
+function selectRoadmapCard(cardEl, card) {
+	if (selectedRoadmapCardElement && selectedRoadmapCardElement !== cardEl) {
+		resetRoadmapSelectionState();
+	}
+	selectedRoadmapCardElement = cardEl;
+	activeTargetCard = card;
+	originalCardBackup = { ...card };
+
+	cardEl.style.boxShadow = "0 0 0 3px #007bff";
+	cardEl.style.zIndex = "1000";
+
+	const banner = document.getElementById('gantt-instruction-banner');
+	const text = document.getElementById('gantt-instruction-text');
+	if (banner && text) {
+		banner.style.background = "#fff3cd";
+		banner.style.borderColor = "#ffeba2";
+		text.innerHTML = "💡 <strong>Drag to move (auto-saves on drop), or use Left/Right arrows to nudge dates and Escape to revert</strong>";
+		text.style.color = "#856404";
+	}
+	window.addEventListener('keydown', handleRoadmapKeyboardEvents);
+}
 
 function attachCardInteractionListeners(cardEl, card) {
 	cardEl.addEventListener('click', function(e) {
 		e.stopPropagation();
-		
-		if (selectedRoadmapCardElement === cardEl) return;
-		
-		if (selectedRoadmapCardElement) {
-			resetRoadmapSelectionState();
-		}
-		
-		selectedRoadmapCardElement = cardEl;
-		activeTargetCard = card;
-		originalCardBackup = { ...card };
-		
-		// Keep selection ring high-profile
-		cardEl.style.boxShadow = "0 0 0 3px #007bff";
-		cardEl.style.zIndex = "1000";
-		
-		// UPDATE BANNER STATE: Switch to high-visibility warning color structure
-		const banner = document.getElementById('gantt-instruction-banner');
-		const text = document.getElementById('gantt-instruction-text');
-		if (banner && text) {
-			banner.style.background = "#fff3cd"; // Warning alert yellow
-			banner.style.borderColor = "#ffeba2";
-			text.innerHTML = "⚠️ <strong>Move the card along the lane and press Enter to save, or Escape to cancel</strong>";
-			text.style.color = "#856404";
-		}
 	});
 
 	cardEl.addEventListener('mousedown', function(e) {
-		if (selectedRoadmapCardElement !== cardEl) return;
-		
+		if (e.button !== 0) return;
 		e.preventDefault();
 		e.stopPropagation();
-		
+
+		if (selectedRoadmapCardElement !== cardEl) {
+			selectRoadmapCard(cardEl, card);
+		}
+
 		const startMouseX = e.clientX;
+		const startMouseY = e.clientY;
 		const initialLeft = parseInt(cardEl.style.left) || 0;
 		const currentWidth = parseInt(cardEl.style.width) || 0;
-		
-		// VISUAL POLISH: Make the active card pop while actively sliding
-		cardEl.style.zIndex = "1005";
-		cardEl.style.boxShadow = "0 0 0 3px #007bff, 0 6px 15px rgba(0,0,0,0.15)";
-		
-		let floatingHUD = document.createElement('div');
-		floatingHUD.className = "gantt-floating-date-hud";
-		floatingHUD.style = `
-			position: absolute;
-			left: ${initialLeft}px;
-			top: -26px;
-			width: ${Math.max(180, currentWidth)}px;
-			background: #212529;
-			color: #ffffff;
-			font-size: 13px;
-			font-weight: bold;
-			font-family: monospace;
-			padding: 4px 8px;
-			border-radius: 4px;
-			box-shadow: 0 4px 10px rgba(0,0,0,0.15);
-			text-align: center;
-			z-index: 10000;
-			pointer-events: none;
-			white-space: nowrap;
-		`;
-		
-		floatingHUD.innerText = `${dayjs(card.start_date).format('YYYY-MM-DD')} ➔ ${dayjs(card.deadline).format('YYYY-MM-DD')}`;
-		cardEl.parentElement.appendChild(floatingHUD);
+		let targetLaneEl = cardEl.parentElement;
+		let pendingStreamId = String(card.workstream_id || '');
+		let pendingRowIndex = (card.roadmap_row !== undefined && card.roadmap_row !== null) ? Number(card.roadmap_row) : null;
+		let hasDragged = false;
+		let floatingHUD = null;
+		let rowDropIndicator = null;
+
+		function clearLaneHighlights() {
+			document.querySelectorAll('.roadmap-drop-lane').forEach(lane => {
+				lane.style.background = "transparent";
+				lane.style.outline = "";
+			});
+			if (rowDropIndicator && rowDropIndicator.parentNode) {
+				rowDropIndicator.parentNode.removeChild(rowDropIndicator);
+			}
+			rowDropIndicator = null;
+		}
+
+		function ensureDragVisuals() {
+			cardEl.style.zIndex = "1005";
+			cardEl.style.boxShadow = "0 0 0 3px #007bff, 0 6px 15px rgba(0,0,0,0.15)";
+
+			floatingHUD = document.createElement('div');
+			floatingHUD.className = "gantt-floating-date-hud";
+			floatingHUD.style = `
+				position: absolute;
+				left: ${initialLeft}px;
+				top: -26px;
+				min-width: ${Math.max(180, currentWidth)}px;
+				background: #212529;
+				color: #ffffff;
+				font-size: 13px;
+				font-weight: bold;
+				font-family: monospace;
+				padding: 4px 8px;
+				border-radius: 4px;
+				box-shadow: 0 4px 10px rgba(0,0,0,0.15);
+				text-align: center;
+				z-index: 10000;
+				pointer-events: none;
+				white-space: nowrap;
+			`;
+			floatingHUD.innerText = `${dayjs(card.start_date).format('YYYY-MM-DD')} ➔ ${dayjs(card.deadline).format('YYYY-MM-DD')}`;
+			cardEl.parentElement.appendChild(floatingHUD);
+		}
 
 		function onMouseMove(moveEvent) {
 			const deltaX = moveEvent.clientX - startMouseX;
+			const deltaY = moveEvent.clientY - startMouseY;
+			if (!hasDragged) {
+				if (Math.abs(deltaX) <= 3 && Math.abs(deltaY) <= 3) return;
+				hasDragged = true;
+				ensureDragVisuals();
+			}
+
 			let newLeft = initialLeft + deltaX;
 			if (newLeft < 0) newLeft = 0;
-			
+
 			cardEl.style.left = `${newLeft}px`;
+			cardEl.style.transform = Math.abs(deltaY) > 6 ? `translateY(${deltaY}px)` : '';
 			floatingHUD.style.left = `${newLeft}px`;
-			
-			// Calculate new timeline positions
+
+			// Calculate new timeline positions while preserving exact card duration in days
 			const cellWidth = parseInt(document.getElementById('roadmap-scale-multiplier')?.getAttribute('data-cell-width')) || 160;
 			const totalDays = timelineEnd.diff(timelineStart, 'day') + 1;
 			const totalPixels = cardEl.parentElement.clientWidth || (totalDays * (cellWidth / 30));
-			
+			const durDays = (originalCardBackup && originalCardBackup.start_date && originalCardBackup.deadline)
+				? Math.max(0, dayjs(originalCardBackup.deadline).diff(dayjs(originalCardBackup.start_date), 'day'))
+				: Math.max(0, dayjs(card.deadline).diff(dayjs(card.start_date), 'day'));
+
 			const startRatio = newLeft / totalPixels;
-			const endRatio = (newLeft + currentWidth) / totalPixels;
-			
 			const liveStart = timelineStart.add(Math.round(startRatio * totalDays), 'day');
-			const liveEnd = timelineStart.add(Math.round(endRatio * totalDays), 'day');
-			
-			floatingHUD.innerText = `${liveStart.format('YYYY-MM-DD')} ➔ ${liveEnd.format('YYYY-MM-DD')}`;
-			
+			const liveEnd = liveStart.add(durDays, 'day');
+
 			card.start_date = liveStart.format('YYYY-MM-DD');
 			card.deadline = liveEnd.format('YYYY-MM-DD');
+
+			// Detect vertical swimlane & specific row hover
+			clearLaneHighlights();
+			let hoveredLane = null;
+			document.querySelectorAll('.roadmap-drop-lane').forEach(lane => {
+				const rect = lane.getBoundingClientRect();
+				if (moveEvent.clientY >= rect.top && moveEvent.clientY <= rect.bottom) {
+					hoveredLane = lane;
+				}
+			});
+			let streamHint = '';
+			if (hoveredLane) {
+				targetLaneEl = hoveredLane;
+				pendingStreamId = hoveredLane.getAttribute('data-stream-id') || pendingStreamId;
+
+				const laneRect = hoveredLane.getBoundingClientRect();
+				const topPad = parseFloat(hoveredLane.getAttribute('data-top-padding')) || 28;
+				const rowCount = parseInt(hoveredLane.getAttribute('data-row-count')) || 1;
+				const relY = moveEvent.clientY - laneRect.top - topPad;
+				const hoveredRow = Math.max(0, Math.min(rowCount, Math.floor(relY / 46)));
+				pendingRowIndex = hoveredRow;
+
+				hoveredLane.style.background = "rgba(0, 123, 255, 0.04)";
+				rowDropIndicator = document.createElement('div');
+				rowDropIndicator.className = 'gantt-row-drop-indicator';
+				rowDropIndicator.style = `
+					position: absolute;
+					left: ${newLeft}px;
+					width: ${Math.max(40, currentWidth)}px;
+					top: ${topPad + (hoveredRow * 46)}px;
+					height: 40px;
+					border: 2px dashed #007bff;
+					background: rgba(0, 123, 255, 0.12);
+					border-radius: 4px;
+					pointer-events: none;
+					z-index: 5;
+					box-sizing: border-box;
+				`;
+				hoveredLane.appendChild(rowDropIndicator);
+
+				if (String(pendingStreamId) !== String(originalCardBackup.workstream_id)) {
+					hoveredLane.style.outline = "2px dashed #007bff";
+					const targetStream = (cachedStreams || []).find(s => String(s.id) === String(pendingStreamId));
+					if (targetStream) streamHint = `  |  📂 ${targetStream.title} (Row ${hoveredRow + 1})`;
+				} else {
+					streamHint = `  |  Row ${hoveredRow + 1}`;
+				}
+			}
+
+			floatingHUD.innerText = `${liveStart.format('YYYY-MM-DD')} ➔ ${liveEnd.format('YYYY-MM-DD')}${streamHint}`;
 		}
 
-		function onMouseUp() {
+		async function onMouseUp() {
 			document.removeEventListener('mousemove', onMouseMove);
 			document.removeEventListener('mouseup', onMouseUp);
-			
+			clearLaneHighlights();
+			cardEl.style.transform = '';
+
 			if (floatingHUD && floatingHUD.parentNode) {
 				floatingHUD.parentNode.removeChild(floatingHUD);
 			}
-			
-			// VISUAL POLISH: Gracefully revert z-index to standard selection stack depth
-			cardEl.style.zIndex = "1000";
-			cardEl.style.boxShadow = "0 0 0 3px #007bff";
+
+			if (!hasDragged) {
+				return;
+			}
+
+			const previousStreamId = originalCardBackup ? originalCardBackup.workstream_id : card.workstream_id;
+			if (targetLaneEl && pendingStreamId) {
+				card.workstream_id = pendingStreamId;
+			}
+			if (pendingRowIndex !== null && !isNaN(pendingRowIndex)) {
+				card.roadmap_row = pendingRowIndex;
+			}
+
+			// Optimistic micro-refresh: update ONLY the affected 1-2 swimlanes immediately
+			resetRoadmapSelectionState();
+			refreshWorkstreamLanes([previousStreamId, card.workstream_id]);
+
+			await saveRoadmapCardModifications(card, {
+				keepSelected: false,
+				skipRender: true,
+				previousStreamId,
+				revertBackup: originalCardBackup ? { ...originalCardBackup } : null
+			});
 		}
 
 		document.addEventListener('mousemove', onMouseMove);
@@ -1201,6 +1194,7 @@ function resetRoadmapSelectionState() {
 	}
 	selectedRoadmapCardElement = null;
 	activeTargetCard = null;
+	window.removeEventListener('keydown', handleRoadmapKeyboardEvents);
 
 	// RESET BANNER: Bring look back to original guidance text format
 	const banner = document.getElementById('gantt-instruction-banner');
@@ -1208,26 +1202,27 @@ function resetRoadmapSelectionState() {
 	if (banner && text) {
 		banner.style.background = "#f8f9fa"; 
 		banner.style.borderColor = "#dee2e6";
-		text.innerHTML = "💡 Click and then drag cards to modify dates.";
+		text.innerHTML = "💡 Drag cards horizontally for dates or vertically between swimlanes/rows.";
 		text.style.color = "#495057";
 	}
 }
 
 function handleRoadmapKeyboardEvents(e) {
-	if (!activeTargetCard) return;
-	const cellWidth = baseUnitWidths[scaleUnit] || 100;
-	const currentLeft = parseInt(activeTargetCard.style.left) || 0;
-	const cardId = activeTargetCard.getAttribute('data-card-id');
-	const cardObj = cachedCards.find(c => c.id === cardId);
-	const offsetShift = scaleUnit === 'days' ? cellWidth : 12;
+	if (!selectedRoadmapCardElement || !activeTargetCard) return;
+	const currentLeft = parseInt(selectedRoadmapCardElement.style.left) || 0;
+	const cardObj = activeTargetCard;
+	const parentEl = selectedRoadmapCardElement.parentElement;
+	const totalDays = Math.max(1, timelineEnd.diff(timelineStart, 'day') + 1);
+	const totalPixels = (parentEl && parentEl.clientWidth) || 800;
+	const offsetShift = Math.max(4, Math.round(totalPixels / totalDays));
 
 	if (e.key === "ArrowLeft") {
 		e.preventDefault();
-		activeTargetCard.style.left = `${currentLeft - offsetShift}px`;
+		selectedRoadmapCardElement.style.left = `${Math.max(0, currentLeft - offsetShift)}px`;
 		syncCardKeyboardDates(cardObj);
 	} else if (e.key === "ArrowRight") {
 		e.preventDefault();
-		activeTargetCard.style.left = `${currentLeft + offsetShift}px`;
+		selectedRoadmapCardElement.style.left = `${currentLeft + offsetShift}px`;
 		syncCardKeyboardDates(cardObj);
 	} else if (e.key === "Escape") {
 		e.preventDefault();
@@ -1239,43 +1234,73 @@ function handleRoadmapKeyboardEvents(e) {
 }
 
 function syncCardKeyboardDates(cardObj) {
-	const cols = generateTimelineColumns();
-	const cellWidth = baseUnitWidths[scaleUnit] || 100;
-	const currentLeft = parseInt(activeTargetCard.style.left) || 0;
-	const elWidth = parseInt(activeTargetCard.style.width) || 0;
-	cardObj.start_date = calculateDateFromOffset(currentLeft, cols, cellWidth);
-	cardObj.deadline = calculateDateFromOffset(currentLeft + elWidth, cols, cellWidth);
-	activeTargetCard.querySelector('.card-title-text').innerText = `(${cardObj.start_date} -> ${cardObj.deadline})`;
+	if (!selectedRoadmapCardElement) return;
+	const parentEl = selectedRoadmapCardElement.parentElement;
+	const cellWidth = parseInt(document.getElementById('roadmap-scale-multiplier')?.getAttribute('data-cell-width')) || 160;
+	const totalDays = Math.max(1, timelineEnd.diff(timelineStart, 'day') + 1);
+	const totalPixels = (parentEl && parentEl.clientWidth) || (totalDays * (cellWidth / 30));
+	const currentLeft = Math.max(0, parseInt(selectedRoadmapCardElement.style.left) || 0);
+	const durDays = (originalCardBackup && originalCardBackup.start_date && originalCardBackup.deadline)
+		? Math.max(0, dayjs(originalCardBackup.deadline).diff(dayjs(originalCardBackup.start_date), 'day'))
+		: Math.max(0, dayjs(cardObj.deadline).diff(dayjs(cardObj.start_date), 'day'));
+
+	const liveStart = timelineStart.add(Math.round((currentLeft / totalPixels) * totalDays), 'day');
+	const liveEnd = liveStart.add(durDays, 'day');
+
+	cardObj.start_date = liveStart.format('YYYY-MM-DD');
+	cardObj.deadline = liveEnd.format('YYYY-MM-DD');
+
+	const bannerText = document.getElementById('gantt-instruction-text');
+	if (bannerText) {
+		bannerText.innerHTML = `💡 <strong>${cardObj.start_date} ➔ ${cardObj.deadline}</strong> — Auto-saving... (Escape to revert)`;
+	}
+	if (keyboardSaveTimer) clearTimeout(keyboardSaveTimer);
+	keyboardSaveTimer = setTimeout(() => {
+		saveRoadmapCardModifications(cardObj, { keepSelected: true });
+	}, 350);
 }
 
 function resetActiveCardState() {
-	if (!activeTargetCard) return;
-	activeTargetCard.style.background = "#ffffff";
-	activeTargetCard.style.border = "1px solid #ced4da";
-	const bannerEl = document.getElementById('roadmap-instruction-banner') || document.getElementById('gantt-instruction-banner');
-	if (bannerEl) bannerEl.style.display = 'none';
-	window.removeEventListener('keydown', handleRoadmapKeyboardEvents);
+	resetRoadmapSelectionState();
 }
 
-function cancelRoadmapCardModifications(cardObj) {
+async function cancelRoadmapCardModifications(cardObj) {
 	if (!activeTargetCard || !originalCardBackup) return;
+	if (keyboardSaveTimer) clearTimeout(keyboardSaveTimer);
+	const wasModified = cardObj.start_date !== originalCardBackup.start_date ||
+		cardObj.deadline !== originalCardBackup.deadline ||
+		String(cardObj.workstream_id || '') !== String(originalCardBackup.workstream_id || '') ||
+		cardObj.roadmap_row !== originalCardBackup.roadmap_row;
+
 	cardObj.start_date = originalCardBackup.start_date;
 	cardObj.deadline = originalCardBackup.deadline;
-	resetActiveCardState();
-	activeTargetCard = null;
-	renderRoadmapView();
+	cardObj.workstream_id = originalCardBackup.workstream_id;
+	cardObj.roadmap_row = originalCardBackup.roadmap_row;
+
+	if (wasModified) {
+		await saveRoadmapCardModifications(cardObj, { keepSelected: false });
+	} else {
+		resetRoadmapSelectionState();
+		renderRoadmapView();
+	}
 }
 
-async function saveRoadmapCardModifications(cardObj) {
-	if (!activeTargetCard) return;
+async function saveRoadmapCardModifications(cardObj, options = {}) {
+	if (!cardObj) return;
 	const boardDir = window.APP_CONFIG.boardDir;
+	const affectedStreams = [options.previousStreamId, cardObj.workstream_id];
 	
-	// Call the backend endpoint added in step 1 to persist updates
+	// Call the backend endpoint to persist updates
 	try {
-		const res = await fetch(`/api/card/update_roadmap/${boardDir}/${cardObj.listDir}/${cardObj.id}`, {
+		const res = await fetch(`/api/card/update_roadmap/${encodeURIComponent(boardDir)}/${encodeURIComponent(cardObj.listDir)}/${encodeURIComponent(cardObj.id)}`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ start_date: cardObj.start_date, deadline: cardObj.deadline })
+			body: JSON.stringify({
+				start_date: cardObj.start_date,
+				deadline: cardObj.deadline,
+				workstream_id: cardObj.workstream_id,
+				roadmap_row: cardObj.roadmap_row
+			})
 		}).then(r => r.json());
 		
 		if (res.status === "success") {
@@ -1283,14 +1308,38 @@ async function saveRoadmapCardModifications(cardObj) {
 			if (mainDomNode) {
 				mainDomNode.setAttribute('data-start-date', cardObj.start_date);
 				mainDomNode.setAttribute('data-deadline', cardObj.deadline);
+				mainDomNode.setAttribute('data-workstream-id', cardObj.workstream_id);
+				mainDomNode.setAttribute('data-roadmap-row', (cardObj.roadmap_row !== null && cardObj.roadmap_row !== undefined) ? String(cardObj.roadmap_row) : '');
 			}
-			resetActiveCardState();
-			activeTargetCard = null;
-			renderRoadmapView();
+			if (options.skipRender) return;
+
+			if (options.keepSelected) {
+				refreshWorkstreamLanes(affectedStreams);
+				const reRenderedEl = document.querySelector(`.roadmap-card-segment[data-card-id="${CSS.escape(String(cardObj.id))}"]`);
+				if (reRenderedEl) {
+					selectedRoadmapCardElement = reRenderedEl;
+					activeTargetCard = cardObj;
+					reRenderedEl.style.zIndex = "1000";
+					reRenderedEl.style.boxShadow = "0 0 0 3px #007bff";
+				}
+			} else {
+				resetRoadmapSelectionState();
+				refreshWorkstreamLanes(affectedStreams);
+			}
 		} else {
+			if (options.revertBackup) {
+				Object.assign(cardObj, options.revertBackup);
+				refreshWorkstreamLanes(affectedStreams);
+			}
 			showInlineToast("Error syncing data attributes: " + res.message, "error");
 		}
-	} catch(err) { console.error(err); }
+	} catch(err) {
+		console.error(err);
+		if (options.revertBackup) {
+			Object.assign(cardObj, options.revertBackup);
+			refreshWorkstreamLanes(affectedStreams);
+		}
+	}
 }
 
 function openScheduleModal(cardId, streamId) {
@@ -1313,9 +1362,10 @@ async function saveScheduleModalValues() {
 	
 	const cardObj = cachedCards.find(c => c.id === cardId);
 	const boardDir = window.APP_CONFIG.boardDir;
+	const prevStreamId = cardObj ? cardObj.workstream_id : null;
 	
 	try {
-		const res = await fetch(`/api/card/update_roadmap/${boardDir}/${cardObj.listDir}/${cardId}`, {
+		const res = await fetch(`/api/card/update_roadmap/${encodeURIComponent(boardDir)}/${encodeURIComponent(cardObj.listDir)}/${encodeURIComponent(cardId)}`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ workstream_id: streamId, start_date: startDate, deadline: endDate })
@@ -1333,7 +1383,8 @@ async function saveScheduleModalValues() {
 				rootNode.setAttribute('data-deadline', endDate);
 			}
 			closeScheduleModal();
-			renderRoadmapView();
+			refreshWorkstreamLanes([prevStreamId, streamId]);
+			renderUnassignedSidebar();
 		} else { showInlineToast("Error saving properties: " + res.message, "error"); }
 	} catch(err) { console.error(err); }
 }

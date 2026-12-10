@@ -156,37 +156,63 @@ function renderWorkstreamCardLane(stream, cols, cellWidth, canvas, streamColWidt
 	});
 
 	laneCards.sort((a, b) => dayjs(a.start_date).unix() - dayjs(b.start_date).unix());
-	const slotEndDates = [];
+	const slotIntervals = [];
 	const cardSlots = new Map();
 
-	laneCards.forEach(card => {
+	const canPlaceInRow = (rowIdx, start, end) => {
+		const intervals = slotIntervals[rowIdx];
+		if (!intervals || intervals.length === 0) return true;
+		return !intervals.some(iv => !(end.isBefore(iv.start, 'day') || start.isAfter(iv.end, 'day')));
+	};
+
+	const placeInRow = (cardId, rowIdx, start, end) => {
+		while (slotIntervals.length <= rowIdx) {
+			slotIntervals.push([]);
+		}
+		slotIntervals[rowIdx].push({ start, end });
+		cardSlots.set(cardId, rowIdx);
+	};
+
+	const visibleCards = laneCards.filter(card => {
 		const start = dayjs(card.start_date);
 		const end = dayjs(card.deadline);
-		if (end.isBefore(timelineStart) || start.isAfter(timelineEnd)) return;
-
-		let assignedSlot = 0;
-		let slotFound = false;
-		for (let i = 0; i < slotEndDates.length; i++) {
-			if (start.isAfter(slotEndDates[i], 'day')) {
-				assignedSlot = i;
-				slotFound = true;
-				break;
-			}
-		}
-		if (!slotFound) {
-			assignedSlot = slotEndDates.length;
-			slotEndDates.push(end);
-		} else {
-			slotEndDates[assignedSlot] = end;
-		}
-		cardSlots.set(card.id, assignedSlot);
+		return !(end.isBefore(timelineStart) || start.isAfter(timelineEnd));
 	});
 
-	const totalSlotsNeeded = Math.max(1, slotEndDates.length);
+	// Pass 1: Place cards that have an explicit user-chosen row (if non-overlapping in that row)
+	const unplacedCards = [];
+	visibleCards.forEach(card => {
+		const start = dayjs(card.start_date);
+		const end = dayjs(card.deadline);
+		const preferredRow = (card.roadmap_row !== undefined && card.roadmap_row !== null && card.roadmap_row !== '')
+			? Number(card.roadmap_row)
+			: null;
+
+		if (preferredRow !== null && Number.isInteger(preferredRow) && preferredRow >= 0 && canPlaceInRow(preferredRow, start, end)) {
+			placeInRow(card.id, preferredRow, start, end);
+		} else {
+			unplacedCards.push(card);
+		}
+	});
+
+	// Pass 2: Auto-pack remaining cards into the first non-overlapping row
+	unplacedCards.forEach(card => {
+		const start = dayjs(card.start_date);
+		const end = dayjs(card.deadline);
+		let assignedSlot = 0;
+		while (!canPlaceInRow(assignedSlot, start, end)) {
+			assignedSlot++;
+		}
+		placeInRow(card.id, assignedSlot, start, end);
+	});
+
+	const totalSlotsNeeded = Math.max(1, slotIntervals.length);
 	const dynamicLaneHeight = TOP_PADDING + (totalSlotsNeeded * CARD_HEIGHT) + ((totalSlotsNeeded - 1) * VERTICAL_GAP) + BOTTOM_PADDING;
 
 	// ROW BASE CONTAINER
 	const rowWrapper = document.createElement('div');
+	rowWrapper.className = "roadmap-workstream-row";
+	rowWrapper.setAttribute('data-stream-id', stream.id);
 	rowWrapper.style = `position: relative; width: 100%; height: ${dynamicLaneHeight}px; border-bottom: 1px solid #D8CEBA; box-sizing: border-box;`;
 
 	// STICKY LEFT HEADER (Light cream background #FAF6ED per Requirement 4, dynamic width with wrapping per Option 2)
@@ -199,6 +225,8 @@ function renderWorkstreamCardLane(stream, cols, cellWidth, canvas, streamColWidt
 	const track = document.createElement('div');
 	track.className = "roadmap-drop-lane";
 	track.setAttribute('data-stream-id', stream.id);
+	track.setAttribute('data-top-padding', String(TOP_PADDING));
+	track.setAttribute('data-row-count', String(totalSlotsNeeded));
 	track.style = `position: absolute; left: ${streamColWidth}px; top: 0; right: 0; height: 100%; box-sizing: border-box;`;
 	
 	cols.forEach((c, idx) => {

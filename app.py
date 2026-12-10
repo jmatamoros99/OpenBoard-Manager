@@ -855,6 +855,11 @@ def update_card_roadmap(board_dir, list_dir, card_id):
             post['deadline'] = data['deadline']
         if 'workstream_id' in data:
             post['workstream_id'] = data['workstream_id']
+        if 'roadmap_row' in data:
+            if data['roadmap_row'] is None or data['roadmap_row'] == '':
+                post.metadata.pop('roadmap_row', None)
+            else:
+                post['roadmap_row'] = int(data['roadmap_row'])
             
         # Recompute baseline structural duration if parameters change
         if post.get('start_date') and post.get('deadline'):
