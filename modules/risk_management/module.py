@@ -3,6 +3,7 @@ import io
 import re
 import json
 import uuid
+import time
 import random
 from datetime import date, datetime
 import frontmatter
@@ -379,6 +380,11 @@ def _collect_risk_cards(risk_dir: str, cfg: dict, board_path: str = None) -> lis
                 plain_content = _normalize_plain_text(post.content or "")
                 default_plain = defaults_by_title.get(title_key, "")
                 is_prepared = bool(plain_content) and (plain_content != default_plain)
+                try:
+                    card_progress = int(float(str(meta.get("progress", 0) or 0).replace("%", "").strip()))
+                except Exception:
+                    card_progress = 0
+                card_progress = max(0, min(100, card_progress))
                 cards.append({
                     "id": meta.get("id") or f.rsplit("-", 1)[-1].replace(".md", ""),
                     "filename": f,
@@ -386,6 +392,7 @@ def _collect_risk_cards(risk_dir: str, cfg: dict, board_path: str = None) -> lis
                     "category": cat_title,
                     "cat_order": cat_order,
                     "title": card_title,
+                    "progress": card_progress,
                     "content": post.content or "",
                     "html": render_card_content(post.content or ""),
                     "hint": hint_text,
@@ -750,6 +757,7 @@ def _summarize_samples(samples: list, bins: int = 12) -> dict:
         "mean": round(sum(s) / n, 2),
         "p50": pct(50),
         "p80": pct(80),
+        "p90": pct(90),
         "p95": pct(95),
         "max": round(hi, 2),
         "bins": hist,
@@ -787,10 +795,16 @@ def run_monte_carlo(board_dir):
         c_imp = imp_map.get(int(m["cost_impact"]), {})
         base_prob = float(m.get("prob_pct", 0)) / 100.0
         strat = _normalize_response_strategy(c.get("risk"))
-        if strat in ("avoid", "accept", "undefined"):
+        card_prog = float(c.get("progress") or 0)
+        linked_prog = float(c["mitigation"]["progress"] or 0) if (c["mitigation"]["linked"] and not c["mitigation"].get("missing")) else 0.0
+        effective_prog = max(card_prog, linked_prog)
+        if strat in ("avoid", "accept"):
             eff_prob = base_prob
+        elif strat == "undefined":
+            mit_prog = (card_prog / 100.0) if apply_mitigation else 0.0
+            eff_prob = max(0.01, base_prob * (1.0 - 0.8 * mit_prog))
         else:
-            mit_prog = (c["mitigation"]["progress"] / 100.0) if (apply_mitigation and c["mitigation"]["linked"] and not c["mitigation"].get("missing")) else 0.0
+            mit_prog = (effective_prog / 100.0) if apply_mitigation else 0.0
             eff_prob = max(0.01, base_prob * (1.0 - 0.8 * mit_prog))
         t_days = float(t_imp.get("time_days", 0))
         c_pct = float(c_imp.get("cost_pct", 0))
@@ -809,24 +823,70 @@ def run_monte_carlo(board_dir):
     time_samples = []
     cost_pct_samples = []
     cost_amt_samples = []
+    categories_present = sorted({str(item["card"].get("category") or "Uncategorized") for item in sim_items})
+    cat_time_samples = {cat: [] for cat in categories_present}
+    cat_cp_samples = {cat: [] for cat in categories_present}
+    cat_ca_samples = {cat: [] for cat in categories_present}
+
     for _ in range(iterations):
         t_sum = 0.0
         cp_sum = 0.0
         ca_sum = 0.0
+        cat_t = {cat: 0.0 for cat in categories_present}
+        cat_cp = {cat: 0.0 for cat in categories_present}
+        cat_ca = {cat: 0.0 for cat in categories_present}
         for item in sim_items:
             if random.random() <= item["prob"]:
                 # Slight triangular spread (0.85x..1.15x) around calibrated impact
                 factor = random.triangular(0.85, 1.15, 1.0)
-                t_sum += item["time_days"] * factor
-                cp_sum += item["cost_pct"] * factor
-                ca_sum += item["cost_amount"] * factor
+                dt = item["time_days"] * factor
+                dcp = item["cost_pct"] * factor
+                dca = item["cost_amount"] * factor
+                t_sum += dt
+                cp_sum += dcp
+                ca_sum += dca
+                cat = str(item["card"].get("category") or "Uncategorized")
+                cat_t[cat] += dt
+                cat_cp[cat] += dcp
+                cat_ca[cat] += dca
         time_samples.append(t_sum)
         cost_pct_samples.append(cp_sum)
         cost_amt_samples.append(ca_sum)
+        for cat in categories_present:
+            cat_time_samples[cat].append(cat_t[cat])
+            cat_cp_samples[cat].append(cat_cp[cat])
+            cat_ca_samples[cat].append(cat_ca[cat])
+
+    by_category = {}
+    for cat in categories_present:
+        cat_count = sum(1 for item in sim_items if str(item["card"].get("category") or "Uncategorized") == cat)
+        by_category[cat] = {
+            "classified_count": cat_count,
+            "time_stats": _summarize_samples(cat_time_samples[cat]),
+            "cost_pct_stats": _summarize_samples(cat_cp_samples[cat]),
+            "cost_amt_stats": _summarize_samples(cat_ca_samples[cat]),
+        }
 
     ranking = []
     for item in sim_items:
         c = item["card"]
+        strat = _normalize_response_strategy(c.get("risk"))
+        card_prog = int(round(float(c.get("progress") or 0)))
+        linked_prog = int(round(float(c["mitigation"]["progress"] or 0))) if (c["mitigation"]["linked"] and not c["mitigation"].get("missing")) else 0
+        effective_prog = max(card_prog, linked_prog)
+        if strat in ("avoid", "mitigate", "transfer"):
+            if effective_prog >= 100:
+                mit_status = "Completed"
+            elif effective_prog > 0:
+                mit_status = "In Progress"
+            else:
+                mit_status = c["mitigation"]["status"]
+        elif strat == "undefined":
+            mit_status = "Completed" if card_prog >= 100 else ("In Progress" if card_prog > 0 else "Undefined")
+            effective_prog = card_prog
+        else:
+            mit_status = "Not Required"
+            effective_prog = card_prog
         ranking.append({
             "id": c["id"],
             "title": c["title"],
@@ -837,9 +897,10 @@ def run_monte_carlo(board_dir):
             "exp_time": item["exp_time"],
             "exp_cost_pct": item["exp_cost_pct"],
             "exp_cost_amount": item["exp_cost_amount"],
-            "response_strategy": c["risk"].get("response_strategy", "accept"),
-            "mitigation_status": c["mitigation"]["status"] if c["risk"].get("requires_mitigation") else "Not Required",
-            "mitigation_progress": c["mitigation"]["progress"] if c["mitigation"]["linked"] else 0,
+            "response_strategy": strat,
+            "mitigation_status": mit_status,
+            "mitigation_progress": effective_prog,
+            "card_progress": card_prog,
         })
     ranking.sort(key=lambda r: (r["score"], r["exp_time"] + r["exp_cost_pct"]), reverse=True)
 
@@ -855,8 +916,135 @@ def run_monte_carlo(board_dir):
         time_stats=_summarize_samples(time_samples),
         cost_pct_stats=_summarize_samples(cost_pct_samples),
         cost_amt_stats=_summarize_samples(cost_amt_samples),
+        by_category=by_category,
         ranking=ranking,
     )
+
+
+def _load_roadmap_milestones(board_path: str) -> list:
+    ms_path = os.path.join(board_path, ".roadmap", "milestones.json")
+    if not os.path.exists(ms_path) or not is_safe_path(board_path, ms_path):
+        return []
+    try:
+        with open(ms_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        raw = data.get("milestones", []) if isinstance(data, dict) else []
+        out = []
+        for m in raw:
+            if isinstance(m, dict) and m.get("target_date"):
+                out.append({
+                    "id": str(m.get("unique_ID") or ""),
+                    "name": str(m.get("milestone_name") or "Milestone"),
+                    "target_date": str(m.get("target_date") or ""),
+                    "description": str(m.get("description") or ""),
+                })
+        return sorted(out, key=lambda x: x["target_date"])
+    except Exception:
+        return []
+
+
+@risk_management_bp.route('/api/report/snapshots/<path:board_dir>', methods=['GET'])
+def list_report_snapshots(board_dir):
+    clean_dir, board_path = _resolve_parent_board(board_dir)
+    if not clean_dir or not board_path:
+        return jsonify(status="error", message="Invalid board directory"), 400
+
+    risk_dir = os.path.join(board_path, f".{MODULE_ID}")
+    snap_dir = os.path.join(risk_dir, ".snapshots")
+    legacy_snap_dir = os.path.join(risk_dir, "snapshots")
+    if os.path.isdir(legacy_snap_dir) and not os.path.exists(snap_dir):
+        try:
+            os.rename(legacy_snap_dir, snap_dir)
+        except Exception:
+            pass
+    if not is_safe_path(board_path, snap_dir):
+        return jsonify(status="error", message="Invalid path"), 400
+
+    snapshots = []
+    if os.path.isdir(snap_dir):
+        for fname in sorted(os.listdir(snap_dir)):
+            if not fname.endswith(".json"):
+                continue
+            fpath = os.path.join(snap_dir, fname)
+            if not is_safe_path(snap_dir, fpath):
+                continue
+            try:
+                with open(fpath, "r", encoding="utf-8") as f:
+                    snap = json.load(f)
+                if isinstance(snap, dict):
+                    snapshots.append(snap)
+            except Exception:
+                continue
+
+    snapshots.sort(key=lambda s: (str(s.get("effective_date") or ""), str(s.get("created_at") or "")))
+    milestones = _load_roadmap_milestones(board_path)
+    return jsonify(status="ok", snapshots=snapshots, milestones=milestones)
+
+
+@risk_management_bp.route('/api/report/snapshots/<path:board_dir>', methods=['POST'])
+def save_report_snapshot(board_dir):
+    clean_dir, board_path = _resolve_parent_board(board_dir)
+    if not clean_dir or not board_path:
+        return jsonify(status="error", message="Invalid board directory"), 400
+
+    risk_dir = os.path.join(board_path, f".{MODULE_ID}")
+    snap_dir = os.path.join(risk_dir, ".snapshots")
+    legacy_snap_dir = os.path.join(risk_dir, "snapshots")
+    if os.path.isdir(legacy_snap_dir) and not os.path.exists(snap_dir):
+        try:
+            os.rename(legacy_snap_dir, snap_dir)
+        except Exception:
+            pass
+    if not is_safe_path(board_path, snap_dir):
+        return jsonify(status="error", message="Invalid path"), 400
+
+    data = request.get_json(force=True) or {}
+    description = str(data.get("description") or "").strip()
+    if not description:
+        return jsonify(status="error", message="Snapshot description is required"), 400
+
+    sim_data = data.get("sim_data")
+    if not isinstance(sim_data, dict):
+        return jsonify(status="error", message="Simulation data is required"), 400
+
+    created_at = time.strftime("%Y-%m-%d %H:%M")
+    raw_eff = str(data.get("effective_date") or "").strip()
+    effective_date = raw_eff if raw_eff else created_at
+    date_overridden = bool(data.get("date_overridden", False))
+
+    os.makedirs(snap_dir, exist_ok=True)
+    snap_id = uuid.uuid4().hex[:6]
+    safe_ts = re.sub(r"[^0-9A-Za-z_-]+", "-", effective_date).strip("-") or "snap"
+    fname = f"{safe_ts}_{snap_id}.json"
+    fpath = os.path.join(snap_dir, fname)
+    if not is_safe_path(snap_dir, fpath):
+        return jsonify(status="error", message="Invalid snapshot path"), 400
+
+    snapshot_obj = {
+        "id": snap_id,
+        "filename": fname,
+        "created_at": created_at,
+        "effective_date": effective_date,
+        "date_overridden": date_overridden,
+        "description": description,
+        "iterations": sim_data.get("iterations", 3000),
+        "apply_mitigation": bool(sim_data.get("apply_mitigation", True)),
+        "classified_count": sim_data.get("classified_count", 0),
+        "avoided_count": sim_data.get("avoided_count", 0),
+        "currency": sim_data.get("currency", "€"),
+        "cost_mode": sim_data.get("cost_mode", "pct"),
+        "project_budget": sim_data.get("project_budget", 0),
+        "time_stats": sim_data.get("time_stats", {}),
+        "cost_pct_stats": sim_data.get("cost_pct_stats", {}),
+        "cost_amt_stats": sim_data.get("cost_amt_stats", {}),
+        "by_category": sim_data.get("by_category", {}),
+        "ranking": sim_data.get("ranking", []),
+    }
+
+    with open(fpath, "w", encoding="utf-8") as f:
+        json.dump(snapshot_obj, f, indent=2, ensure_ascii=False)
+
+    return jsonify(status="ok", snapshot=snapshot_obj)
 
 
 def _add_docx_hyperlink(paragraph, url: str, text: str):
@@ -898,83 +1086,708 @@ def _format_report_cost(val, pct, cur: str, is_amt: bool) -> str:
 def _format_report_response(r: dict) -> str:
     strat = str(r.get("response_strategy") or "accept")
     label = strat.capitalize()
+    prog = r.get("mitigation_progress") or 0
     if strat in ("avoid", "mitigate", "transfer"):
-        prog = r.get("mitigation_progress") or 0
         prog_str = f" ({prog}%)" if prog else ""
         return f"{label} · {r.get('mitigation_status', 'Unlinked')}{prog_str}"
+    if prog > 0:
+        return f"{label} · {r.get('mitigation_status') or 'In Progress'} ({prog}%)"
     return label
 
 
-def _build_docx_report(board_dir: str, origin: str, sim: dict, insights: list, guide: list) -> io.BytesIO:
-    """Builds a native editable Word (.docx) report with tables and clickable hyperlinks."""
+def _set_docx_cell_shading(cell, fill_hex: str):
+    from docx.oxml import parse_xml
+    from docx.oxml.ns import nsdecls
+    shading = parse_xml(f'<w:shd {nsdecls("w")} w:fill="{fill_hex}"/>')
+    cell._tc.get_or_add_tcPr().append(shading)
+
+
+def _decode_png_data_url(data_url: str):
+    if not data_url or not isinstance(data_url, str):
+        return None
+    import base64
+    b64 = data_url.split(",", 1)[1] if "," in data_url else data_url
+    try:
+        return io.BytesIO(base64.b64decode(b64))
+    except Exception:
+        return None
+
+
+def _set_docx_cell_margins(cell, top=55, bottom=55, left=85, right=85):
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    tcPr = cell._tc.get_or_add_tcPr()
+    tcMar = OxmlElement("w:tcMar")
+    for side, val in (("top", top), ("bottom", bottom), ("left", left), ("right", right)):
+        node = OxmlElement(f"w:{side}")
+        node.set(qn("w:w"), str(val))
+        node.set(qn("w:type"), "dxa")
+        tcMar.append(node)
+    tcPr.append(tcMar)
+
+
+def _set_docx_row_cant_split(row):
+    from docx.oxml import OxmlElement
+    trPr = row._tr.get_or_add_trPr()
+    trPr.append(OxmlElement("w:cantSplit"))
+
+
+def _set_docx_row_header(row):
+    from docx.oxml import OxmlElement
+    trPr = row._tr.get_or_add_trPr()
+    trPr.append(OxmlElement("w:tblHeader"))
+
+
+def _build_comparison_docx(board_dir: str, origin: str, cmp: dict) -> io.BytesIO:
     from docx import Document
-    from docx.shared import Pt, RGBColor
+    from docx.shared import Inches, Pt, RGBColor
+    from docx.oxml import parse_xml
+    from docx.oxml.ns import nsdecls
 
     doc = Document()
+    section = doc.sections[0]
+    section.page_width, section.page_height = section.page_height, section.page_width
+    section.top_margin = Inches(0.45)
+    section.bottom_margin = Inches(0.45)
+    section.left_margin = Inches(0.45)
+    section.right_margin = Inches(0.45)
+
+    cat_raw = cmp.get("category") or "ALL"
+    cat_label = "All Categories" if cat_raw == "ALL" else cat_raw
+    snapshots = cmp.get("snapshots") or []
+    rows = cmp.get("rows") or []
+    cur = cmp.get("currency") or "€"
+    chart_images = cmp.get("chart_images") or {}
+    insights = cmp.get("insights") or []
+    guide = cmp.get("guide") or []
+
+    title_p = doc.add_paragraph()
+    title_p.paragraph_format.space_after = Pt(2)
+    t_run = title_p.add_run(f"{board_dir} — Risk Snapshot Comparison")
+    t_run.bold = True
+    t_run.font.size = Pt(18)
+    t_run.font.color.rgb = RGBColor(0x0F, 0x17, 0x2A)
+
+    sub = doc.add_paragraph()
+    sub.paragraph_format.space_after = Pt(10)
+    s_run = sub.add_run(f"Category: {cat_label}  ·  {len(snapshots)} Snapshots  ·  Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}")
+    s_run.font.size = Pt(9)
+    s_run.font.color.rgb = RGBColor(0x64, 0x74, 0x8B)
+
+    time_buf = _decode_png_data_url(chart_images.get("time_png"))
+    cost_buf = _decode_png_data_url(chart_images.get("cost_png"))
+    if time_buf or cost_buf:
+        c_tbl = doc.add_table(rows=1, cols=2)
+        c_tbl.autofit = False
+        # Remove borders on chart container table
+        tblPr = c_tbl._tbl.tblPr
+        tblPr.append(parse_xml(
+            f'<w:tblBorders {nsdecls("w")}>'
+            '<w:top w:val="none"/><w:left w:val="none"/><w:bottom w:val="none"/>'
+            '<w:right w:val="none"/><w:insideH w:val="none"/><w:insideV w:val="none"/>'
+            '</w:tblBorders>'
+        ))
+        cat_suffix = f" · {cat_label}" if cat_raw != "ALL" else ""
+        chart_specs = [
+            (0, f"Schedule Delay Evolution (Days){cat_suffix}", time_buf),
+            (1, f"Cost Exposure Evolution ({cur}){cat_suffix}", cost_buf),
+        ]
+        for ci, c_title, c_buf in chart_specs:
+            cell = c_tbl.rows[0].cells[ci]
+            cell.width = Inches(5.05)
+            p0 = cell.paragraphs[0]
+            p0.paragraph_format.space_after = Pt(3)
+            r0 = p0.add_run(c_title)
+            r0.bold = True
+            r0.font.size = Pt(9.5)
+            r0.font.color.rgb = RGBColor(0x0F, 0x17, 0x2A)
+            if c_buf:
+                p_img = cell.add_paragraph()
+                p_img.paragraph_format.space_after = Pt(6)
+                p_img.add_run().add_picture(c_buf, width=Inches(4.9))
+
+    if insights:
+        h_ins = doc.add_paragraph()
+        h_ins.paragraph_format.space_before = Pt(6)
+        h_ins.paragraph_format.space_after = Pt(3)
+        ri_hdr = h_ins.add_run("Key Insights")
+        ri_hdr.bold = True
+        ri_hdr.font.size = Pt(11.5)
+        ri_hdr.font.color.rgb = RGBColor(0x0F, 0x17, 0x2A)
+        for item in insights:
+            p = doc.add_paragraph(style="List Bullet")
+            p.paragraph_format.space_after = Pt(2)
+            rb = p.add_run(f"{item.get('title', '')}: ")
+            rb.bold = True
+            rb.font.size = Pt(9)
+            rt = p.add_run(str(item.get("text", "")))
+            rt.font.size = Pt(9)
+
+    headers = ["Risk", "Category", "Tier (Score)", "Eff. Prob", "Delay", "Cost", "Mitigation", "Snapshot"]
+    col_widths = [Inches(2.15), Inches(1.25), Inches(0.95), Inches(0.65), Inches(0.62), Inches(1.18), Inches(1.80), Inches(1.50)]
+    total_subrows = sum(len(r.get("entries") or []) for r in rows)
+    e_tbl = doc.add_table(rows=total_subrows + 1, cols=8)
+    e_tbl.style = "Table Grid"
+    e_tbl.autofit = False
+
+    _set_docx_row_header(e_tbl.rows[0])
+    _set_docx_row_cant_split(e_tbl.rows[0])
+    for idx, h in enumerate(headers):
+        cell = e_tbl.rows[0].cells[idx]
+        cell.width = col_widths[idx]
+        _set_docx_cell_shading(cell, "F1F5F9")
+        _set_docx_cell_margins(cell, top=65, bottom=65, left=80, right=80)
+        p = cell.paragraphs[0]
+        p.paragraph_format.space_after = Pt(0)
+        r = p.add_run(h)
+        r.bold = True
+        r.font.size = Pt(8.5)
+        r.font.color.rgb = RGBColor(0x0F, 0x17, 0x2A)
+
+    row_cursor = 1
+    for grp in rows:
+        entries = grp.get("entries") or []
+        if not entries:
+            continue
+        start_row = row_cursor
+        for idx_e, ent in enumerate(entries):
+            row_obj = e_tbl.rows[row_cursor]
+            _set_docx_row_cant_split(row_obj)
+            rc = row_obj.cells
+            for ci, cw in enumerate(col_widths):
+                rc[ci].width = cw
+                _set_docx_cell_margins(rc[ci], top=50, bottom=50, left=80, right=80)
+
+            alt_bg = "F8FAFC" if (idx_e % 2 == 1) else "FFFFFF"
+            for ci in range(1, 8):
+                _set_docx_cell_shading(rc[ci], alt_bg)
+            _set_docx_cell_shading(rc[0], "FFFFFF")
+
+            if idx_e == 0:
+                p_risk = rc[0].paragraphs[0]
+                p_risk.text = ""
+                p_risk.paragraph_format.space_after = Pt(0)
+                url = f"{origin}/modules/risk_management/board/{board_dir}/card/{grp.get('id', '')}"
+                _add_docx_hyperlink(p_risk, url, grp.get("title", ""))
+                id_run = p_risk.add_run(f" #{grp.get('id', '')}")
+                id_run.font.size = Pt(7.5)
+                id_run.font.color.rgb = RGBColor(0x64, 0x74, 0x8B)
+                for run in p_risk.runs:
+                    if run.font.size is None:
+                        run.font.size = Pt(8)
+            else:
+                rc[0].text = ""
+
+            snap_txt = str(ent.get("date_label") or "")
+            if ent.get("date_overridden"):
+                snap_txt = f"{snap_txt} [Adjusted]"
+
+            def _set_cell(ci, txt, fg_rgb=(0x0F, 0x17, 0x2A), bold=False):
+                p = rc[ci].paragraphs[0]
+                p.text = ""
+                p.paragraph_format.space_after = Pt(0)
+                r = p.add_run(str(txt))
+                r.font.size = Pt(8)
+                r.bold = bold
+                r.font.color.rgb = RGBColor(*fg_rgb)
+
+            if ent.get("missing"):
+                for ci in range(1, 7):
+                    _set_cell(ci, "—", fg_rgb=(0x94, 0xA3, 0xB8))
+                _set_cell(7, snap_txt, fg_rgb=(0x64, 0x74, 0x8B))
+            else:
+                deltas = ent.get("deltas") or {}
+                col_delta = {3: deltas.get("score"), 4: deltas.get("eff_prob"), 5: deltas.get("exp_time"), 6: deltas.get("exp_cost"), 7: None}
+                # Note: mitigation delta applies to col 6 in new 8-col layout!
+                vals = [
+                    (1, str(ent.get("category") or ""), None),
+                    (2, f"{ent.get('tier', '')} ({ent.get('score', 0)})", deltas.get("score")),
+                    (3, f"{ent.get('eff_prob_pct', 0)}%", deltas.get("eff_prob")),
+                    (4, f"{ent.get('exp_time', 0)}d", deltas.get("exp_time")),
+                    (5, str(ent.get("exp_cost_label") or ""), deltas.get("exp_cost")),
+                    (6, str(ent.get("mitigation_label") or ""), deltas.get("mitigation")),
+                    (7, snap_txt, None),
+                ]
+                for ci, txt, d_state in vals:
+                    if d_state == "improved":
+                        _set_docx_cell_shading(rc[ci], "DCFCE7")
+                        _set_cell(ci, txt, fg_rgb=(0x16, 0x65, 0x34), bold=True)
+                    elif d_state == "worsened":
+                        _set_docx_cell_shading(rc[ci], "FEE2E2")
+                        _set_cell(ci, txt, fg_rgb=(0x99, 0x1B, 0x1B), bold=True)
+                    else:
+                        _set_cell(ci, txt)
+            row_cursor += 1
+
+        end_row = row_cursor - 1
+        if end_row > start_row:
+            e_tbl.rows[start_row].cells[0].merge(e_tbl.rows[end_row].cells[0])
+
+    if guide:
+        h_g = doc.add_paragraph()
+        h_g.paragraph_format.space_before = Pt(10)
+        h_g.paragraph_format.space_after = Pt(3)
+        rg_hdr = h_g.add_run("How to Read This Report")
+        rg_hdr.bold = True
+        rg_hdr.font.size = Pt(11.5)
+        rg_hdr.font.color.rgb = RGBColor(0x0F, 0x17, 0x2A)
+        for item in guide:
+            p = doc.add_paragraph(style="List Bullet")
+            p.paragraph_format.space_after = Pt(2)
+            rb = p.add_run(f"{item.get('title', '')}: ")
+            rb.bold = True
+            rb.font.size = Pt(8.5)
+            rt = p.add_run(str(item.get("text", "")))
+            rt.font.size = Pt(8.5)
+
+    buf = io.BytesIO()
+    doc.save(buf)
+    buf.seek(0)
+    return buf
+
+
+def _set_pptx_cell_borders(cell, border_color="CBD5E1", bottom_color=None, bottom_pt=0.75, regular_pt=0.75):
+    from pptx.oxml import parse_xml
+    from pptx.oxml.ns import nsdecls
+    tcPr = cell._tc.get_or_add_tcPr()
+    a_ns = "http://schemas.openxmlformats.org/drawingml/2006/main"
+    for tag in ("lnL", "lnR", "lnT", "lnB"):
+        existing = tcPr.find(f"{{{a_ns}}}{tag}")
+        if existing is not None:
+            tcPr.remove(existing)
+    reg_w = int(regular_pt * 12700)
+    bot_w = int(bottom_pt * 12700)
+    b_col = bottom_color or border_color
+    for tag, w, col in (("a:lnL", reg_w, border_color), ("a:lnR", reg_w, border_color), ("a:lnT", reg_w, border_color), ("a:lnB", bot_w, b_col)):
+        ln = parse_xml(
+            f'<{tag} {nsdecls("a")} w="{w}" cap="flat" cmpd="sng" algn="ctr">'
+            f'<a:solidFill><a:srgbClr val="{col}"/></a:solidFill>'
+            f'</{tag}>'
+        )
+        tcPr.append(ln)
+
+
+def _build_comparison_pptx(board_dir: str, origin: str, cmp: dict) -> io.BytesIO:
+    from pptx import Presentation
+    from pptx.util import Inches, Pt
+    from pptx.dml.color import RGBColor
+    from pptx.enum.text import MSO_ANCHOR
+
+    prs = Presentation()
+    prs.slide_width = Inches(13.333)
+    prs.slide_height = Inches(7.5)
+    blank = prs.slide_layouts[6]
+
+    cat_raw = cmp.get("category") or "ALL"
+    cat_label = "All Categories" if cat_raw == "ALL" else cat_raw
+    snapshots = cmp.get("snapshots") or []
+    rows = cmp.get("rows") or []
+    cur = cmp.get("currency") or "€"
+    chart_images = cmp.get("chart_images") or {}
+    insights = cmp.get("insights") or []
+    guide = cmp.get("guide") or []
+
+    # Slide 1: Title + Side-by-Side Chart Images
+    s1 = prs.slides.add_slide(blank)
+    tb = s1.shapes.add_textbox(Inches(0.5), Inches(0.3), Inches(12.3), Inches(0.85))
+    tf = tb.text_frame
+    p = tf.paragraphs[0]
+    p.text = f"{board_dir} — Risk Snapshot Comparison"
+    p.font.size = Pt(22)
+    p.font.bold = True
+    p.font.color.rgb = RGBColor(0x0F, 0x17, 0x2A)
+    p2 = tf.add_paragraph()
+    p2.text = f"Category: {cat_label}  ·  {len(snapshots)} Snapshots"
+    p2.font.size = Pt(11)
+    p2.font.color.rgb = RGBColor(0x64, 0x74, 0x8B)
+
+    time_buf = _decode_png_data_url(chart_images.get("time_png"))
+    cost_buf = _decode_png_data_url(chart_images.get("cost_png"))
+    cat_suffix = f" · {cat_label}" if cat_raw != "ALL" else ""
+    chart_specs = [
+        (0.5, f"Schedule Delay Evolution (Days){cat_suffix}", time_buf),
+        (6.78, f"Cost Exposure Evolution ({cur}){cat_suffix}", cost_buf),
+    ]
+    for x_pos, c_title, c_buf in chart_specs:
+        ctb = s1.shapes.add_textbox(Inches(x_pos), Inches(1.25), Inches(6.05), Inches(0.4))
+        cp = ctb.text_frame.paragraphs[0]
+        cp.text = c_title
+        cp.font.size = Pt(12)
+        cp.font.bold = True
+        cp.font.color.rgb = RGBColor(0x0F, 0x17, 0x2A)
+        if c_buf:
+            s1.shapes.add_picture(c_buf, Inches(x_pos), Inches(1.7), width=Inches(6.05))
+
+    if insights:
+        si = prs.slides.add_slide(blank)
+        tbi = si.shapes.add_textbox(Inches(0.5), Inches(0.28), Inches(12.3), Inches(0.6))
+        pi_hdr = tbi.text_frame.paragraphs[0]
+        ri_hdr = pi_hdr.add_run()
+        ri_hdr.text = "Key Insights"
+        ri_hdr.font.size = Pt(20)
+        ri_hdr.font.bold = True
+        ri_hdr.font.color.rgb = RGBColor(0x0F, 0x17, 0x2A)
+        ibox = si.shapes.add_textbox(Inches(0.5), Inches(1.05), Inches(12.3), Inches(5.9))
+        itf = ibox.text_frame
+        itf.word_wrap = True
+        for idx, item in enumerate(insights):
+            p = itf.paragraphs[0] if idx == 0 else itf.add_paragraph()
+            p.space_before = Pt(8)
+            rb = p.add_run()
+            rb.text = f"• {item.get('title', '')}: "
+            rb.font.bold = True
+            rb.font.size = Pt(13)
+            rb.font.color.rgb = RGBColor(0x0F, 0x17, 0x2A)
+            rt = p.add_run()
+            rt.text = str(item.get("text", ""))
+            rt.font.size = Pt(13)
+            rt.font.color.rgb = RGBColor(0x1E, 0x29, 0x3B)
+
+    # Paginate risks into slides (~10 sub-rows per slide, keeping each risk's sub-rows together)
+    chunks = []
+    cur_chunk = []
+    cur_rows_cnt = 0
+    for grp in rows:
+        ents = grp.get("entries") or []
+        if not ents:
+            continue
+        if cur_chunk and cur_rows_cnt + len(ents) > 10:
+            chunks.append(cur_chunk)
+            cur_chunk = []
+            cur_rows_cnt = 0
+        cur_chunk.append(grp)
+        cur_rows_cnt += len(ents)
+    if cur_chunk:
+        chunks.append(cur_chunk)
+
+    headers = ["Risk", "Category", "Tier (Score)", "Eff. Prob", "Delay", "Cost", "Mitigation", "Snapshot"]
+    col_widths = [Inches(2.55), Inches(1.55), Inches(1.20), Inches(0.80), Inches(0.75), Inches(1.45), Inches(2.15), Inches(1.88)]
+
+    def _style_cell(cell, text, bg_hex, fg_rgb, bold=False, font_size=9, url=None, suffix=None):
+        cell.fill.solid()
+        cell.fill.fore_color.rgb = RGBColor.from_string(bg_hex)
+        cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+        cell.margin_left = Inches(0.06)
+        cell.margin_right = Inches(0.06)
+        cell.margin_top = Inches(0.03)
+        cell.margin_bottom = Inches(0.03)
+        p = cell.text_frame.paragraphs[0]
+        p.text = ""
+        r = p.add_run()
+        r.text = str(text)
+        r.font.size = Pt(font_size)
+        r.font.bold = bold
+        r.font.color.rgb = RGBColor(*fg_rgb)
+        if url:
+            r.hyperlink.address = url
+        if suffix:
+            rs = p.add_run()
+            rs.text = str(suffix)
+            rs.font.size = Pt(max(7, font_size - 1))
+            rs.font.color.rgb = RGBColor(0x64, 0x74, 0x8B)
+
+    for page_idx, chunk in enumerate(chunks, start=1):
+        sl = prs.slides.add_slide(blank)
+        tb2 = sl.shapes.add_textbox(Inches(0.5), Inches(0.25), Inches(12.3), Inches(0.45))
+        p_hdr = tb2.text_frame.paragraphs[0]
+        p_hdr.text = f"Risk Evolution Grid ({page_idx}/{len(chunks)})" if len(chunks) > 1 else "Risk Evolution Grid"
+        p_hdr.font.size = Pt(16)
+        p_hdr.font.bold = True
+        p_hdr.font.color.rgb = RGBColor(0x0F, 0x17, 0x2A)
+
+        total_r = sum(len(g.get("entries") or []) for g in chunk)
+        tbl_shape = sl.shapes.add_table(total_r + 1, 8, Inches(0.5), Inches(0.8), Inches(12.33), Inches(0.45 * (total_r + 1)))
+        t2 = tbl_shape.table
+        for ci, cw in enumerate(col_widths):
+            t2.columns[ci].width = cw
+            _style_cell(t2.cell(0, ci), headers[ci], "F1F5F9", (0x0F, 0x17, 0x2A), bold=True, font_size=9.5)
+            _set_pptx_cell_borders(t2.cell(0, ci), border_color="CBD5E1", bottom_color="64748B", bottom_pt=1.5)
+
+        ri = 1
+        for grp in chunk:
+            ents = grp.get("entries") or []
+            start_r = ri
+            url = f"{origin}/modules/risk_management/board/{board_dir}/card/{grp.get('id', '')}"
+            for idx_e, ent in enumerate(ents):
+                is_last_in_group = (idx_e == len(ents) - 1)
+                b_col = "64748B" if is_last_in_group else "CBD5E1"
+                b_pt = 1.5 if is_last_in_group else 0.75
+                alt_bg = "F8FAFC" if (idx_e % 2 == 1) else "FFFFFF"
+                if idx_e == 0:
+                    _style_cell(
+                        t2.cell(ri, 0),
+                        grp.get("title", ""),
+                        "FFFFFF",
+                        (0x02, 0x84, 0xC7),
+                        bold=True,
+                        font_size=9,
+                        url=url,
+                        suffix=f" #{grp.get('id', '')}"
+                    )
+                else:
+                    _style_cell(t2.cell(ri, 0), "", "FFFFFF", (0x0F, 0x17, 0x2A))
+
+                snap_txt = str(ent.get("date_label") or "")
+                if ent.get("date_overridden"):
+                    snap_txt = f"{snap_txt} [Adjusted]"
+
+                if ent.get("missing"):
+                    for ci in range(1, 7):
+                        _style_cell(t2.cell(ri, ci), "—", alt_bg, (0x94, 0xA3, 0xB8))
+                        _set_pptx_cell_borders(t2.cell(ri, ci), border_color="CBD5E1", bottom_color=b_col, bottom_pt=b_pt)
+                    _style_cell(t2.cell(ri, 7), snap_txt, alt_bg, (0x64, 0x74, 0x8B))
+                    _set_pptx_cell_borders(t2.cell(ri, 7), border_color="CBD5E1", bottom_color=b_col, bottom_pt=b_pt)
+                else:
+                    deltas = ent.get("deltas") or {}
+                    vals = [
+                        (1, str(ent.get("category") or ""), None),
+                        (2, f"{ent.get('tier', '')} ({ent.get('score', 0)})", deltas.get("score")),
+                        (3, f"{ent.get('eff_prob_pct', 0)}%", deltas.get("eff_prob")),
+                        (4, f"{ent.get('exp_time', 0)}d", deltas.get("exp_time")),
+                        (5, str(ent.get("exp_cost_label") or ""), deltas.get("exp_cost")),
+                        (6, str(ent.get("mitigation_label") or ""), deltas.get("mitigation")),
+                        (7, snap_txt, None),
+                    ]
+                    for ci, txt, d_state in vals:
+                        if d_state == "improved":
+                            _style_cell(t2.cell(ri, ci), txt, "DCFCE7", (0x16, 0x65, 0x34), bold=True)
+                        elif d_state == "worsened":
+                            _style_cell(t2.cell(ri, ci), txt, "FEE2E2", (0x99, 0x1B, 0x1B), bold=True)
+                        else:
+                            _style_cell(t2.cell(ri, ci), txt, alt_bg, (0x0F, 0x17, 0x2A))
+                        _set_pptx_cell_borders(t2.cell(ri, ci), border_color="CBD5E1", bottom_color=b_col, bottom_pt=b_pt)
+                ri += 1
+
+            end_r = ri - 1
+            if end_r > start_r:
+                t2.cell(start_r, 0).merge(t2.cell(end_r, 0))
+            _set_pptx_cell_borders(t2.cell(start_r, 0), border_color="CBD5E1", bottom_color="64748B", bottom_pt=1.5)
+
+    if guide:
+        sg = prs.slides.add_slide(blank)
+        tbg = sg.shapes.add_textbox(Inches(0.5), Inches(0.28), Inches(12.3), Inches(0.6))
+        pg_hdr = tbg.text_frame.paragraphs[0]
+        rg_hdr = pg_hdr.add_run()
+        rg_hdr.text = "How to Read This Report"
+        rg_hdr.font.size = Pt(20)
+        rg_hdr.font.bold = True
+        rg_hdr.font.color.rgb = RGBColor(0x0F, 0x17, 0x2A)
+        gbox = sg.shapes.add_textbox(Inches(0.5), Inches(1.05), Inches(12.3), Inches(5.9))
+        gtf = gbox.text_frame
+        gtf.word_wrap = True
+        for idx, item in enumerate(guide):
+            p = gtf.paragraphs[0] if idx == 0 else gtf.add_paragraph()
+            p.space_before = Pt(8)
+            rb = p.add_run()
+            rb.text = f"• {item.get('title', '')}: "
+            rb.font.bold = True
+            rb.font.size = Pt(12)
+            rb.font.color.rgb = RGBColor(0x0F, 0x17, 0x2A)
+            rt = p.add_run()
+            rt.text = str(item.get("text", ""))
+            rt.font.size = Pt(12)
+            rt.font.color.rgb = RGBColor(0x33, 0x41, 0x55)
+
+    buf = io.BytesIO()
+    prs.save(buf)
+    buf.seek(0)
+    return buf
+
+
+def _build_docx_report(board_dir: str, origin: str, sim: dict, insights: list, guide: list) -> io.BytesIO:
+    """Builds a native editable Word (.docx) report aligned with the PDF layout and chart images."""
+    from docx import Document
+    from docx.shared import Inches, Pt, RGBColor
+    from docx.oxml import parse_xml
+    from docx.oxml.ns import nsdecls
+
+    doc = Document()
+    section = doc.sections[0]
+    section.page_width, section.page_height = section.page_height, section.page_width
+    section.top_margin = Inches(0.45)
+    section.bottom_margin = Inches(0.45)
+    section.left_margin = Inches(0.45)
+    section.right_margin = Inches(0.45)
+
     cur = sim.get("currency", "€")
     is_amt = sim.get("cost_mode") == "amount"
     t_stats = sim.get("time_stats", {})
     c_stats = sim.get("cost_amt_stats" if is_amt else "cost_pct_stats", {})
+    cat_suffix = f" · {sim.get('selected_category')}" if sim.get("selected_category") else ""
+    chart_images = sim.get("chart_images") or {}
 
     def fmt_c(v):
         return f"{cur}{round(float(v or 0)):,}" if is_amt else f"{round(float(v or 0), 2)}%"
 
-    doc.add_heading(f"Risk Management Simulation & Criticality Report — {board_dir}", level=0)
-    sub = doc.add_paragraph(
-        f"Iterations: {sim.get('iterations', 0)}  |  "
-        f"Mitigation Reduction: {'Enabled' if sim.get('apply_mitigation') else 'Disabled'}  |  "
-        f"Classified Risks: {sim.get('classified_count', 0)}  |  "
+    title_p = doc.add_paragraph()
+    title_p.paragraph_format.space_after = Pt(2)
+    t_run = title_p.add_run(f"Risk Management Simulation & Criticality Report — {board_dir}")
+    t_run.bold = True
+    t_run.font.size = Pt(17)
+    t_run.font.color.rgb = RGBColor(0x0F, 0x17, 0x2A)
+
+    sub = doc.add_paragraph()
+    sub.paragraph_format.space_after = Pt(8)
+    s_run = sub.add_run(
+        f"Iterations: {sim.get('iterations', 0)}  ·  "
+        f"Mitigation Reduction: {'Enabled' if sim.get('apply_mitigation') else 'Disabled'}  ·  "
+        f"Classified Risks: {sim.get('classified_count', 0)}{cat_suffix}  ·  "
         f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}"
     )
-    sub.runs[0].font.size = Pt(9.5)
-    sub.runs[0].font.color.rgb = RGBColor(0x64, 0x74, 0x8B)
+    s_run.font.size = Pt(9)
+    s_run.font.color.rgb = RGBColor(0x64, 0x74, 0x8B)
 
-    doc.add_heading("Contingency Exposure Summary", level=1)
-    sum_tbl = doc.add_table(rows=4, cols=3)
-    sum_tbl.style = "Table Grid"
-    for idx, h in enumerate(["Percentile", "Schedule Delay (Days)", "Cost Exposure"]):
-        sum_tbl.rows[0].cells[idx].text = h
-    for r_idx, (lbl, key) in enumerate([("P50 (Median)", "p50"), ("P80 (Contingency)", "p80"), ("P95 (Worst-Case)", "p95")], start=1):
-        sum_tbl.rows[r_idx].cells[0].text = lbl
-        sum_tbl.rows[r_idx].cells[1].text = f"{t_stats.get(key, 0)}d"
-        sum_tbl.rows[r_idx].cells[2].text = fmt_c(c_stats.get(key, 0))
+    # 3 KPI Banner Cards
+    kpi_tbl = doc.add_table(rows=1, cols=3)
+    kpi_tbl.style = "Table Grid"
+    kpi_tbl.autofit = False
+    kpi_specs = [
+        ("P50 (MEDIAN) EXPOSURE", f"{t_stats.get('p50', 0)}d  |  {fmt_c(c_stats.get('p50', 0))}", "F0F9FF", (0x03, 0x69, 0xA1)),
+        ("P80 CONTINGENCY", f"{t_stats.get('p80', 0)}d  |  {fmt_c(c_stats.get('p80', 0))}", "FEFCE8", (0x85, 0x4D, 0x0E)),
+        ("P95 WORST-CASE", f"{t_stats.get('p95', 0)}d  |  {fmt_c(c_stats.get('p95', 0))}", "FEF2F2", (0x99, 0x1B, 0x1B)),
+    ]
+    for ci, (lbl, val, bg_hex, fg_rgb) in enumerate(kpi_specs):
+        cell = kpi_tbl.rows[0].cells[ci]
+        cell.width = Inches(3.36)
+        _set_docx_cell_shading(cell, bg_hex)
+        _set_docx_cell_margins(cell, top=80, bottom=80, left=110, right=110)
+        p1 = cell.paragraphs[0]
+        p1.paragraph_format.space_after = Pt(2)
+        r1 = p1.add_run(lbl)
+        r1.bold = True
+        r1.font.size = Pt(8)
+        r1.font.color.rgb = RGBColor(*fg_rgb)
+        p2 = cell.add_paragraph()
+        p2.paragraph_format.space_after = Pt(0)
+        r2 = p2.add_run(val)
+        r2.bold = True
+        r2.font.size = Pt(13)
+        r2.font.color.rgb = RGBColor(0x0F, 0x17, 0x2A)
 
-    doc.add_heading("Key Insights", level=1)
+    # Embedded Histogram Images (side-by-side)
+    time_buf = _decode_png_data_url(chart_images.get("time_png"))
+    cost_buf = _decode_png_data_url(chart_images.get("cost_png"))
+    if time_buf or cost_buf:
+        sp = doc.add_paragraph()
+        sp.paragraph_format.space_before = Pt(4)
+        sp.paragraph_format.space_after = Pt(2)
+        c_tbl = doc.add_table(rows=1, cols=2)
+        c_tbl.autofit = False
+        c_tbl._tbl.tblPr.append(parse_xml(
+            f'<w:tblBorders {nsdecls("w")}>'
+            '<w:top w:val="none"/><w:left w:val="none"/><w:bottom w:val="none"/>'
+            '<w:right w:val="none"/><w:insideH w:val="none"/><w:insideV w:val="none"/>'
+            '</w:tblBorders>'
+        ))
+        for ci, buf_img in ((0, time_buf), (1, cost_buf)):
+            cell = c_tbl.rows[0].cells[ci]
+            cell.width = Inches(5.05)
+            p_img = cell.paragraphs[0]
+            p_img.paragraph_format.space_after = Pt(4)
+            if buf_img:
+                p_img.add_run().add_picture(buf_img, width=Inches(4.9))
+
+    # Key Insights Box
+    h_ins = doc.add_paragraph()
+    h_ins.paragraph_format.space_before = Pt(6)
+    h_ins.paragraph_format.space_after = Pt(3)
+    ri_hdr = h_ins.add_run("Key Insights")
+    ri_hdr.bold = True
+    ri_hdr.font.size = Pt(11.5)
+    ri_hdr.font.color.rgb = RGBColor(0x0F, 0x17, 0x2A)
     for item in insights:
         p = doc.add_paragraph(style="List Bullet")
+        p.paragraph_format.space_after = Pt(2)
         r_bold = p.add_run(f"{item.get('title', '')}: ")
         r_bold.bold = True
-        p.add_run(str(item.get("text", "")))
+        r_bold.font.size = Pt(9)
+        r_txt = p.add_run(str(item.get("text", "")))
+        r_txt.font.size = Pt(9)
 
-    doc.add_heading(f"Time vs. Cost Criticality Ranking ({sim.get('classified_count', 0)} Risks)", level=1)
+    # Criticality Ranking Table (Landscape 10.1 in)
+    h_tbl = doc.add_paragraph()
+    h_tbl.paragraph_format.space_before = Pt(8)
+    h_tbl.paragraph_format.space_after = Pt(4)
+    rt_hdr = h_tbl.add_run(f"Time vs. Cost Criticality Ranking ({sim.get('classified_count', 0)} Risks{cat_suffix})")
+    rt_hdr.bold = True
+    rt_hdr.font.size = Pt(11.5)
+    rt_hdr.font.color.rgb = RGBColor(0x0F, 0x17, 0x2A)
+
     ranking = sim.get("ranking", [])
     tbl = doc.add_table(rows=len(ranking) + 1, cols=8)
     tbl.style = "Table Grid"
-    headers = ["#", "Risk", "Category", "Tier (Score)", "Eff. Prob", "Expected delay", "Expected extra cost", "Response / Mitigation"]
+    tbl.autofit = False
+    headers = ["#", "Risk", "Category", "Tier (Score)", "Eff. Prob", "Expected delay", "Expected extra cost", "Mitigation"]
+    col_widths = [Inches(0.38), Inches(2.42), Inches(1.35), Inches(0.95), Inches(0.65), Inches(0.85), Inches(1.30), Inches(2.20)]
+
+    _set_docx_row_header(tbl.rows[0])
+    _set_docx_row_cant_split(tbl.rows[0])
     for idx, h in enumerate(headers):
-        tbl.rows[0].cells[idx].text = h
+        cell = tbl.rows[0].cells[idx]
+        cell.width = col_widths[idx]
+        _set_docx_cell_shading(cell, "F1F5F9")
+        _set_docx_cell_margins(cell, top=60, bottom=60, left=75, right=75)
+        p = cell.paragraphs[0]
+        p.paragraph_format.space_after = Pt(0)
+        r = p.add_run(h)
+        r.bold = True
+        r.font.size = Pt(8.5)
+        r.font.color.rgb = RGBColor(0x0F, 0x17, 0x2A)
 
     for i, r in enumerate(ranking, start=1):
-        row = tbl.rows[i].cells
-        row[0].text = str(i)
+        row_obj = tbl.rows[i]
+        _set_docx_row_cant_split(row_obj)
+        row = row_obj.cells
+        bg_hex = "F8FAFC" if (i % 2 == 0) else "FFFFFF"
+        for ci, cw in enumerate(col_widths):
+            row[ci].width = cw
+            _set_docx_cell_shading(row[ci], bg_hex)
+            _set_docx_cell_margins(row[ci], top=50, bottom=50, left=75, right=75)
+
+        def _set_c(ci, txt, bold=False):
+            p = row[ci].paragraphs[0]
+            p.text = ""
+            p.paragraph_format.space_after = Pt(0)
+            rn = p.add_run(str(txt))
+            rn.font.size = Pt(8)
+            rn.bold = bold
+            rn.font.color.rgb = RGBColor(0x0F, 0x17, 0x2A)
+
+        _set_c(0, str(i))
         p_risk = row[1].paragraphs[0]
         p_risk.text = ""
+        p_risk.paragraph_format.space_after = Pt(0)
         url = f"{origin}/modules/risk_management/board/{board_dir}/card/{r.get('id', '')}"
         _add_docx_hyperlink(p_risk, url, r.get("title", ""))
-        p_risk.add_run(f" (#{r.get('id', '')})")
-        row[2].text = str(r.get("category", ""))
-        row[3].text = f"{r.get('tier', '')} ({r.get('score', 0)})"
-        row[4].text = f"{r.get('eff_prob_pct', 0)}%"
-        row[5].text = f"{r.get('exp_time', 0)}d"
-        row[6].text = _format_report_cost(r.get("exp_cost_amount"), r.get("exp_cost_pct"), cur, is_amt)
-        row[7].text = _format_report_response(r)
+        id_r = p_risk.add_run(f" #{r.get('id', '')}")
+        id_r.font.size = Pt(7.5)
+        id_r.font.color.rgb = RGBColor(0x64, 0x74, 0x8B)
+        for rn in p_risk.runs:
+            if rn.font.size is None:
+                rn.font.size = Pt(8)
 
-    doc.add_heading("How to Read This Report", level=1)
+        _set_c(2, str(r.get("category", "")))
+        _set_c(3, f"{r.get('tier', '')} ({r.get('score', 0)})", bold=True)
+        _set_c(4, f"{r.get('eff_prob_pct', 0)}%")
+        _set_c(5, f"{r.get('exp_time', 0)}d")
+        _set_c(6, _format_report_cost(r.get("exp_cost_amount"), r.get("exp_cost_pct"), cur, is_amt))
+        _set_c(7, _format_report_response(r))
+
+    h_g = doc.add_paragraph()
+    h_g.paragraph_format.space_before = Pt(10)
+    h_g.paragraph_format.space_after = Pt(3)
+    rg_hdr = h_g.add_run("How to Read This Report")
+    rg_hdr.bold = True
+    rg_hdr.font.size = Pt(11.5)
+    rg_hdr.font.color.rgb = RGBColor(0x0F, 0x17, 0x2A)
     for item in guide:
         p = doc.add_paragraph(style="List Bullet")
+        p.paragraph_format.space_after = Pt(2)
         r_bold = p.add_run(f"{item.get('title', '')}: ")
         r_bold.bold = True
-        p.add_run(str(item.get("text", "")))
+        r_bold.font.size = Pt(8.5)
+        r_txt = p.add_run(str(item.get("text", "")))
+        r_txt.font.size = Pt(8.5)
 
     buf = io.BytesIO()
     doc.save(buf)
@@ -983,13 +1796,12 @@ def _build_docx_report(board_dir: str, origin: str, sim: dict, insights: list, g
 
 
 def _build_pptx_report(board_dir: str, origin: str, sim: dict, insights: list, guide: list) -> io.BytesIO:
-    """Builds a native editable PowerPoint (.pptx) report with native charts, tables, and hyperlinks."""
+    """Builds a native editable PowerPoint (.pptx) report aligned with the PDF layout and chart images."""
     from pptx import Presentation
     from pptx.util import Inches, Pt
     from pptx.dml.color import RGBColor
-    from pptx.chart.data import CategoryChartData
-    from pptx.enum.chart import XL_CHART_TYPE
     from pptx.enum.shapes import MSO_SHAPE
+    from pptx.enum.text import MSO_ANCHOR
 
     prs = Presentation()
     prs.slide_width = Inches(13.333)
@@ -1000,32 +1812,34 @@ def _build_pptx_report(board_dir: str, origin: str, sim: dict, insights: list, g
     is_amt = sim.get("cost_mode") == "amount"
     t_stats = sim.get("time_stats", {})
     c_stats = sim.get("cost_amt_stats" if is_amt else "cost_pct_stats", {})
+    cat_suffix = f" · {sim.get('selected_category')}" if sim.get("selected_category") else ""
+    chart_images = sim.get("chart_images") or {}
 
     def fmt_c(v):
         return f"{cur}{round(float(v or 0)):,}" if is_amt else f"{round(float(v or 0), 2)}%"
 
     def add_title(slide, title_text, sub_text):
-        tb = slide.shapes.add_textbox(Inches(0.5), Inches(0.3), Inches(12.3), Inches(0.85))
+        tb = slide.shapes.add_textbox(Inches(0.5), Inches(0.28), Inches(12.3), Inches(0.85))
         tf = tb.text_frame
         tf.word_wrap = True
         p = tf.paragraphs[0]
         r = p.add_run()
         r.text = title_text
-        r.font.size = Pt(22)
+        r.font.size = Pt(21)
         r.font.bold = True
         r.font.color.rgb = RGBColor(0x0F, 0x17, 0x2A)
         p2 = tf.add_paragraph()
         r2 = p2.add_run()
         r2.text = sub_text
-        r2.font.size = Pt(11)
+        r2.font.size = Pt(10.5)
         r2.font.color.rgb = RGBColor(0x64, 0x74, 0x8B)
 
-    # Slide 1: Executive Summary & Key Insights
+    # Slide 1: KPI Cards + Embedded Histogram Chart Images (matching PDF & user screenshot)
     s1 = prs.slides.add_slide(blank)
     add_title(
         s1,
         f"Risk Management Simulation & Criticality Report — {board_dir}",
-        f"Iterations: {sim.get('iterations', 0)} · Mitigation Reduction: {'Enabled' if sim.get('apply_mitigation') else 'Disabled'} · Classified Risks: {sim.get('classified_count', 0)}"
+        f"Iterations: {sim.get('iterations', 0)} · Mitigation Reduction: {'Enabled' if sim.get('apply_mitigation') else 'Disabled'} · Classified Risks: {sim.get('classified_count', 0)}{cat_suffix}"
     )
     kpis = [
         ("P50 (MEDIAN) EXPOSURE", f"{t_stats.get('p50', 0)}d  |  {fmt_c(c_stats.get('p50', 0))}", RGBColor(0xF0, 0xF9, 0xFF), RGBColor(0x03, 0x69, 0xA1)),
@@ -1033,7 +1847,7 @@ def _build_pptx_report(board_dir: str, origin: str, sim: dict, insights: list, g
         ("P95 WORST-CASE", f"{t_stats.get('p95', 0)}d  |  {fmt_c(c_stats.get('p95', 0))}", RGBColor(0xFE, 0xF2, 0xF2), RGBColor(0x99, 0x1B, 0x1B)),
     ]
     for idx, (lbl, val, bg, fg) in enumerate(kpis):
-        shp = s1.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.5 + idx * 4.2), Inches(1.25), Inches(3.95), Inches(1.05))
+        shp = s1.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.5 + idx * 4.2), Inches(1.22), Inches(3.95), Inches(1.05))
         shp.fill.solid()
         shp.fill.fore_color.rgb = bg
         shp.line.color.rgb = fg
@@ -1052,66 +1866,62 @@ def _build_pptx_report(board_dir: str, origin: str, sim: dict, insights: list, g
         r2.font.bold = True
         r2.font.color.rgb = RGBColor(0x0F, 0x17, 0x2A)
 
-    ins_box = s1.shapes.add_textbox(Inches(0.5), Inches(2.55), Inches(12.3), Inches(4.5))
+    time_buf = _decode_png_data_url(chart_images.get("time_png"))
+    cost_buf = _decode_png_data_url(chart_images.get("cost_png"))
+    if time_buf:
+        s1.shapes.add_picture(time_buf, Inches(0.5), Inches(2.55), width=Inches(6.05))
+    if cost_buf:
+        s1.shapes.add_picture(cost_buf, Inches(6.78), Inches(2.55), width=Inches(6.05))
+
+    # Slide 2: Key Insights
+    s2 = prs.slides.add_slide(blank)
+    add_title(s2, "Key Insights", f"Automated exposure drivers & mitigation analysis — {board_dir}")
+    ins_box = s2.shapes.add_textbox(Inches(0.5), Inches(1.3), Inches(12.3), Inches(5.7))
     itf = ins_box.text_frame
     itf.word_wrap = True
-    ih = itf.paragraphs[0]
-    ir = ih.add_run()
-    ir.text = "Key Insights"
-    ir.font.size = Pt(15)
-    ir.font.bold = True
-    for item in insights:
-        p = itf.add_paragraph()
-        p.space_before = Pt(6)
+    for idx, item in enumerate(insights):
+        p = itf.paragraphs[0] if idx == 0 else itf.add_paragraph()
+        p.space_before = Pt(8)
         r_b = p.add_run()
         r_b.text = f"• {item.get('title', '')}: "
         r_b.font.bold = True
-        r_b.font.size = Pt(12)
+        r_b.font.size = Pt(13)
+        r_b.font.color.rgb = RGBColor(0x0F, 0x17, 0x2A)
         r_t = p.add_run()
         r_t.text = str(item.get("text", ""))
-        r_t.font.size = Pt(12)
-
-    # Slide 2: Native Editable Charts
-    s2 = prs.slides.add_slide(blank)
-    add_title(s2, "Probability Distributions (Monte Carlo)", "Native editable PowerPoint charts generated from simulation bins")
-
-    def add_hist_chart(slide, left, title, stats, unit):
-        cdata = CategoryChartData()
-        bins = stats.get("bins", [])
-        cdata.categories = [b.get("label", f"{b.get('start', 0)}-{b.get('end', 0)}{unit}") for b in bins] or ["0"]
-        cdata.add_series("Runs", [b.get("count", 0) for b in bins] or [0])
-        chart_frame = slide.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, left, Inches(1.4), Inches(6.0), Inches(5.4), cdata)
-        chart = chart_frame.chart
-        chart.has_legend = False
-        chart.has_title = True
-        chart.chart_title.text_frame.text = f"{title} (P50: {stats.get('p50', 0)}{unit}, P80: {stats.get('p80', 0)}{unit})"
-
-    add_hist_chart(s2, Inches(0.5), "Schedule Delay Distribution", t_stats, "d")
-    add_hist_chart(s2, Inches(6.8), "Cost Exposure Distribution", c_stats, cur if is_amt else "%")
+        r_t.font.size = Pt(13)
+        r_t.font.color.rgb = RGBColor(0x1E, 0x29, 0x3B)
 
     # Slide 3+: Paginated Criticality Ranking Tables with Hyperlinks
     ranking = sim.get("ranking", [])
     per_slide = 10
     chunks = [ranking[i:i + per_slide] for i in range(0, len(ranking), per_slide)] or [[]]
-    col_widths = [Inches(0.45), Inches(3.55), Inches(1.85), Inches(1.35), Inches(0.95), Inches(1.15), Inches(1.7), Inches(1.35)]
-    headers = ["#", "Risk", "Category", "Tier (Score)", "Eff. Prob", "Exp. delay", "Exp. extra cost", "Mitigation"]
+    col_widths = [Inches(0.42), Inches(3.25), Inches(1.70), Inches(1.25), Inches(0.85), Inches(1.05), Inches(1.55), Inches(2.26)]
+    headers = ["#", "Risk", "Category", "Tier (Score)", "Eff. Prob", "Expected delay", "Expected extra cost", "Mitigation"]
 
     for page_idx, chunk in enumerate(chunks):
         sr = prs.slides.add_slide(blank)
         add_title(sr, f"Time vs. Cost Criticality Ranking (Page {page_idx + 1}/{len(chunks)})", "Click any risk title to open its card in OpenBoard")
-        tbl_shape = sr.shapes.add_table(len(chunk) + 1, 8, Inches(0.5), Inches(1.3), Inches(12.35), Inches(0.42 * (len(chunk) + 1)))
+        tbl_shape = sr.shapes.add_table(len(chunk) + 1, 8, Inches(0.5), Inches(1.25), Inches(12.33), Inches(0.44 * (len(chunk) + 1)))
         tbl = tbl_shape.table
         for c_idx, w in enumerate(col_widths):
             tbl.columns[c_idx].width = w
             cell = tbl.cell(0, c_idx)
-            cell.text = headers[c_idx]
-            for p in cell.text_frame.paragraphs:
-                for run in p.runs:
-                    run.font.size = Pt(10)
-                    run.font.bold = True
+            cell.fill.solid()
+            cell.fill.fore_color.rgb = RGBColor(0xF1, 0xF5, 0xF9)
+            cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+            p = cell.text_frame.paragraphs[0]
+            p.text = ""
+            rn = p.add_run()
+            rn.text = headers[c_idx]
+            rn.font.size = Pt(9.5)
+            rn.font.bold = True
+            rn.font.color.rgb = RGBColor(0x0F, 0x17, 0x2A)
+            _set_pptx_cell_borders(cell, border_color="CBD5E1", bottom_color="64748B", bottom_pt=1.5)
 
         for r_idx, r in enumerate(chunk, start=1):
             abs_idx = page_idx * per_slide + r_idx
+            bg_rgb = RGBColor(0xF8, 0xFA, 0xFC) if (r_idx % 2 == 0) else RGBColor(0xFF, 0xFF, 0xFF)
             vals = [
                 str(abs_idx),
                 None,
@@ -1124,19 +1934,31 @@ def _build_pptx_report(board_dir: str, origin: str, sim: dict, insights: list, g
             ]
             for c_idx, val in enumerate(vals):
                 cell = tbl.cell(r_idx, c_idx)
+                cell.fill.solid()
+                cell.fill.fore_color.rgb = bg_rgb
+                cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+                _set_pptx_cell_borders(cell, border_color="CBD5E1")
                 if c_idx == 1:
                     p = cell.text_frame.paragraphs[0]
+                    p.text = ""
                     run = p.add_run()
-                    run.text = f"{r.get('title', '')} (#{r.get('id', '')})"
+                    run.text = r.get("title", "")
                     run.font.size = Pt(9.5)
                     run.font.bold = True
                     run.font.color.rgb = RGBColor(0x02, 0x84, 0xC7)
                     run.hyperlink.address = f"{origin}/modules/risk_management/board/{board_dir}/card/{r.get('id', '')}"
+                    id_run = p.add_run()
+                    id_run.text = f" #{r.get('id', '')}"
+                    id_run.font.size = Pt(8.5)
+                    id_run.font.color.rgb = RGBColor(0x64, 0x74, 0x8B)
                 else:
-                    cell.text = val
-                    for p in cell.text_frame.paragraphs:
-                        for run in p.runs:
-                            run.font.size = Pt(9.5)
+                    p = cell.text_frame.paragraphs[0]
+                    p.text = ""
+                    rn = p.add_run()
+                    rn.text = val
+                    rn.font.size = Pt(9.5)
+                    rn.font.bold = (c_idx == 3)
+                    rn.font.color.rgb = RGBColor(0x0F, 0x17, 0x2A)
 
     # Final Slide: How to Read This Report
     sg = prs.slides.add_slide(blank)
@@ -1175,6 +1997,24 @@ def export_risk_report_file(board_dir):
     origin = str(data.get("origin") or request.host_url.rstrip("/")).strip().rstrip("/")
     if not origin.startswith(("http://", "https://")):
         origin = request.host_url.rstrip("/")
+
+    cmp_data = data.get("comparison_data") if isinstance(data.get("comparison_data"), dict) else None
+    if cmp_data is not None:
+        if fmt == "docx":
+            buf = _build_comparison_docx(clean_dir, origin, cmp_data)
+            return send_file(
+                buf,
+                as_attachment=True,
+                download_name=f"risk-comparison-{clean_dir}.docx",
+                mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            )
+        buf = _build_comparison_pptx(clean_dir, origin, cmp_data)
+        return send_file(
+            buf,
+            as_attachment=True,
+            download_name=f"risk-comparison-{clean_dir}.pptx",
+            mimetype="application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        )
 
     sim = data.get("sim_data") if isinstance(data.get("sim_data"), dict) else {}
     insights = data.get("insights") if isinstance(data.get("insights"), list) else []

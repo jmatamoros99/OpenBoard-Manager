@@ -2532,7 +2532,7 @@ from modules.roadmap.module import (
     save_milestones_data
 )
 
-@app.route('/api/workstreams/load/<board_dir>', methods=['GET'])
+@app.route('/api/workstreams/load/<path:board_dir>', methods=['GET'])
 def load_workstreams(board_dir):
     """Loads workstreams configuration for a specific board."""
     data, err = load_workstreams_data(board_dir)
@@ -2540,7 +2540,7 @@ def load_workstreams(board_dir):
         return jsonify(status="error", message=err), 500
     return jsonify(data)
 
-@app.route('/api/workstreams/save/<board_dir>', methods=['POST'])
+@app.route('/api/workstreams/save/<path:board_dir>', methods=['POST'])
 def save_workstreams(board_dir):
     """Saves the complete array or updated order of workstreams for a specific board."""
     data = request.json or {}
@@ -2555,7 +2555,7 @@ def save_workstreams(board_dir):
 # ---------------------------------------------
 # ---- START Project Milestones Management ----
 # ---------------------------------------------
-@app.route('/api/milestones/load/<board_dir>', methods=['GET'])
+@app.route('/api/milestones/load/<path:board_dir>', methods=['GET'])
 def load_milestones(board_dir):
     """Loads milestones configuration array for a specific board."""
     data, err = load_milestones_data(board_dir)
@@ -2563,7 +2563,7 @@ def load_milestones(board_dir):
         return jsonify(status="error", message=err), 500
     return jsonify(data)
 
-@app.route('/api/milestones/save/<board_dir>', methods=['POST'])
+@app.route('/api/milestones/save/<path:board_dir>', methods=['POST'])
 def save_milestones(board_dir):
     """Saves the array of milestones configuration for a specific board."""
     data = request.json or {}

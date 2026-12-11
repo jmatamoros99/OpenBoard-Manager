@@ -105,7 +105,21 @@
 				<input type="checkbox" id="rsim-apply-mitigation" checked>
 				Factor in Mitigation Progress (Residual Risk)
 			</label>
-			<div style="margin-left:auto; display:flex; gap:8px; align-items:center;">
+			<label style="font-size:0.84em; font-weight:700;">Category:
+				<select id="rsim-category-filter" onchange="onRiskCategoryFilterChange()" style="padding:5px 8px; border:1px solid var(--border); border-radius:5px; margin-left:4px; max-width:200px;">
+					<option value="">All Categories</option>
+				</select>
+			</label>
+			<div style="margin-left:auto; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+				<button type="button" id="rsim-save-snapshot-btn" onclick="openSaveSnapshotModal()" class="rr-btn" title="Save current simulation snapshot">
+					<span>📸</span><span>Save Snapshot</span>
+				</button>
+				<button type="button" id="rsim-load-snapshot-btn" onclick="openLoadSnapshotModal()" class="rr-btn" style="display:none;" title="Load a saved snapshot">
+					<span>📂</span><span>Load Snapshot</span>
+				</button>
+				<button type="button" id="rsim-compare-snapshots-btn" onclick="toggleCompareSnapshotsMode()" class="rr-btn" disabled title="Save at least 2 snapshots to compare">
+					<span>📊</span><span id="rsim-compare-btn-label">Compare Snapshots</span>
+				</button>
 				<div style="position:relative;">
 					<button type="button" id="rsim-export-btn" onclick="toggleRiskExportMenu(event)" class="rr-btn" title="Export Report">
 						<span>📤</span><span>Export ▾</span>
@@ -117,14 +131,49 @@
 						<button type="button" onclick="exportRiskReport('pptx')" style="width:100%; text-align:left; padding:8px 12px; border:none; border-top:1px solid #f1f5f9; background:#fff; cursor:pointer; font-size:0.82em; display:flex; align-items:center; gap:7px;" onmouseover="this.style.background='#f1f5f9'" onmouseout="this.style.background='#fff'">📊 PowerPoint (.pptx)</button>
 					</div>
 				</div>
-				<button type="button" onclick="runRiskSimulation()" style="padding:7px 14px; border:none; background:#0284c7; color:#fff; font-weight:700; border-radius:6px; cursor:pointer; font-size:0.85em;">▶ Run Simulation</button>
+				<button type="button" id="rsim-run-btn" onclick="runRiskSimulation()" style="padding:7px 14px; border:none; background:#0284c7; color:#fff; font-weight:700; border-radius:6px; cursor:pointer; font-size:0.85em;">▶ Run Simulation</button>
 			</div>
 		</div>
 
 		<div id="rsim-results" style="display:flex; flex-direction:column; gap:16px;">
 			<div style="color:var(--muted); font-size:0.9em;">Running simulation...</div>
 		</div>
+
+		<div id="rsim-compare-view" style="display:none; flex-direction:column; gap:16px;"></div>
 	</div>
+
+	<dialog id="riskSaveSnapshotDlg" style="padding:0; border:1px solid var(--border); border-radius:8px; width:430px; max-width:94vw; box-shadow:0 10px 28px rgba(0,0,0,0.22); font-family:inherit;">
+		<div style="padding:14px 18px; border-bottom:1px solid var(--border); font-weight:700; font-size:0.98em; display:flex; justify-content:space-between; align-items:center;">
+			<span>📸 Save Risk Report Snapshot</span>
+			<button type="button" onclick="document.getElementById('riskSaveSnapshotDlg').close()" style="border:none; background:transparent; cursor:pointer; font-size:1em; color:var(--muted);">✕</button>
+		</div>
+		<div style="padding:16px 18px; display:flex; flex-direction:column; gap:12px;">
+			<label style="display:flex; flex-direction:column; gap:4px; font-size:0.84em; font-weight:700;">
+				<span>Description <span style="color:#dc2626;">*</span></span>
+				<textarea id="rsnap-desc" rows="3" placeholder="e.g., Pre-QA baseline before Q4 mitigation sprint" style="width:100%; padding:8px; border:1px solid var(--border); border-radius:5px; font-family:inherit; font-size:0.95em; resize:vertical; box-sizing:border-box;"></textarea>
+			</label>
+			<label style="display:flex; flex-direction:column; gap:4px; font-size:0.84em; font-weight:700;">
+				<span>Snapshot Date &amp; Time <span style="font-weight:400; color:var(--muted);">(optional override)</span></span>
+				<input type="datetime-local" id="rsnap-date" style="width:100%; padding:7px 8px; border:1px solid var(--border); border-radius:5px; font-family:inherit; box-sizing:border-box;">
+				<span id="rsnap-date-hint" style="font-size:0.82em; font-weight:400; color:var(--muted);">Defaults to current execution timestamp. Overriding flags the snapshot as Adjusted Date.</span>
+			</label>
+		</div>
+		<div style="padding:12px 18px; border-top:1px solid var(--border); background:#f8fafc; display:flex; justify-content:flex-end; gap:8px;">
+			<button type="button" onclick="document.getElementById('riskSaveSnapshotDlg').close()" class="rr-btn">Cancel</button>
+			<button type="button" id="rsnap-confirm-btn" onclick="submitSaveRiskSnapshot()" style="padding:7px 14px; border:none; background:#0284c7; color:#fff; font-weight:700; border-radius:6px; cursor:pointer; font-size:0.85em;">Save Snapshot</button>
+		</div>
+	</dialog>
+
+	<dialog id="riskLoadSnapshotDlg" style="padding:0; border:1px solid var(--border); border-radius:8px; width:500px; max-width:94vw; box-shadow:0 10px 28px rgba(0,0,0,0.22); font-family:inherit;">
+		<div style="padding:14px 18px; border-bottom:1px solid var(--border); font-weight:700; font-size:0.98em; display:flex; justify-content:space-between; align-items:center;">
+			<span>📂 Load Saved Snapshot</span>
+			<button type="button" onclick="document.getElementById('riskLoadSnapshotDlg').close()" style="border:none; background:transparent; cursor:pointer; font-size:1em; color:var(--muted);">✕</button>
+		</div>
+		<div id="rload-list" style="padding:14px 18px; display:flex; flex-direction:column; gap:8px; max-height:60vh; overflow-y:auto;"></div>
+		<div style="padding:12px 18px; border-top:1px solid var(--border); background:#f8fafc; display:flex; justify-content:flex-end;">
+			<button type="button" onclick="document.getElementById('riskLoadSnapshotDlg').close()" class="rr-btn">Close</button>
+		</div>
+	</dialog>
 
 	{% include 'risk_management/templates/modals.html' %}
 
@@ -136,6 +185,7 @@
 	</script>
 	<script src="/static/js/uiFeedback.js?v=1.0"></script>
 	<script src="/modules/risk_management/static/riskWeights.js?v=1.3"></script>
-	<script src="/modules/risk_management/static/riskReport.js?v=1.6"></script>
+	<script src="/modules/risk_management/static/riskReport.js?v=2.1"></script>
+	<script src="/modules/risk_management/static/riskSnapshots.js?v=1.9"></script>
 </body>
 </html>

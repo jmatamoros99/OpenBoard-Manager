@@ -354,6 +354,9 @@
 		const hlBtnHtml = (isCoordinator() && isLaunched())
 			? `<button type="button" class="rm-highlight-btn" title="Highlight for team">🎯</button>`
 			: '';
+		const pct = Number.isFinite(Number(card.progress)) ? Math.max(0, Math.min(100, Math.round(Number(card.progress)))) : 0;
+		const pctStyle = pct >= 100 ? 'background:#dcfce7;color:#166534;border-color:#86efac;' : '';
+		const pctPillHtml = `<span class="rm-progress-pill" style="${pctStyle}" title="Card completion">${pct}%</span>`;
 
 		chip.innerHTML = `
 			<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px;">
@@ -364,6 +367,7 @@
 				<span>${escHtml(card.category)} · #${escHtml(card.id)}</span>
 				<span style="display:inline-flex; align-items:center; gap:4px;">
 					${hlBtnHtml}
+					${pctPillHtml}
 					${isFinalHere ? `<span class="rm-score-pill">${m.score}</span>` : ''}
 				</span>
 			</div>

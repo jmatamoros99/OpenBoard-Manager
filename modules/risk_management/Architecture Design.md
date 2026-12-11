@@ -29,7 +29,8 @@ modules/risk_management/
     ├── riskWeights.js           # Weights modal controller & inline budget/cost recalculation
     ├── riskMatrix.js            # Matrix renderer, drag-drop & mitigation linking
     ├── riskRegisterExport.js    # Risk Register Export modal, PDF print & Canvas PNG renderer
-    └── riskReport.js            # Monte Carlo simulation, insights, reading guide & MD/PDF/DOCX/PPTX export
+    ├── riskReport.js            # Monte Carlo simulation, category filter, insights & MD/PDF/DOCX/PPTX export
+    └── riskSnapshots.js         # Immutable report snapshots, Percentile Fan/Ribbon timeline & evolution grid
 ```
 
 ---
@@ -38,6 +39,7 @@ modules/risk_management/
 All module data is confined inside `/Boards/<board_dir>/.risk_management/`:
 - `.board_metadata.md` — Sub-board metadata (`id`, `display_name`).
 - `risk_config.json` — `project_budget`, `cost_currency`, `cost_mode` (`pct` | `amount`), `objective_weights`, `likelihood_levels`, `impact_levels`, and `matrix_tiers`.
+- `.snapshots/<ts>_<id>.json` — Immutable Risk Report snapshots (`description`, `effective_date`, `date_overridden`, `time_stats`, `cost_*_stats`, `by_category`, `ranking`).
 - `<Category>-<id>/*.md` — Risk cards storing `risk` metadata (`likelihood`, `impact`, `time_impact`, `cost_impact`, `response_strategy` (`accept` | `mitigate` | `transfer` | `avoid`), `requires_mitigation`, `mitigation_link`) in YAML frontmatter.
 
 ---
@@ -50,8 +52,9 @@ All module data is confined inside `/Boards/<board_dir>/.risk_management/`:
 - `POST /modules/risk_management/api/card/classify`: Updates risk classification and `requires_mitigation` in card frontmatter.
 - `GET /modules/risk_management/api/parent_lists/<board_dir>`: Lists parent-board lists and cards for mitigation linking.
 - `POST /modules/risk_management/api/mitigation/create` & `/api/mitigation/unlink`: Creates/links or unlinks parent-board mitigation cards.
-- `POST /modules/risk_management/api/simulate/<board_dir>`: Runs Monte Carlo simulation (`200–10,000` iterations) and returns `P50/P80/P95` stats and criticality rankings.
-- `POST /modules/risk_management/api/report/export/<board_dir>`: Generates native editable Word (`.docx`) and PowerPoint (`.pptx`) reports with native tables, charts, and clickable risk card hyperlinks.
+- `POST /modules/risk_management/api/simulate/<board_dir>`: Runs Monte Carlo simulation (`200–10,000` iterations) and returns `P50/P80/P90/P95` stats, per-category `by_category` percentiles, and criticality rankings.
+- `GET / POST /modules/risk_management/api/report/snapshots/<board_dir>`: Lists immutable saved report snapshots (alongside active Roadmap milestones) and saves new snapshots with mandatory description and optional date override tracking (`date_overridden`).
+- `POST /modules/risk_management/api/report/export/<board_dir>`: Generates native editable Word (`.docx`) and PowerPoint (`.pptx`) reports (both live simulation and snapshot comparison views) with native tables, charts, delta shading, and clickable risk card hyperlinks.
 - `GET /modules/risk_management/api/register/export_data/<board_dir>` & `POST /modules/risk_management/api/register/export/<board_dir>`: Exports Risk Register sections (Summary, Risk Matrix, Assigned Risks, Mitigation Cards, Unassigned Risks) to `.md`, `.docx`, `.pptx`, and frontend `.pdf`/`.png`.
 
 ---

@@ -2,6 +2,8 @@
 	const cfg = window.APP_CONFIG || {};
 	const boardDir = cfg.boardDir || '';
 	let lastSimData = null;
+	let liveSimBackup = null;
+	let loadedSnapshotMeta = null;
 
 	function escHtml(s) {
 		return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -122,33 +124,51 @@
 		if (strat === 'avoid' || strat === 'mitigate' || strat === 'transfer') {
 			return `${label} · ${r.mitigation_status}${r.mitigation_progress ? ` (${r.mitigation_progress}%)` : ''}`;
 		}
+		if (r.mitigation_progress > 0) {
+			return `${label} · ${r.mitigation_status || 'In Progress'} (${r.mitigation_progress}%)`;
+		}
 		return label;
 	}
 
-	window.runRiskSimulation = async function() {
-		const out = document.getElementById('rsim-results');
-		if (!out) return;
-		const iterations = parseInt(document.getElementById('rsim-iterations')?.value || '3000', 10);
-		const applyMit = Boolean(document.getElementById('rsim-apply-mitigation')?.checked);
-		out.innerHTML = '<div style="color:var(--muted); font-size:0.9em;">Running Monte Carlo simulation...</div>';
+	function populateCategoryFilter(data) {
+		const sel = document.getElementById('rsim-category-filter');
+		if (!sel) return;
+		const prev = sel.value || 'ALL';
+		const cats = Object.keys(data?.by_category || {}).sort((a, b) => a.localeCompare(b));
+		sel.innerHTML = '<option value="ALL">All Categories</option>' +
+			cats.map(c => `<option value="${escHtml(c)}">${escHtml(c)}</option>`).join('');
+		if (cats.includes(prev)) sel.value = prev;
+		else sel.value = 'ALL';
+	}
 
-		const res = await fetch(`/modules/risk_management/api/simulate/${encodeURIComponent(boardDir)}`, {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ iterations, apply_mitigation: applyMit })
-		});
-		const data = await res.json();
-		if (!res.ok || data.status !== 'ok') {
-			out.innerHTML = `<div style="color:#dc2626;">${escHtml(data.message || 'Simulation failed')}</div>`;
-			return;
+	function getActiveSimViewData() {
+		if (!lastSimData) return null;
+		const selCat = document.getElementById('rsim-category-filter')?.value || 'ALL';
+		if (selCat === 'ALL' || !lastSimData.by_category || !lastSimData.by_category[selCat]) {
+			return lastSimData;
 		}
-		lastSimData = data;
+		const catData = lastSimData.by_category[selCat];
+		return {
+			...lastSimData,
+			selected_category: selCat,
+			classified_count: catData.classified_count ?? 0,
+			time_stats: catData.time_stats || lastSimData.time_stats,
+			cost_pct_stats: catData.cost_pct_stats || lastSimData.cost_pct_stats,
+			cost_amt_stats: catData.cost_amt_stats || lastSimData.cost_amt_stats,
+			ranking: (lastSimData.ranking || []).filter(r => r.category === selCat)
+		};
+	}
 
-		if (data.classified_count === 0) {
+	function renderLiveRiskReport() {
+		const out = document.getElementById('rsim-results');
+		if (!out || !lastSimData) return;
+
+		if (lastSimData.classified_count === 0) {
 			out.innerHTML = '<div style="background:#fff; border:1px solid var(--border); border-radius:10px; padding:28px; text-align:center; color:var(--muted);">Classify at least one risk on the <a href="/modules/risk_management/matrix/' + encodeURIComponent(boardDir) + '">5x5 Risk Matrix</a> to run Monte Carlo simulations.</div>';
 			return;
 		}
 
+		const data = getActiveSimViewData();
 		const cur = data.currency || '€';
 		const isAmt = data.cost_mode === 'amount';
 		const cStats = isAmt ? data.cost_amt_stats : data.cost_pct_stats;
@@ -174,7 +194,20 @@
 			`<li><strong>${escHtml(item.title)}:</strong> ${escHtml(item.text)}</li>`
 		).join('');
 
+		const catBadge = data.selected_category ? ` · ${escHtml(data.selected_category)}` : '';
+		const snapBanner = loadedSnapshotMeta ? `
+			<div style="background:#eff6ff; border:1px solid #93c5fd; border-radius:10px; padding:10px 14px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+				<div style="font-size:0.86em; color:#1e3a8a;">
+					<strong>📂 Viewing Snapshot:</strong> ${escHtml(loadedSnapshotMeta.effective_date)}
+					${loadedSnapshotMeta.date_overridden ? '<span style="background:#fef3c7; color:#92400e; padding:1px 6px; border-radius:4px; font-size:0.85em; font-weight:700; margin-left:4px;">Adjusted Date</span>' : ''}
+					— <span>${escHtml(loadedSnapshotMeta.description)}</span>
+				</div>
+				<button type="button" onclick="exitRiskSnapshotView()" class="rr-btn" style="background:#0f172a; color:#fff; border-color:#0f172a;">← Back to Live Report</button>
+			</div>
+		` : '';
+
 		out.innerHTML = `
+			${snapBanner}
 			<div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:12px;">
 				<div style="background:#f0f9ff; border:1px solid #bae6fd; border-radius:10px; padding:12px 14px;">
 					<div style="font-size:0.76em; color:#0369a1; font-weight:700;">P50 (MEDIAN) EXPOSURE</div>
@@ -190,15 +223,15 @@
 				</div>
 			</div>
 			<div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap:14px;">
-				${renderSimHistogram('⏱️ Schedule Delay Distribution (Days)', data.time_stats, 'd', '#0284c7')}
-				${renderSimHistogram(`💰 Cost Exposure Distribution (${isAmt ? cur : '% Budget'})`, cStats, cUnit, '#ea580c')}
+				${renderSimHistogram(`⏱️ Schedule Delay Distribution (Days)${catBadge}`, data.time_stats, 'd', '#0284c7')}
+				${renderSimHistogram(`💰 Cost Exposure Distribution (${isAmt ? cur : '% Budget'})${catBadge}`, cStats, cUnit, '#ea580c')}
 			</div>
 			<div style="background:#fff; border:1px solid var(--border); border-radius:10px; padding:14px 16px;">
 				<strong style="font-size:0.9em; display:block; margin-bottom:8px;">💡 Key Insights</strong>
 				<ul style="margin:0; padding-left:18px; font-size:0.84em; line-height:1.5; color:#1e293b;">${insightsHtml}</ul>
 			</div>
 			<div style="background:#fff; border:1px solid var(--border); border-radius:10px; overflow:hidden;">
-				<div style="padding:12px 16px; background:#f8fafc; border-bottom:1px solid var(--border); font-weight:700; font-size:0.9em;">🎯 Time vs. Cost Criticality Ranking (${data.classified_count} Classified Risks)</div>
+				<div style="padding:12px 16px; background:#f8fafc; border-bottom:1px solid var(--border); font-weight:700; font-size:0.9em;">🎯 Time vs. Cost Criticality Ranking (${data.classified_count} Classified Risks${catBadge})</div>
 				<div style="overflow-x:auto;">
 					<table style="width:100%; border-collapse:collapse; font-size:0.84em; text-align:left;">
 						<thead style="background:#f1f5f9;">
@@ -222,6 +255,72 @@
 				<ul style="margin:0; padding-left:18px; font-size:0.83em; line-height:1.5; color:#334155;">${guideHtml}</ul>
 			</div>
 		`;
+	}
+
+	window.onRiskCategoryFilterChange = function() {
+		if (window.isRiskCompareMode && typeof window.renderRiskComparison === 'function') {
+			window.renderRiskComparison();
+		} else {
+			renderLiveRiskReport();
+		}
+	};
+
+	window.getLastRiskSimData = () => lastSimData;
+	window.formatRiskResponseCol = formatResponseCol;
+	window.riskCardUrl = riskCardUrl;
+	window.escRiskHtml = escHtml;
+
+	window.applyLoadedRiskSnapshot = function(snap) {
+		if (!snap) return;
+		if (!loadedSnapshotMeta && lastSimData) {
+			liveSimBackup = lastSimData;
+		}
+		loadedSnapshotMeta = snap;
+		lastSimData = snap;
+		window.isViewingLoadedSnapshot = true;
+		populateCategoryFilter(snap);
+		renderLiveRiskReport();
+		if (typeof window.refreshRiskSnapshotToolbar === 'function') {
+			window.refreshRiskSnapshotToolbar();
+		}
+	};
+
+	window.exitRiskSnapshotView = function() {
+		loadedSnapshotMeta = null;
+		window.isViewingLoadedSnapshot = false;
+		if (typeof window.refreshRiskSnapshotToolbar === 'function') {
+			window.refreshRiskSnapshotToolbar();
+		}
+		if (liveSimBackup) {
+			lastSimData = liveSimBackup;
+			liveSimBackup = null;
+			populateCategoryFilter(lastSimData);
+			renderLiveRiskReport();
+		} else {
+			window.runRiskSimulation();
+		}
+	};
+
+	window.runRiskSimulation = async function() {
+		const out = document.getElementById('rsim-results');
+		if (!out) return;
+		const iterations = parseInt(document.getElementById('rsim-iterations')?.value || '3000', 10);
+		const applyMit = Boolean(document.getElementById('rsim-apply-mitigation')?.checked);
+		out.innerHTML = '<div style="color:var(--muted); font-size:0.9em;">Running Monte Carlo simulation...</div>';
+
+		const res = await fetch(`/modules/risk_management/api/simulate/${encodeURIComponent(boardDir)}`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ iterations, apply_mitigation: applyMit })
+		});
+		const data = await res.json();
+		if (!res.ok || data.status !== 'ok') {
+			out.innerHTML = `<div style="color:#dc2626;">${escHtml(data.message || 'Simulation failed')}</div>`;
+			return;
+		}
+		lastSimData = data;
+		populateCategoryFilter(data);
+		renderLiveRiskReport();
 	};
 
 	window.toggleRiskExportMenu = function(e) {
@@ -239,21 +338,129 @@
 		}
 	});
 
+	function renderHistogramToPngDataUrl(title, stats, unit, color) {
+		try {
+			const W = 1120;
+			const H = 340;
+			const canvas = document.createElement('canvas');
+			canvas.width = W;
+			canvas.height = H;
+			const ctx = canvas.getContext('2d');
+			ctx.fillStyle = '#ffffff';
+			ctx.fillRect(0, 0, W, H);
+
+			ctx.fillStyle = '#0f172a';
+			ctx.font = 'bold 26px system-ui, -apple-system, Segoe UI, sans-serif';
+			ctx.fillText(title, 24, 40);
+
+			ctx.fillStyle = '#475569';
+			ctx.font = '20px system-ui, -apple-system, Segoe UI, sans-serif';
+			const sub = `Mean: ${stats?.mean ?? 0}${unit}  ·  P50: ${stats?.p50 ?? 0}${unit}  ·  P80: ${stats?.p80 ?? 0}${unit}  ·  P95: ${stats?.p95 ?? 0}${unit}`;
+			ctx.fillText(sub, 24, 74);
+
+			const bins = stats?.bins || [];
+			const maxCnt = Math.max(1, ...bins.map(b => b.count || 0));
+			const padL = 24, padR = 24, topY = 98, botY = H - 24;
+			const plotW = W - padL - padR;
+			const plotH = botY - topY;
+			const gap = 8;
+			const n = Math.max(1, bins.length);
+			const barW = Math.max(6, (plotW - gap * (n - 1)) / n);
+
+			ctx.fillStyle = color;
+			ctx.globalAlpha = 0.88;
+			bins.forEach((b, i) => {
+				const h = Math.max(8, Math.round(((b.count || 0) / maxCnt) * (plotH - 6)));
+				const x = padL + i * (barW + gap);
+				const y = botY - h;
+				const r = Math.min(6, barW / 3, h / 2);
+				ctx.beginPath();
+				ctx.moveTo(x + r, y);
+				ctx.lineTo(x + barW - r, y);
+				ctx.quadraticCurveTo(x + barW, y, x + barW, y + r);
+				ctx.lineTo(x + barW, botY);
+				ctx.lineTo(x, botY);
+				ctx.lineTo(x, y + r);
+				ctx.quadraticCurveTo(x, y, x + r, y);
+				ctx.closePath();
+				ctx.fill();
+			});
+			ctx.globalAlpha = 1.0;
+
+			ctx.strokeStyle = '#cbd5e1';
+			ctx.lineWidth = 2;
+			ctx.beginPath();
+			ctx.moveTo(padL, botY);
+			ctx.lineTo(W - padR, botY);
+			ctx.stroke();
+
+			return canvas.toDataURL('image/png');
+		} catch (_) {
+			return null;
+		}
+	}
+
+	function combinePngDataUrlsSideBySide(url1, url2) {
+		return new Promise((resolve) => {
+			if (!url1 && !url2) return resolve(null);
+			const loadImg = (u) => new Promise((res) => {
+				if (!u) return res(null);
+				const im = new Image();
+				im.onload = () => res(im);
+				im.onerror = () => res(null);
+				im.src = u;
+			});
+			Promise.all([loadImg(url1), loadImg(url2)]).then(([im1, im2]) => {
+				if (!im1 && !im2) return resolve(null);
+				const gap = 36;
+				const pad = 16;
+				const w1 = im1 ? im1.width : 0;
+				const h1 = im1 ? im1.height : 0;
+				const w2 = im2 ? im2.width : 0;
+				const h2 = im2 ? im2.height : 0;
+				const totalW = pad * 2 + w1 + (im1 && im2 ? gap : 0) + w2;
+				const totalH = pad * 2 + Math.max(h1, h2);
+				const canvas = document.createElement('canvas');
+				canvas.width = totalW;
+				canvas.height = totalH;
+				const ctx = canvas.getContext('2d');
+				ctx.fillStyle = '#ffffff';
+				ctx.fillRect(0, 0, totalW, totalH);
+				if (im1) ctx.drawImage(im1, pad, pad);
+				if (im2) ctx.drawImage(im2, pad + (im1 ? w1 + gap : 0), pad);
+				resolve(canvas.toDataURL('image/png'));
+			});
+		});
+	}
+
+	window.combineRiskPngsSideBySide = combinePngDataUrlsSideBySide;
+
 	window.exportRiskReport = async function(format = 'md') {
 		const menu = document.getElementById('rsim-export-menu');
 		if (menu) menu.style.display = 'none';
+		if (window.isRiskCompareMode && typeof window.exportRiskComparison === 'function') {
+			return window.exportRiskComparison(format);
+		}
 		if (!lastSimData) return;
-		const d = lastSimData;
+		const d = getActiveSimViewData();
 		const cur = d.currency || '€';
 
 		if (format === 'docx' || format === 'pptx') {
+			const isAmt = d.cost_mode === 'amount';
+			const cStats = isAmt ? d.cost_amt_stats : d.cost_pct_stats;
+			const cUnit = isAmt ? ` ${cur}` : '%';
+			const catSuffix = d.selected_category ? ` · ${d.selected_category}` : '';
+			const chart_images = {
+				time_png: renderHistogramToPngDataUrl(`Schedule Delay Distribution (Days)${catSuffix}`, d.time_stats, 'd', '#0284c7'),
+				cost_png: renderHistogramToPngDataUrl(`Cost Exposure Distribution (${isAmt ? cur : '% Budget'})${catSuffix}`, cStats, cUnit, '#ea580c')
+			};
 			const res = await fetch(`/modules/risk_management/api/report/export/${encodeURIComponent(boardDir)}`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
 					format,
 					origin: window.location.origin,
-					sim_data: d,
+					sim_data: { ...d, chart_images },
 					insights: buildSimInsights(d),
 					guide: buildReadingGuideItems()
 				})
@@ -333,13 +540,30 @@
 			return;
 		}
 
+		const isAmt = d.cost_mode === 'amount';
+		const cStats = isAmt ? d.cost_amt_stats : d.cost_pct_stats;
+		const cUnit = isAmt ? ` ${cur}` : '%';
+		const catSuffix = d.selected_category ? ` · ${d.selected_category}` : '';
+		const safeBoard = boardDir.replace(/[^a-zA-Z0-9_-]/g, '_');
+		const pngName = `risk-report-${safeBoard}-charts.png`;
+		const tPng = renderHistogramToPngDataUrl(`Schedule Delay Distribution (Days)${catSuffix}`, d.time_stats, 'd', '#0284c7');
+		const cPng = renderHistogramToPngDataUrl(`Cost Exposure Distribution (${isAmt ? cur : '% Budget'})${catSuffix}`, cStats, cUnit, '#ea580c');
+		const combinedPng = await combinePngDataUrlsSideBySide(tPng, cPng);
+		if (combinedPng) {
+			const aImg = document.createElement('a');
+			aImg.href = combinedPng;
+			aImg.download = pngName;
+			aImg.click();
+		}
+
 		const lines = [
 			`# Risk Management Report — ${boardDir}`,
 			`- Iterations: ${d.iterations} (Mitigation reduction: ${d.apply_mitigation ? 'Enabled' : 'Disabled'})`,
-			`- Classified Risks: ${d.classified_count}`,
+			`- Classified Risks: ${d.classified_count}${catSuffix}`,
 			`- Schedule Delay (Days): Mean=${d.time_stats.mean}d, P50=${d.time_stats.p50}d, P80=${d.time_stats.p80}d, P95=${d.time_stats.p95}d`,
 			`- Cost Exposure (% Budget): Mean=${d.cost_pct_stats.mean}%, P50=${d.cost_pct_stats.p50}%, P80=${d.cost_pct_stats.p80}%, P95=${d.cost_pct_stats.p95}%`,
 			`- Cost Exposure (${cur}): Mean=${cur}${d.cost_amt_stats.mean}, P50=${cur}${d.cost_amt_stats.p50}, P80=${cur}${d.cost_amt_stats.p80}, P95=${cur}${d.cost_amt_stats.p95}`,
+			...(combinedPng ? ['', `![Distribution Charts](${pngName})`] : []),
 			'',
 			'## Key Insights',
 			...buildSimInsights(d).map(i => `- **${i.title}:** ${i.text}`),
