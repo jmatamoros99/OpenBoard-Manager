@@ -11,7 +11,8 @@
   "scope": "board",
   "ui_extensions": {
     "scripts": [
-      "/modules/risk_management/static/riskWeights.js"
+      "/modules/risk_management/static/riskWeights.js",
+      "/modules/risk_management/static/riskTemplates.js"
     ],
     "styles": [],
     "modals": [

@@ -101,8 +101,10 @@ def seed_risk_management(risk_dir: str, parent_name: str):
 
     cfg_path = os.path.join(risk_dir, "risk_config.json")
     if not os.path.exists(cfg_path):
+        cfg = _load_default_config()
+        cfg["sample_wizard_dismissed"] = False
         with open(cfg_path, "w", encoding="utf-8") as f:
-            json.dump(_load_default_config(), f, indent=2)
+            json.dump(cfg, f, indent=2)
 
     for l_tpl in tpl.get("lists", []):
         l_meta = dict(l_tpl.get("meta", {}))
@@ -116,17 +118,6 @@ def seed_risk_management(risk_dir: str, parent_name: str):
         l_post = frontmatter.Post("", **l_meta)
         with open(os.path.join(list_path, ".list_metadata.md"), "w", encoding="utf-8") as f:
             frontmatter.dump(l_post, f, sort_keys=False)
-
-        for c_tpl in l_tpl.get("cards", []):
-            c_meta = dict(c_tpl.get("meta", {}))
-            c_id = uuid.uuid4().hex[:6]
-            c_meta["id"] = c_id
-            c_title = str(c_meta.get("title", "Untitled")).strip()
-            safe_title = re.sub(r"[<>:\"/\\|?*'`]", "", c_title).strip() or "untitled"
-            card_filename = f"{safe_title}-{c_id}.md"
-            c_post = frontmatter.Post(c_tpl.get("content", ""), **c_meta)
-            with open(os.path.join(list_path, card_filename), "w", encoding="utf-8") as f:
-                frontmatter.dump(c_post, f, sort_keys=False)
 
 
 @risk_management_bp.route('/board/<board_dir>')
@@ -152,6 +143,141 @@ def risk_register_board(board_dir, card_id=None):
     ctx["board_name"] = f"{parent_name} — Risk Register"
     ctx["parent_board_dir"] = clean_dir
     return render_template('board.html', **ctx, initial_card_id=card_id or request.args.get('card'))
+
+
+@risk_management_bp.route('/api/templates/<path:board_dir>', methods=['GET'])
+def get_risk_templates(board_dir):
+    """Returns sample risk categories and cards from template.json with import status."""
+    clean_dir, board_path, risk_dir, _, cfg = _load_board_risk_context(board_dir.split('/')[0])
+    existing_cards = _collect_risk_cards(risk_dir, cfg, board_path)
+    existing_titles = {str(c.get("title") or "").strip().lower() for c in existing_cards}
+
+    with open(TEMPLATE_FILE, "r", encoding="utf-8") as f:
+        tpl = json.load(f)
+
+    categories = []
+    for l_tpl in tpl.get("lists", []):
+        l_meta = l_tpl.get("meta", {})
+        cat_title = str(l_meta.get("title") or "Risk List").strip()
+        cards_out = []
+        for c_tpl in l_tpl.get("cards", []):
+            c_meta = c_tpl.get("meta", {})
+            c_title = str(c_meta.get("title") or "Untitled").strip()
+            cards_out.append({
+                "category": cat_title,
+                "title": c_title,
+                "content": str(c_tpl.get("content") or ""),
+                "hint": str(c_meta.get("hint") or ""),
+                "already_imported": c_title.lower() in existing_titles,
+            })
+        categories.append({
+            "title": cat_title,
+            "description": str(l_meta.get("description") or ""),
+            "order": int(l_meta.get("order", 0) or 0),
+            "cards": cards_out,
+        })
+
+    total_existing = len(existing_cards)
+    should_auto_open = (total_existing == 0) and (not bool(cfg.get("sample_wizard_dismissed", False)))
+    return jsonify(
+        status="ok",
+        categories=categories,
+        total_existing_cards=total_existing,
+        should_auto_open=should_auto_open
+    )
+
+
+@risk_management_bp.route('/api/templates/import/<path:board_dir>', methods=['POST'])
+def import_risk_templates(board_dir):
+    """Imports all or selected sample risk cards from template.json into .risk_management/."""
+    clean_dir, board_path, risk_dir, _, cfg = _load_board_risk_context(board_dir.split('/')[0])
+    data = request.get_json(force=True) or {}
+    mode = str(data.get("mode") or "selected").strip().lower()
+
+    cfg["sample_wizard_dismissed"] = True
+    cfg_path = os.path.join(risk_dir, "risk_config.json")
+    with open(cfg_path, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=2)
+
+    if mode == "dismiss":
+        return jsonify(status="ok", imported_count=0, skipped_count=0)
+
+    selected_keys = set()
+    if mode == "selected":
+        for item in (data.get("items") or []):
+            if isinstance(item, dict):
+                cat_k = str(item.get("category") or "").strip().lower()
+                tit_k = str(item.get("title") or "").strip().lower()
+                if cat_k and tit_k:
+                    selected_keys.add((cat_k, tit_k))
+
+    existing_cards = _collect_risk_cards(risk_dir, cfg, board_path)
+    existing_titles = {str(c.get("title") or "").strip().lower() for c in existing_cards}
+
+    # Map existing list folders by list title (lowercased)
+    list_folders_by_title = {}
+    max_order_by_folder = {}
+    excluded = {"assets", ".archive", ".snapshots"}
+    for d in os.listdir(risk_dir):
+        lp = os.path.join(risk_dir, d)
+        if not os.path.isdir(lp) or d.startswith(".") or d in excluded:
+            continue
+        l_meta_path = os.path.join(lp, ".list_metadata.md")
+        l_meta = frontmatter.load(l_meta_path).metadata if os.path.exists(l_meta_path) else {}
+        l_title = str(l_meta.get("title") or d.rsplit("-", 1)[0]).strip()
+        list_folders_by_title[l_title.lower()] = lp
+        existing_md = [f for f in os.listdir(lp) if f.endswith(".md") and not f.startswith(".")]
+        max_order_by_folder[lp] = len(existing_md)
+
+    with open(TEMPLATE_FILE, "r", encoding="utf-8") as f:
+        tpl = json.load(f)
+
+    imported_count = 0
+    skipped_count = 0
+    for l_tpl in tpl.get("lists", []):
+        l_meta = dict(l_tpl.get("meta", {}))
+        l_title = str(l_meta.get("title") or "Risk List").strip()
+        list_path = list_folders_by_title.get(l_title.lower())
+
+        for c_tpl in l_tpl.get("cards", []):
+            c_meta = dict(c_tpl.get("meta", {}))
+            c_title = str(c_meta.get("title") or "Untitled").strip()
+            if mode == "selected" and (l_title.lower(), c_title.lower()) not in selected_keys:
+                continue
+            if c_title.lower() in existing_titles:
+                skipped_count += 1
+                continue
+
+            if not list_path:
+                l_id = uuid.uuid4().hex[:4]
+                l_meta["id"] = l_id
+                list_folder = f"{_slugify(l_title)}-{l_id}"
+                list_path = os.path.join(risk_dir, list_folder)
+                if not is_safe_path(risk_dir, list_path):
+                    continue
+                os.makedirs(list_path, exist_ok=True)
+                l_post = frontmatter.Post("", **l_meta)
+                with open(os.path.join(list_path, ".list_metadata.md"), "w", encoding="utf-8") as f:
+                    frontmatter.dump(l_post, f, sort_keys=False)
+                list_folders_by_title[l_title.lower()] = list_path
+                max_order_by_folder[list_path] = 0
+
+            c_id = uuid.uuid4().hex[:6]
+            c_meta["id"] = c_id
+            c_meta["order"] = max_order_by_folder.get(list_path, 0)
+            max_order_by_folder[list_path] = c_meta["order"] + 1
+            safe_title = re.sub(r"[<>:\"/\\|?*'`]", "", c_title).strip() or "untitled"
+            card_filename = f"{safe_title}-{c_id}.md"
+            fpath = os.path.join(list_path, card_filename)
+            if not is_safe_path(list_path, fpath):
+                continue
+            c_post = frontmatter.Post(c_tpl.get("content", ""), **c_meta)
+            with open(fpath, "w", encoding="utf-8") as f:
+                frontmatter.dump(c_post, f, sort_keys=False)
+            existing_titles.add(c_title.lower())
+            imported_count += 1
+
+    return jsonify(status="ok", imported_count=imported_count, skipped_count=skipped_count)
 
 
 VALID_STRATEGIES = ("avoid", "mitigate", "transfer", "accept")

@@ -30,7 +30,8 @@ modules/risk_management/
     ├── riskMatrix.js            # Matrix renderer, drag-drop & mitigation linking
     ├── riskRegisterExport.js    # Risk Register Export modal, PDF print & Canvas PNG renderer
     ├── riskReport.js            # Monte Carlo simulation, category filter, insights & MD/PDF/DOCX/PPTX export
-    └── riskSnapshots.js         # Immutable report snapshots, Percentile Fan/Ribbon timeline & evolution grid
+    ├── riskSnapshots.js         # Immutable report snapshots, Percentile Fan/Ribbon timeline & evolution grid
+    └── riskTemplates.js         # Sample Risks Import Wizard (category/text filter, preview & selective import)
 ```
 
 ---
@@ -45,6 +46,7 @@ All module data is confined inside `/Boards/<board_dir>/.risk_management/`:
 ---
 
 ## 4. Routes & API Endpoints
+- `GET /modules/risk_management/api/templates/<board_dir>` & `POST /modules/risk_management/api/templates/import/<board_dir>`: Lists sample risk categories/cards from `template.json` with import status and selectively or bulk-imports chosen cards into `.risk_management/`.
 - `GET /modules/risk_management/board/<board_dir>` and `/board/<board_dir>/card/<card_id>`: Auto-seeds `.risk_management/` on first visit and renders `board.html`.
 - `GET /modules/risk_management/matrix/<board_dir>`: Renders the 5×5 Risk Matrix (`risk_matrix.html`).
 - `GET /modules/risk_management/report/<board_dir>`: Renders the dedicated Monte Carlo Simulation & Criticality Report page (`risk_report.html`).
