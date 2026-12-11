@@ -167,8 +167,8 @@ function closeModal(updateHistory = true) {
 	const badge = document.getElementById('cardIdBadge');
 	if (badge) badge.style.display = 'none';
 
-	// Revert URL to clean board URL if on a card deeplink
-	if (updateHistory && window.APP_CONFIG && window.APP_CONFIG.boardDir) {
+	// Revert URL to clean board URL if on a card deeplink (never overwrite /modules/... URLs)
+	if (updateHistory && window.APP_CONFIG && window.APP_CONFIG.boardDir && !window.location.pathname.startsWith('/modules/')) {
 		const boardUrl = `/board/${encodeURIComponent(window.APP_CONFIG.boardDir)}`;
 		if (window.location.pathname !== boardUrl) {
 			history.pushState(null, '', boardUrl);
@@ -569,8 +569,8 @@ async function showForm(dir, updateHistory = true) {
 	const isCollapsedPref = localStorage.getItem('card_properties_collapsed') === 'true';
 	toggleCardPropertiesArea(isCollapsedPref);
 
-	// Update browser URL to deeplink
-	if (updateHistory && window.APP_CONFIG && window.APP_CONFIG.boardDir) {
+	// Update browser URL to deeplink (preserve /modules/... URLs)
+	if (updateHistory && window.APP_CONFIG && window.APP_CONFIG.boardDir && !window.location.pathname.startsWith('/modules/')) {
 		const targetUrl = `/board/${encodeURIComponent(window.APP_CONFIG.boardDir)}/card/new` + (dir ? `?list=${encodeURIComponent(dir)}` : '');
 		if (window.location.pathname + window.location.search !== targetUrl) {
 			history.pushState({ action: 'new', list: dir }, '', targetUrl);
@@ -611,8 +611,8 @@ async function editCard(boardDir, listDir, filename, cardId = null, updateHistor
 		const isCollapsedPref = localStorage.getItem('card_properties_collapsed') === 'true';
 		toggleCardPropertiesArea(isCollapsedPref);
 
-		// Update browser history/URL
-		if (updateHistory && resolvedId) {
+		// Update browser history/URL (preserve /modules/... URLs)
+		if (updateHistory && resolvedId && !window.location.pathname.startsWith('/modules/')) {
 			const targetUrl = `/board/${encodeURIComponent(boardDir)}/card/${encodeURIComponent(resolvedId)}`;
 			if (window.location.pathname !== targetUrl) {
 				history.pushState({ cardId: resolvedId, listDir, filename }, '', targetUrl);
@@ -1911,16 +1911,27 @@ function initCardHoverQuickMenu() {
 
 	const menu = document.createElement('div');
 	menu.id = 'cardHoverQuickMenu';
-	menu.style.cssText = 'display:none; position:fixed; z-index:951; min-width:140px; background:var(--card, #fff); border:1px solid var(--border, #ced4da); border-radius:6px; box-shadow:0 6px 18px rgba(0,0,0,0.16); padding:4px;';
+	menu.style.cssText = 'display:none; position:fixed; z-index:951; min-width:155px; background:var(--card, #fff); border:1px solid var(--border, #ced4da); border-radius:6px; box-shadow:0 6px 18px rgba(0,0,0,0.16); padding:4px;';
 
-	const dupBtn = document.createElement('button');
-	dupBtn.type = 'button';
-	dupBtn.textContent = '📋 Duplicate Card';
-	dupBtn.style.cssText = 'display:flex; align-items:center; gap:6px; width:100%; text-align:left; padding:6px 10px; border:none; background:transparent; color:var(--text, #212529); font-size:12.5px; font-weight:600; border-radius:4px; cursor:pointer;';
-	dupBtn.addEventListener('mouseenter', () => { dupBtn.style.background = '#f1f3f5'; });
-	dupBtn.addEventListener('mouseleave', () => { dupBtn.style.background = 'transparent'; });
+	const makeMenuItem = (label, color = 'var(--text, #212529)') => {
+		const b = document.createElement('button');
+		b.type = 'button';
+		b.textContent = label;
+		b.style.cssText = `display:flex; align-items:center; gap:6px; width:100%; text-align:left; padding:6px 10px; border:none; background:transparent; color:${color}; font-size:12.5px; font-weight:600; border-radius:4px; cursor:pointer;`;
+		b.addEventListener('mouseenter', () => { b.style.background = '#f1f3f5'; });
+		b.addEventListener('mouseleave', () => { b.style.background = 'transparent'; });
+		return b;
+	};
+
+	const dupBtn = makeMenuItem('📋 Duplicate');
+	const copyLinkBtn = makeMenuItem('🔗 Copy card link');
+	const archiveBtn = makeMenuItem('📦 Archive');
+	const deleteBtn = makeMenuItem('❌ Delete', '#dc3545');
 
 	menu.appendChild(dupBtn);
+	menu.appendChild(copyLinkBtn);
+	menu.appendChild(archiveBtn);
+	menu.appendChild(deleteBtn);
 	document.body.appendChild(trigger);
 	document.body.appendChild(menu);
 
@@ -1972,14 +1983,14 @@ function initCardHoverQuickMenu() {
 		cancelHide();
 		const r = trigger.getBoundingClientRect();
 		menu.style.top = `${r.bottom + 2}px`;
-		menu.style.left = `${Math.max(4, r.right - 140)}px`;
+		menu.style.left = `${Math.max(4, r.right - 155)}px`;
 		menu.style.display = 'block';
 	});
 	trigger.addEventListener('click', (e) => {
 		e.stopPropagation();
 		const r = trigger.getBoundingClientRect();
 		menu.style.top = `${r.bottom + 2}px`;
-		menu.style.left = `${Math.max(4, r.right - 140)}px`;
+		menu.style.left = `${Math.max(4, r.right - 155)}px`;
 		menu.style.display = menu.style.display === 'block' ? 'none' : 'block';
 	});
 
@@ -1987,19 +1998,85 @@ function initCardHoverQuickMenu() {
 	menu.addEventListener('mouseleave', scheduleHide);
 	trigger.addEventListener('mouseleave', scheduleHide);
 
-	dupBtn.addEventListener('click', async (e) => {
-		e.stopPropagation();
+	const getHoveredCardContext = () => {
 		const cardEl = activeHoverCard;
 		trigger.style.display = 'none';
 		menu.style.display = 'none';
-		if (!cardEl) return;
-
+		if (!cardEl) return null;
 		const boardDir = (window.APP_CONFIG && window.APP_CONFIG.boardDir) || '';
 		const listDir = cardEl.getAttribute('data-list-dir') || cardEl.closest('.list')?.getAttribute('data-dir') || '';
 		const filename = cardEl.getAttribute('data-file') || '';
+		const cardId = cardEl.getAttribute('data-id') || '';
 		const hasDeps = ((cardEl.getAttribute('data-deps') || '').trim().length > 0);
-		if (!boardDir || !listDir || !filename) return;
+		return { cardEl, boardDir, listDir, filename, cardId, hasDeps };
+	};
 
-		await performCardDuplication(boardDir, listDir, filename, hasDeps, cardEl);
+	dupBtn.addEventListener('click', async (e) => {
+		e.stopPropagation();
+		const ctx = getHoveredCardContext();
+		if (!ctx || !ctx.boardDir || !ctx.listDir || !ctx.filename) return;
+		await performCardDuplication(ctx.boardDir, ctx.listDir, ctx.filename, ctx.hasDeps, ctx.cardEl);
+	});
+
+	copyLinkBtn.addEventListener('click', async (e) => {
+		e.stopPropagation();
+		const ctx = getHoveredCardContext();
+		if (!ctx || !ctx.boardDir || !ctx.cardId) return;
+		const url = `${window.location.origin}/board/${encodeURIComponent(ctx.boardDir)}/card/${encodeURIComponent(ctx.cardId)}`;
+		try {
+			await navigator.clipboard.writeText(url);
+			if (typeof showInlineToast === 'function') showInlineToast('Card link copied to clipboard!', 'success');
+		} catch (_) {
+			if (typeof showInlinePrompt === 'function') showInlinePrompt('Copy card link:', url);
+		}
+	});
+
+	archiveBtn.addEventListener('click', async (e) => {
+		e.stopPropagation();
+		const ctx = getHoveredCardContext();
+		if (!ctx || !ctx.boardDir || !ctx.listDir || !ctx.filename) return;
+		const confirmed = await showInlineConfirm('Are you sure you want to archive this card?', { confirmText: 'Archive' });
+		if (!confirmed) return;
+		try {
+			const res = await fetch('/api/card/archive', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ board_dir: ctx.boardDir, list_dir: ctx.listDir, filename: ctx.filename })
+			});
+			if (res.ok) {
+				if (typeof removeCardFromDOM === 'function' && !removeCardFromDOM(null, ctx.filename)) {
+					location.reload();
+				}
+				if (typeof showInlineToast === 'function') showInlineToast('Card archived', 'success');
+			}
+		} catch (err) {
+			console.error('Archive failed:', err);
+		}
+	});
+
+	deleteBtn.addEventListener('click', async (e) => {
+		e.stopPropagation();
+		const ctx = getHoveredCardContext();
+		if (!ctx || !ctx.boardDir || !ctx.listDir || !ctx.filename) return;
+		const confirmed = await showInlineConfirm('Are you sure you want to PERMANENTLY delete this card?', { danger: true, confirmText: 'Delete' });
+		if (!confirmed) return;
+		try {
+			const res = await fetch('/api/delete_card', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ board: ctx.boardDir, list: ctx.listDir, filename: ctx.filename })
+			});
+			const data = await res.json();
+			if (data.status === 'ok') {
+				if (typeof removeCardFromDOM === 'function' && !removeCardFromDOM(null, ctx.filename)) {
+					location.reload();
+				}
+				if (typeof showInlineToast === 'function') showInlineToast('Card deleted', 'success');
+			} else if (typeof showInlineToast === 'function') {
+				showInlineToast('Error deleting card: ' + (data.message || 'Unknown error'), 'error');
+			}
+		} catch (err) {
+			console.error('Delete failed:', err);
+		}
 	});
 }

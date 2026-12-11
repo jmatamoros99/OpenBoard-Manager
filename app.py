@@ -498,14 +498,14 @@ def get_board_context(dir_name):
         "module_ui": module_manager.get_active_module_ui()
     }
 
-@app.route('/board/<dir_name>')
+@app.route('/board/<path:dir_name>')
 def board(dir_name):
     ctx = get_board_context(dir_name)
     if not ctx: 
         return redirect(url_for('index'))
     return render_template('board.html', **ctx)
 
-@app.route('/board/<dir_name>/card/new', strict_slashes=False)
+@app.route('/board/<path:dir_name>/card/new', strict_slashes=False)
 def board_new_card(dir_name):
     ctx = get_board_context(dir_name)
     if not ctx: 
@@ -515,7 +515,7 @@ def board_new_card(dir_name):
         list_dir = ctx['lists'][0]['dir']
     return render_template('board.html', **ctx, initial_action='new', initial_list=list_dir)
 
-@app.route('/board/<dir_name>/card/<card_id>', strict_slashes=False)
+@app.route('/board/<path:dir_name>/card/<card_id>', strict_slashes=False)
 def board_card(dir_name, card_id):
     if card_id == 'new':
         return board_new_card(dir_name)
