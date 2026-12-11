@@ -963,6 +963,105 @@ def create_card():
         return jsonify(status="ok", filename=new_filename, id=card_id, card=serialize_card_for_ui(post, new_filename, resolved_list_dir))
     return redirect(url_for('board', dir_name=board_dir))
 
+
+@app.route('/api/card/duplicate', methods=['POST'])
+def duplicate_card():
+    data = request.json or {}
+    board_dir = str(data.get('board_dir') or '').strip()
+    list_dir = str(data.get('list_dir') or '').strip()
+    filename = os.path.basename(str(data.get('filename') or '').strip())
+    keep_dependencies = bool(data.get('keep_dependencies', False))
+
+    if not board_dir or not list_dir or not filename:
+        return jsonify(status="error", message="Missing board_dir, list_dir, or filename"), 400
+
+    resolved_list_dir = resolve_list_dir(board_dir, list_dir)
+    list_path = os.path.abspath(os.path.join(BASE_DIR, board_dir, resolved_list_dir))
+    src_path = os.path.abspath(os.path.join(list_path, filename))
+
+    if not is_safe_path(BASE_DIR, list_path) or not is_safe_path(list_path, src_path) or not os.path.exists(src_path):
+        return jsonify(status="error", message="Source card not found"), 404
+
+    try:
+        with open(src_path, 'r', encoding='utf-8') as f:
+            src_post = frontmatter.load(f)
+    except Exception as e:
+        return jsonify(status="error", message=f"Failed to read source card: {e}"), 500
+
+    orig_order = int(src_post.metadata.get('order', 0) or 0)
+    target_order = orig_order + 1
+    orig_title = str(src_post.metadata.get('title', 'Untitled')).strip()
+    new_title = f"(Copy of) {orig_title}"
+    new_id = uuid.uuid4().hex[:6]
+
+    safe_title = re.sub(r"[<>:\"/\\|?*'`]", '', new_title).strip() or "untitled"
+    new_filename = f"{safe_title}-{new_id}.md"
+    dest_path = os.path.abspath(os.path.join(list_path, new_filename))
+    if not is_safe_path(list_path, dest_path):
+        return jsonify(status="error", message="Invalid target path"), 400
+
+    labels = list(src_post.metadata.get('labels') or [])
+    if board_dir.replace('\\', '/').endswith('.decision_log'):
+        decision_status_ids = {'tag-1796891801916', 'tag-1796891807768', 'tag-1796891868260', 'tag-1796894196866'}
+        labels = [t for t in labels if t not in decision_status_ids]
+        if 'tag-1796891801916' not in labels:
+            labels.insert(0, 'tag-1796891801916')
+
+    depends_on = list(src_post.metadata.get('depends_on') or []) if keep_dependencies else []
+
+    # Fast frontmatter-only order shift (+1) for cards at or after target_order (avoids re-dumping large bodies)
+    order_re = re.compile(r'^(order:\s*)(\d+)(\s*)$', re.M)
+    for fname in os.listdir(list_path):
+        if not fname.endswith('.md') or fname.startswith('.') or fname == new_filename:
+            continue
+        fpath = os.path.join(list_path, fname)
+        try:
+            with open(fpath, 'r', encoding='utf-8') as f:
+                raw_text = f.read()
+            if not raw_text.startswith('---'):
+                continue
+            end_idx = raw_text.find('\n---', 3)
+            if end_idx == -1:
+                continue
+            header = raw_text[:end_idx]
+            m = order_re.search(header)
+            if not m:
+                continue
+            cur_ord = int(m.group(2))
+            if cur_ord >= target_order:
+                new_header = header[:m.start(2)] + str(cur_ord + 1) + header[m.end(2):]
+                with open(fpath, 'w', encoding='utf-8') as f:
+                    f.write(new_header + raw_text[end_idx:])
+        except Exception:
+            continue
+
+    new_post = frontmatter.Post(src_post.content or '')
+    new_post.metadata['title'] = new_title
+    new_post.metadata['id'] = new_id
+    new_post.metadata['order'] = target_order
+    new_post.metadata['depends_on'] = depends_on
+    new_post.metadata['progress'] = '0'
+    new_post.metadata['labels'] = labels
+    new_post.metadata['deadline'] = src_post.metadata.get('deadline', '')
+    new_post.metadata['start_date'] = src_post.metadata.get('start_date', '')
+    new_post.metadata['duration'] = src_post.metadata.get('duration', '')
+    new_post.metadata['delay'] = '0d'
+    new_post.metadata['workstream_id'] = src_post.metadata.get('workstream_id', '0')
+    if 'roadmap_row' in src_post.metadata:
+        new_post.metadata['roadmap_row'] = src_post.metadata['roadmap_row']
+
+    with open(dest_path, 'w', encoding='utf-8') as f:
+        frontmatter.dump(new_post, f, sort_keys=False)
+
+    return jsonify(
+        status="ok",
+        filename=new_filename,
+        id=new_id,
+        list_dir=resolved_list_dir,
+        order=target_order,
+        card=serialize_card_for_ui(new_post, new_filename, resolved_list_dir)
+    )
+
 @app.route('/api/move', methods=['POST'])
 def move_card():
     data = request.json

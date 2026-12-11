@@ -482,6 +482,8 @@ function openLightbox(src) {
 
 // Show New Card modal
 async function showForm(dir, updateHistory = true) {
+	const duplicateBtn = document.getElementById('duplicateBtn');
+	if (duplicateBtn) duplicateBtn.style.display = "none";
 	const archiveBtn = document.getElementById('archiveBtn');
 	if (archiveBtn) archiveBtn.style.display = "none";
 	const deleteBtn = document.getElementById('deleteBtn');
@@ -582,6 +584,8 @@ async function showForm(dir, updateHistory = true) {
 // Show Edit Card modal
 async function editCard(boardDir, listDir, filename, cardId = null, updateHistory = true) {
 	// UI resets for Edit mode
+	const duplicateBtn = document.getElementById('duplicateBtn');
+	if (duplicateBtn) duplicateBtn.style.display = "inline-flex";
 	const archiveBtn = document.getElementById('archiveBtn');
 	if (archiveBtn) archiveBtn.style.display = "inline-flex"; 
 	const deleteBtn = document.getElementById('deleteBtn');
@@ -1773,7 +1777,229 @@ window.applyAutoStackSetting = applyAutoStackSetting;
 if (document.readyState === 'loading') {
 	document.addEventListener('DOMContentLoaded', () => {
 		setTimeout(initCardStacking, 100);
+		initCardHoverQuickMenu();
 	});
 } else {
 	setTimeout(initCardStacking, 100);
+	initCardHoverQuickMenu();
+}
+
+// ------------------------------------------------------------
+// ---- Card Duplication (Editor Button + List Hover Menu) ----
+// ------------------------------------------------------------
+function askKeepDependenciesOnDuplicate() {
+	return new Promise((resolve) => {
+		let dlg = document.getElementById('duplicateDepsConfirmDlg');
+		if (!dlg) {
+			dlg = document.createElement('dialog');
+			dlg.id = 'duplicateDepsConfirmDlg';
+			dlg.style.cssText = 'padding:0; border:1px solid var(--border); border-radius:8px; width:400px; max-width:92vw; box-shadow:0 10px 28px rgba(0,0,0,0.28); font-family:inherit; background:var(--card, #fff); color:var(--text, #212529);';
+			dlg.innerHTML = `
+				<div style="padding:14px 18px; border-bottom:1px solid var(--border); font-weight:700; font-size:0.98em;">
+					📋 Duplicate Card — Dependencies
+				</div>
+				<div style="padding:16px 18px; font-size:0.9em; line-height:1.45;">
+					This card has dependencies. Would you like to keep them on the duplicated card?
+				</div>
+				<div style="padding:12px 18px; border-top:1px solid var(--border); display:flex; justify-content:flex-end; gap:8px; background:#f8f9fa;">
+					<button type="button" id="dup-deps-cancel" style="padding:6px 12px; border:1px solid var(--border); background:#fff; border-radius:5px; cursor:pointer; font-size:0.85em;">Cancel</button>
+					<button type="button" id="dup-deps-clear" style="padding:6px 12px; border:1px solid var(--border); background:#fff; border-radius:5px; cursor:pointer; font-size:0.85em; font-weight:600;">No, Clear</button>
+					<button type="button" id="dup-deps-keep" style="padding:6px 12px; border:none; background:#007bff; color:#fff; border-radius:5px; cursor:pointer; font-size:0.85em; font-weight:600;">Yes, Keep</button>
+				</div>
+			`;
+			document.body.appendChild(dlg);
+		}
+
+		const cleanup = (val) => {
+			dlg.close();
+			resolve(val);
+		};
+		dlg.querySelector('#dup-deps-cancel').onclick = () => cleanup('cancel');
+		dlg.querySelector('#dup-deps-clear').onclick = () => cleanup('clear');
+		dlg.querySelector('#dup-deps-keep').onclick = () => cleanup('keep');
+		dlg.oncancel = (e) => { e.preventDefault(); cleanup('cancel'); };
+		dlg.showModal();
+	});
+}
+
+async function performCardDuplication(boardDir, listDir, filename, hasDeps, origCardEl) {
+	let keepDependencies = false;
+	if (hasDeps) {
+		const choice = await askKeepDependenciesOnDuplicate();
+		if (choice === 'cancel') return;
+		keepDependencies = (choice === 'keep');
+	}
+
+	try {
+		const res = await fetch('/api/card/duplicate', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({
+				board_dir: boardDir,
+				list_dir: listDir,
+				filename: filename,
+				keep_dependencies: keepDependencies
+			})
+		});
+		const data = await res.json();
+		if (!res.ok || data.status !== 'ok') {
+			if (typeof showInlineToast === 'function') {
+				showInlineToast(data.message || 'Failed to duplicate card', 'error');
+			}
+			return;
+		}
+
+		// Insert duplicated card directly below the original card in the DOM
+		if (origCardEl && typeof window.buildCardElement === 'function') {
+			const newCardEl = window.buildCardElement(data.card, boardDir, data.list_dir);
+			origCardEl.insertAdjacentElement('afterend', newCardEl);
+			if (typeof populateTagPills === 'function') populateTagPills();
+			const listEl = origCardEl.closest('.list');
+			if (listEl && typeof updateListCardCounters === 'function') {
+				updateListCardCounters(listEl);
+			}
+		}
+
+		if (typeof showInlineToast === 'function') {
+			showInlineToast('Card duplicated', 'success');
+		}
+
+		// Open the Card Editor on the new duplicate so the user can rename it immediately
+		const formDlg = document.getElementById('formDlg');
+		if (formDlg && formDlg.open && typeof closeModal === 'function') {
+			closeModal(false);
+		}
+		if (typeof editCard === 'function') {
+			await editCard(boardDir, data.list_dir, data.filename, data.id);
+			const titleInput = document.getElementById('card_title');
+			if (titleInput) {
+				titleInput.focus();
+				titleInput.select();
+			}
+		}
+	} catch (err) {
+		console.error('Error duplicating card:', err);
+		if (typeof showInlineToast === 'function') {
+			showInlineToast('Network error duplicating card', 'error');
+		}
+	}
+}
+
+window.duplicateCurrentCard = async function () {
+	const boardDir = (window.APP_CONFIG && window.APP_CONFIG.boardDir) || '';
+	const listDir = document.getElementById('list_dir')?.value || '';
+	const filename = document.getElementById('card_filename')?.value || '';
+	if (!boardDir || !listDir || !filename) return;
+
+	const hasDeps = document.querySelectorAll('#dep-list .dep-item').length > 0;
+	const origCardEl = Array.from(document.querySelectorAll('.card')).find(
+		el => el.getAttribute('data-file') === filename && (el.getAttribute('data-list-dir') || el.closest('.list')?.getAttribute('data-dir')) === listDir
+	) || null;
+
+	await performCardDuplication(boardDir, listDir, filename, hasDeps, origCardEl);
+};
+
+function initCardHoverQuickMenu() {
+	if (document.getElementById('cardHoverQuickTrigger')) return;
+
+	const trigger = document.createElement('button');
+	trigger.type = 'button';
+	trigger.id = 'cardHoverQuickTrigger';
+	trigger.title = 'Card Actions';
+	trigger.textContent = '•••';
+	trigger.style.cssText = 'display:none; position:fixed; z-index:950; padding:1px 6px; font-size:12px; font-weight:700; line-height:1.2; background:rgba(255,255,255,0.95); color:#495057; border:1px solid var(--border, #ced4da); border-radius:4px; box-shadow:0 2px 6px rgba(0,0,0,0.12); cursor:pointer;';
+
+	const menu = document.createElement('div');
+	menu.id = 'cardHoverQuickMenu';
+	menu.style.cssText = 'display:none; position:fixed; z-index:951; min-width:140px; background:var(--card, #fff); border:1px solid var(--border, #ced4da); border-radius:6px; box-shadow:0 6px 18px rgba(0,0,0,0.16); padding:4px;';
+
+	const dupBtn = document.createElement('button');
+	dupBtn.type = 'button';
+	dupBtn.textContent = '📋 Duplicate Card';
+	dupBtn.style.cssText = 'display:flex; align-items:center; gap:6px; width:100%; text-align:left; padding:6px 10px; border:none; background:transparent; color:var(--text, #212529); font-size:12.5px; font-weight:600; border-radius:4px; cursor:pointer;';
+	dupBtn.addEventListener('mouseenter', () => { dupBtn.style.background = '#f1f3f5'; });
+	dupBtn.addEventListener('mouseleave', () => { dupBtn.style.background = 'transparent'; });
+
+	menu.appendChild(dupBtn);
+	document.body.appendChild(trigger);
+	document.body.appendChild(menu);
+
+	let activeHoverCard = null;
+	let hideTimer = null;
+
+	const scheduleHide = () => {
+		if (hideTimer) clearTimeout(hideTimer);
+		hideTimer = setTimeout(() => {
+			trigger.style.display = 'none';
+			menu.style.display = 'none';
+			activeHoverCard = null;
+		}, 110);
+	};
+
+	const cancelHide = () => {
+		if (hideTimer) {
+			clearTimeout(hideTimer);
+			hideTimer = null;
+		}
+	};
+
+	const showTriggerForCard = (cardEl) => {
+		cancelHide();
+		activeHoverCard = cardEl;
+		const rect = cardEl.getBoundingClientRect();
+		trigger.style.top = `${Math.max(4, rect.top + 4)}px`;
+		trigger.style.left = `${Math.max(4, rect.right - 30)}px`;
+		trigger.style.display = 'block';
+	};
+
+	document.addEventListener('mouseover', (e) => {
+		if (e.target.closest('#cardHoverQuickTrigger') || e.target.closest('#cardHoverQuickMenu')) {
+			cancelHide();
+			return;
+		}
+		const cardEl = e.target.closest('.card');
+		if (cardEl && document.querySelector('.canvas')?.contains(cardEl)) {
+			if (activeHoverCard !== cardEl) {
+				menu.style.display = 'none';
+			}
+			showTriggerForCard(cardEl);
+		} else if (activeHoverCard) {
+			scheduleHide();
+		}
+	});
+
+	trigger.addEventListener('mouseenter', () => {
+		cancelHide();
+		const r = trigger.getBoundingClientRect();
+		menu.style.top = `${r.bottom + 2}px`;
+		menu.style.left = `${Math.max(4, r.right - 140)}px`;
+		menu.style.display = 'block';
+	});
+	trigger.addEventListener('click', (e) => {
+		e.stopPropagation();
+		const r = trigger.getBoundingClientRect();
+		menu.style.top = `${r.bottom + 2}px`;
+		menu.style.left = `${Math.max(4, r.right - 140)}px`;
+		menu.style.display = menu.style.display === 'block' ? 'none' : 'block';
+	});
+
+	menu.addEventListener('mouseenter', cancelHide);
+	menu.addEventListener('mouseleave', scheduleHide);
+	trigger.addEventListener('mouseleave', scheduleHide);
+
+	dupBtn.addEventListener('click', async (e) => {
+		e.stopPropagation();
+		const cardEl = activeHoverCard;
+		trigger.style.display = 'none';
+		menu.style.display = 'none';
+		if (!cardEl) return;
+
+		const boardDir = (window.APP_CONFIG && window.APP_CONFIG.boardDir) || '';
+		const listDir = cardEl.getAttribute('data-list-dir') || cardEl.closest('.list')?.getAttribute('data-dir') || '';
+		const filename = cardEl.getAttribute('data-file') || '';
+		const hasDeps = ((cardEl.getAttribute('data-deps') || '').trim().length > 0);
+		if (!boardDir || !listDir || !filename) return;
+
+		await performCardDuplication(boardDir, listDir, filename, hasDeps, cardEl);
+	});
 }

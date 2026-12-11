@@ -2017,6 +2017,7 @@
 
 				<!-- Right: Actions + Window controls -->
 				<div class="modal-actions-wrap" style="display: flex; gap: 6px; align-items: center; flex-shrink: 0;">
+					<button type="button" id="duplicateBtn" onclick="duplicateCurrentCard()" class="card-action-btn" title="Duplicate Card" style="display: none;">📋</button>
 					<button type="button" id="archiveBtn" onclick="archiveCurrentCard()" class="card-action-btn" title="Archive Card" style="display: none;">📦</button>
 					<button type="button" id="deleteBtn" onclick="deleteCurrentCard()" class="card-action-btn" title="Delete Card" style="display: none;">❌</button>
 					<button type="button" onclick="closeModal()" class="card-action-btn" title="Discard Changes">↩️</button>
@@ -2548,7 +2549,7 @@
 	</script>
 	<script src="/static/js/uiFeedback.js?v=1.0"></script>
 	<script src="/static/js/offlineSync.js?v=1.6"></script>
-	<script src="/static/js/cardEdition.js?v=4.1"></script>
+	<script src="/static/js/cardEdition.js?v=4.2"></script>
 	<script src="/static/js/tagManagement.js?v=2.7"></script>
 	<script src="/static/js/listManagement.js?v=3.5"></script>
 	<script src="/static/js/settingsModal.js?v=2.9"></script>
@@ -2654,6 +2655,7 @@
 				card.appendChild(anchor);
 				return card;
 			}
+			window.buildCardElement = buildCardElement;
 
 			window.getDeferredCardCount = function (listDir) {
 				const q = lazyQueues[listDir];
