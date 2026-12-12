@@ -145,38 +145,68 @@ def risk_register_board(board_dir, card_id=None):
     return render_template('board.html', **ctx, initial_card_id=card_id or request.args.get('card'))
 
 
+def _load_template_sources(risk_dir: str):
+    """Loads built-in sample, global shared, and project-local template catalogs."""
+    sources = []
+    if os.path.exists(TEMPLATE_FILE):
+        with open(TEMPLATE_FILE, "r", encoding="utf-8") as f:
+            sources.append(("sample", json.load(f)))
+
+    global_tpl = os.path.join(BASE_DIR, ".risk_management", "template.json")
+    if is_safe_path(BASE_DIR, global_tpl) and os.path.exists(global_tpl):
+        try:
+            with open(global_tpl, "r", encoding="utf-8") as f:
+                sources.append(("global", json.load(f)))
+        except Exception:
+            pass
+
+    project_tpl = os.path.join(risk_dir, "template.json")
+    if is_safe_path(risk_dir, project_tpl) and os.path.exists(project_tpl):
+        try:
+            with open(project_tpl, "r", encoding="utf-8") as f:
+                sources.append(("project", json.load(f)))
+        except Exception:
+            pass
+    return sources
+
+
 @risk_management_bp.route('/api/templates/<path:board_dir>', methods=['GET'])
 def get_risk_templates(board_dir):
-    """Returns sample risk categories and cards from template.json with import status."""
+    """Returns sample, global, and project risk templates with import status."""
     clean_dir, board_path, risk_dir, _, cfg = _load_board_risk_context(board_dir.split('/')[0])
     existing_cards = _collect_risk_cards(risk_dir, cfg, board_path)
     existing_titles = {str(c.get("title") or "").strip().lower() for c in existing_cards}
 
-    with open(TEMPLATE_FILE, "r", encoding="utf-8") as f:
-        tpl = json.load(f)
+    cat_map = {}
+    cat_order_list = []
+    for src_name, tpl in _load_template_sources(risk_dir):
+        for l_tpl in tpl.get("lists", []):
+            l_meta = l_tpl.get("meta", {})
+            cat_title = str(l_meta.get("title") or "Risk List").strip()
+            cat_key = cat_title.lower()
+            if cat_key not in cat_map:
+                cat_map[cat_key] = {
+                    "title": cat_title,
+                    "description": str(l_meta.get("description") or ""),
+                    "order": int(l_meta.get("order", len(cat_order_list)) or 0),
+                    "cards": [],
+                }
+                cat_order_list.append(cat_key)
 
-    categories = []
-    for l_tpl in tpl.get("lists", []):
-        l_meta = l_tpl.get("meta", {})
-        cat_title = str(l_meta.get("title") or "Risk List").strip()
-        cards_out = []
-        for c_tpl in l_tpl.get("cards", []):
-            c_meta = c_tpl.get("meta", {})
-            c_title = str(c_meta.get("title") or "Untitled").strip()
-            cards_out.append({
-                "category": cat_title,
-                "title": c_title,
-                "content": str(c_tpl.get("content") or ""),
-                "hint": str(c_meta.get("hint") or ""),
-                "already_imported": c_title.lower() in existing_titles,
-            })
-        categories.append({
-            "title": cat_title,
-            "description": str(l_meta.get("description") or ""),
-            "order": int(l_meta.get("order", 0) or 0),
-            "cards": cards_out,
-        })
+            for c_tpl in l_tpl.get("cards", []):
+                c_meta = c_tpl.get("meta", {})
+                c_title = str(c_meta.get("title") or "Untitled").strip()
+                cat_map[cat_key]["cards"].append({
+                    "source": src_name,
+                    "category": cat_map[cat_key]["title"],
+                    "title": c_title,
+                    "content": str(c_tpl.get("content") or ""),
+                    "hint": str(c_meta.get("hint") or ""),
+                    "already_imported": c_title.lower() in existing_titles,
+                    "deletable": (src_name == "project"),
+                })
 
+    categories = [cat_map[k] for k in cat_order_list if cat_map[k]["cards"] or True]
     total_existing = len(existing_cards)
     should_auto_open = (total_existing == 0) and (not bool(cfg.get("sample_wizard_dismissed", False)))
     return jsonify(
@@ -189,7 +219,7 @@ def get_risk_templates(board_dir):
 
 @risk_management_bp.route('/api/templates/import/<path:board_dir>', methods=['POST'])
 def import_risk_templates(board_dir):
-    """Imports all or selected sample risk cards from template.json into .risk_management/."""
+    """Imports all or selected sample/global/project templates into .risk_management/."""
     clean_dir, board_path, risk_dir, _, cfg = _load_board_risk_context(board_dir.split('/')[0])
     data = request.get_json(force=True) or {}
     mode = str(data.get("mode") or "selected").strip().lower()
@@ -202,19 +232,23 @@ def import_risk_templates(board_dir):
     if mode == "dismiss":
         return jsonify(status="ok", imported_count=0, skipped_count=0)
 
-    selected_keys = set()
+    selected_exact = set()
+    selected_fallback = set()
     if mode == "selected":
         for item in (data.get("items") or []):
             if isinstance(item, dict):
+                src_k = str(item.get("source") or "").strip().lower()
                 cat_k = str(item.get("category") or "").strip().lower()
                 tit_k = str(item.get("title") or "").strip().lower()
                 if cat_k and tit_k:
-                    selected_keys.add((cat_k, tit_k))
+                    if src_k:
+                        selected_exact.add((src_k, cat_k, tit_k))
+                    else:
+                        selected_fallback.add((cat_k, tit_k))
 
     existing_cards = _collect_risk_cards(risk_dir, cfg, board_path)
     existing_titles = {str(c.get("title") or "").strip().lower() for c in existing_cards}
 
-    # Map existing list folders by list title (lowercased)
     list_folders_by_title = {}
     max_order_by_folder = {}
     excluded = {"assets", ".archive", ".snapshots"}
@@ -229,55 +263,199 @@ def import_risk_templates(board_dir):
         existing_md = [f for f in os.listdir(lp) if f.endswith(".md") and not f.startswith(".")]
         max_order_by_folder[lp] = len(existing_md)
 
-    with open(TEMPLATE_FILE, "r", encoding="utf-8") as f:
-        tpl = json.load(f)
-
     imported_count = 0
     skipped_count = 0
-    for l_tpl in tpl.get("lists", []):
-        l_meta = dict(l_tpl.get("meta", {}))
-        l_title = str(l_meta.get("title") or "Risk List").strip()
-        list_path = list_folders_by_title.get(l_title.lower())
+    for src_name, tpl in _load_template_sources(risk_dir):
+        for l_tpl in tpl.get("lists", []):
+            l_meta = dict(l_tpl.get("meta", {}))
+            l_title = str(l_meta.get("title") or "Risk List").strip()
+            list_path = list_folders_by_title.get(l_title.lower())
 
-        for c_tpl in l_tpl.get("cards", []):
-            c_meta = dict(c_tpl.get("meta", {}))
-            c_title = str(c_meta.get("title") or "Untitled").strip()
-            if mode == "selected" and (l_title.lower(), c_title.lower()) not in selected_keys:
-                continue
-            if c_title.lower() in existing_titles:
-                skipped_count += 1
-                continue
-
-            if not list_path:
-                l_id = uuid.uuid4().hex[:4]
-                l_meta["id"] = l_id
-                list_folder = f"{_slugify(l_title)}-{l_id}"
-                list_path = os.path.join(risk_dir, list_folder)
-                if not is_safe_path(risk_dir, list_path):
+            for c_tpl in l_tpl.get("cards", []):
+                c_meta = dict(c_tpl.get("meta", {}))
+                c_title = str(c_meta.get("title") or "Untitled").strip()
+                if mode == "selected":
+                    match_exact = (src_name, l_title.lower(), c_title.lower()) in selected_exact
+                    match_fb = (l_title.lower(), c_title.lower()) in selected_fallback
+                    if not (match_exact or match_fb):
+                        continue
+                elif c_title.lower() in existing_titles:
+                    skipped_count += 1
                     continue
-                os.makedirs(list_path, exist_ok=True)
-                l_post = frontmatter.Post("", **l_meta)
-                with open(os.path.join(list_path, ".list_metadata.md"), "w", encoding="utf-8") as f:
-                    frontmatter.dump(l_post, f, sort_keys=False)
-                list_folders_by_title[l_title.lower()] = list_path
-                max_order_by_folder[list_path] = 0
 
-            c_id = uuid.uuid4().hex[:6]
-            c_meta["id"] = c_id
-            c_meta["order"] = max_order_by_folder.get(list_path, 0)
-            max_order_by_folder[list_path] = c_meta["order"] + 1
-            safe_title = re.sub(r"[<>:\"/\\|?*'`]", "", c_title).strip() or "untitled"
-            card_filename = f"{safe_title}-{c_id}.md"
-            fpath = os.path.join(list_path, card_filename)
-            if not is_safe_path(list_path, fpath):
-                continue
-            c_post = frontmatter.Post(c_tpl.get("content", ""), **c_meta)
-            with open(fpath, "w", encoding="utf-8") as f:
-                frontmatter.dump(c_post, f, sort_keys=False)
-            existing_titles.add(c_title.lower())
-            imported_count += 1
+                if not list_path:
+                    l_id = uuid.uuid4().hex[:4]
+                    l_meta["id"] = l_id
+                    list_folder = f"{_slugify(l_title)}-{l_id}"
+                    list_path = os.path.join(risk_dir, list_folder)
+                    if not is_safe_path(risk_dir, list_path):
+                        continue
+                    os.makedirs(list_path, exist_ok=True)
+                    l_post = frontmatter.Post("", **l_meta)
+                    with open(os.path.join(list_path, ".list_metadata.md"), "w", encoding="utf-8") as f:
+                        frontmatter.dump(l_post, f, sort_keys=False)
+                    list_folders_by_title[l_title.lower()] = list_path
+                    max_order_by_folder[list_path] = 0
+
+                c_id = uuid.uuid4().hex[:6]
+                c_meta["id"] = c_id
+                c_meta["order"] = max_order_by_folder.get(list_path, 0)
+                max_order_by_folder[list_path] = c_meta["order"] + 1
+                safe_title = re.sub(r"[<>:\"/\\|?*'`]", "", c_title).strip() or "untitled"
+                card_filename = f"{safe_title}-{c_id}.md"
+                fpath = os.path.join(list_path, card_filename)
+                if not is_safe_path(list_path, fpath):
+                    continue
+                c_post = frontmatter.Post(c_tpl.get("content", ""), **c_meta)
+                with open(fpath, "w", encoding="utf-8") as f:
+                    frontmatter.dump(c_post, f, sort_keys=False)
+                existing_titles.add(c_title.lower())
+                imported_count += 1
 
     return jsonify(status="ok", imported_count=imported_count, skipped_count=skipped_count)
+
+
+@risk_management_bp.route('/api/templates/convert/<path:board_dir>', methods=['POST'])
+def convert_card_to_risk_template(board_dir):
+    """Saves a risk card as a reusable Global or Project template (resetting assessment fields)."""
+    clean_dir, board_path, risk_dir, _, _ = _load_board_risk_context(board_dir.split('/')[0])
+    data = request.get_json(force=True) or {}
+    scope = str(data.get("scope") or "").strip().lower()
+    if scope not in ("global", "project"):
+        return jsonify(status="error", message="Scope must be 'global' or 'project'."), 400
+
+    category = str(data.get("category") or "").strip()
+    title = str(data.get("title") or "").strip()
+    hint = str(data.get("hint") or "").strip()
+    content = str(data.get("content") or "")
+
+    if not category:
+        return jsonify(status="error", message="Category is required."), 400
+    if not title:
+        return jsonify(status="error", message="Template title is required."), 400
+    if not hint:
+        return jsonify(status="error", message="Signals / Hint is required."), 400
+
+    if scope == "global":
+        target_dir = os.path.join(BASE_DIR, ".risk_management")
+        if not is_safe_path(BASE_DIR, target_dir):
+            return jsonify(status="error", message="Invalid global template path."), 400
+    else:
+        target_dir = risk_dir
+        if not is_safe_path(board_path, target_dir):
+            return jsonify(status="error", message="Invalid project template path."), 400
+
+    os.makedirs(target_dir, exist_ok=True)
+    target_file = os.path.join(target_dir, "template.json")
+    if not is_safe_path(target_dir, target_file):
+        return jsonify(status="error", message="Invalid template file path."), 400
+
+    if os.path.exists(target_file):
+        with open(target_file, "r", encoding="utf-8") as f:
+            tpl = json.load(f)
+    else:
+        tpl = {"lists": []}
+
+    # Duplicate title check within target scope
+    title_low = title.lower()
+    for l_entry in tpl.get("lists", []):
+        for c_entry in l_entry.get("cards", []):
+            if str(c_entry.get("meta", {}).get("title") or "").strip().lower() == title_low:
+                return jsonify(
+                    status="error",
+                    message=f'A template titled "{title}" already exists in this scope. Please choose a different title.'
+                ), 409
+
+    # Find or create category list in target template.json
+    target_list = None
+    for l_entry in tpl.get("lists", []):
+        if str(l_entry.get("meta", {}).get("title") or "").strip().lower() == category.lower():
+            target_list = l_entry
+            break
+    if target_list is None:
+        target_list = {
+            "meta": {
+                "title": category,
+                "description": "",
+                "order": len(tpl.get("lists", [])),
+                "collapsed": False,
+            },
+            "cards": []
+        }
+        tpl.setdefault("lists", []).append(target_list)
+
+    new_card = {
+        "meta": {
+            "title": title,
+            "order": len(target_list.get("cards", [])),
+            "depends_on": [],
+            "progress": "0",
+            "labels": [],
+            "deadline": "",
+            "start_date": "",
+            "duration": "",
+            "delay": "0d",
+            "workstream_id": "",
+            "risk": {
+                "likelihood": "",
+                "impact": "",
+                "time_impact": "",
+                "cost_impact": "",
+                "requires_mitigation": False
+            },
+            "hint": hint
+        },
+        "content": content
+    }
+    target_list.setdefault("cards", []).append(new_card)
+
+    with open(target_file, "w", encoding="utf-8") as f:
+        json.dump(tpl, f, indent=2, ensure_ascii=False)
+
+    return jsonify(status="ok", scope=scope, category=category, title=title)
+
+
+@risk_management_bp.route('/api/templates/delete/<path:board_dir>', methods=['POST'])
+def delete_project_risk_template(board_dir):
+    """Deletes a project-local custom risk template (Global and Built-in templates cannot be deleted)."""
+    _, board_path, risk_dir, _, _ = _load_board_risk_context(board_dir.split('/')[0])
+    data = request.get_json(force=True) or {}
+    category = str(data.get("category") or "").strip().lower()
+    title = str(data.get("title") or "").strip().lower()
+    if not category or not title:
+        return jsonify(status="error", message="Category and title are required."), 400
+
+    project_tpl = os.path.join(risk_dir, "template.json")
+    if not is_safe_path(risk_dir, project_tpl) or not os.path.exists(project_tpl):
+        return jsonify(status="error", message="Project template not found."), 404
+
+    with open(project_tpl, "r", encoding="utf-8") as f:
+        tpl = json.load(f)
+
+    removed = False
+    new_lists = []
+    for l_entry in tpl.get("lists", []):
+        l_title = str(l_entry.get("meta", {}).get("title") or "").strip().lower()
+        if l_title == category:
+            kept_cards = []
+            for c_entry in l_entry.get("cards", []):
+                c_title = str(c_entry.get("meta", {}).get("title") or "").strip().lower()
+                if not removed and c_title == title:
+                    removed = True
+                    continue
+                kept_cards.append(c_entry)
+            l_entry["cards"] = kept_cards
+        if l_entry.get("cards"):
+            new_lists.append(l_entry)
+
+    if not removed:
+        return jsonify(status="error", message="Project template not found."), 404
+
+    tpl["lists"] = new_lists
+    with open(project_tpl, "w", encoding="utf-8") as f:
+        json.dump(tpl, f, indent=2, ensure_ascii=False)
+
+    return jsonify(status="ok")
 
 
 VALID_STRATEGIES = ("avoid", "mitigate", "transfer", "accept")

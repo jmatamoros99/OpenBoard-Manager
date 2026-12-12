@@ -1924,11 +1924,14 @@ function initCardHoverQuickMenu() {
 	};
 
 	const dupBtn = makeMenuItem('📋 Duplicate');
+	const isRiskBoard = Boolean((window.APP_CONFIG && window.APP_CONFIG.boardDir || '').endsWith('/.risk_management'));
+	const convertTplBtn = isRiskBoard ? makeMenuItem('🧩 Convert into risk template') : null;
 	const copyLinkBtn = makeMenuItem('🔗 Copy card link');
 	const archiveBtn = makeMenuItem('📦 Archive');
 	const deleteBtn = makeMenuItem('❌ Delete', '#dc3545');
 
 	menu.appendChild(dupBtn);
+	if (convertTplBtn) menu.appendChild(convertTplBtn);
 	menu.appendChild(copyLinkBtn);
 	menu.appendChild(archiveBtn);
 	menu.appendChild(deleteBtn);
@@ -2017,6 +2020,17 @@ function initCardHoverQuickMenu() {
 		if (!ctx || !ctx.boardDir || !ctx.listDir || !ctx.filename) return;
 		await performCardDuplication(ctx.boardDir, ctx.listDir, ctx.filename, ctx.hasDeps, ctx.cardEl);
 	});
+
+	if (convertTplBtn) {
+		convertTplBtn.addEventListener('click', async (e) => {
+			e.stopPropagation();
+			const ctx = getHoveredCardContext();
+			if (!ctx || !ctx.boardDir || !ctx.listDir || !ctx.filename) return;
+			if (typeof window.openConvertRiskTemplateModal === 'function') {
+				await window.openConvertRiskTemplateModal(ctx);
+			}
+		});
+	}
 
 	copyLinkBtn.addEventListener('click', async (e) => {
 		e.stopPropagation();

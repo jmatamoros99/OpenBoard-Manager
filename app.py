@@ -704,7 +704,8 @@ def get_card(board_dir, list_dir, filename):
         "start_date":    post.metadata.get('start_date', ''), # Return start date
         "duration":      post.metadata.get('duration', ''), # Return duration
         "delay":         post.metadata.get('delay', '0d'), # Return delay
-        'workstream_id': post.metadata.get('workstream_id', '0') # Return workstream ID
+        'workstream_id': post.metadata.get('workstream_id', '0'), # Return workstream ID
+        "hint":          post.metadata.get('hint') or (post.metadata.get('risk') or {}).get('hint', '')
     })
 
 def serialize_card_for_ui(post, filename, list_dir):

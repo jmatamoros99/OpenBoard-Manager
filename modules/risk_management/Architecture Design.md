@@ -46,7 +46,7 @@ All module data is confined inside `/Boards/<board_dir>/.risk_management/`:
 ---
 
 ## 4. Routes & API Endpoints
-- `GET /modules/risk_management/api/templates/<board_dir>` & `POST /modules/risk_management/api/templates/import/<board_dir>`: Lists sample risk categories/cards from `template.json` with import status and selectively or bulk-imports chosen cards into `.risk_management/`.
+- `GET /modules/risk_management/api/templates/<board_dir>`, `POST /api/templates/import/<board_dir>`, `POST /api/templates/convert/<board_dir>`, & `POST /api/templates/delete/<board_dir>`: Lists merged Built-in Sample, Global (`Boards/.risk_management/template.json`), and Project (`Boards/<board>/.risk_management/template.json`) templates, imports selected/all templates, converts risk cards into Global or Project templates (resetting assessment fields), and deletes Project-only templates.
 - `GET /modules/risk_management/board/<board_dir>` and `/board/<board_dir>/card/<card_id>`: Auto-seeds `.risk_management/` on first visit and renders `board.html`.
 - `GET /modules/risk_management/matrix/<board_dir>`: Renders the 5×5 Risk Matrix (`risk_matrix.html`).
 - `GET /modules/risk_management/report/<board_dir>`: Renders the dedicated Monte Carlo Simulation & Criticality Report page (`risk_report.html`).
