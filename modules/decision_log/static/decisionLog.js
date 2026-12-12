@@ -152,26 +152,48 @@
 			el.style.cursor = 'default';
 		});
 
-		// Remove Rename list... and bulk archive/delete list actions from .list-menu
+		// Remove Rename list..., color picker, and archive_list/delete_list from .list-menu
+		// while preserving Archive all cards and Delete all cards
 		document.querySelectorAll('.list-menu').forEach(menu => {
+			if (menu.dataset.dlPruned === '1') return;
+			menu.dataset.dlPruned = '1';
+
+			menu.querySelectorAll('.color-grid, button[onclick*="setListColor"], button[onclick*="archive_list"], button[onclick*="delete_list"]').forEach(el => {
+				el.style.display = 'none';
+			});
+			menu.querySelectorAll('input[id^="custom-color-"]').forEach(inp => {
+				if (inp.parentElement) inp.parentElement.style.display = 'none';
+			});
 			menu.querySelectorAll('button').forEach(btn => {
-				const onClickAttr = btn.getAttribute('onclick') || '';
 				const txt = (btn.textContent || '').trim().toLowerCase();
-				if (txt.startsWith('rename list') || onClickAttr.includes('bulkListAction(')) {
-					btn.remove();
+				if (txt.startsWith('rename list')) {
+					btn.style.display = 'none';
 				}
 			});
-			// Remove trailing <hr> divider left above the removed bulk actions
-			const lastEl = menu.lastElementChild;
-			if (lastEl && lastEl.tagName === 'HR') {
-				lastEl.remove();
+			const removeColorBtn = menu.querySelector('button[onclick*="setListColor"][onclick*="null"]');
+			if (removeColorBtn && removeColorBtn.nextElementSibling && removeColorBtn.nextElementSibling.tagName === 'HR') {
+				removeColorBtn.nextElementSibling.style.display = 'none';
 			}
+			menu.querySelectorAll('div').forEach(d => {
+				const txt = (d.textContent || '').trim();
+				if (txt === 'Theme Colors:' || txt === 'Standard Colors:') {
+					d.style.display = 'none';
+				}
+			});
 		});
 	}
 
-	if (document.readyState === 'loading') {
-		document.addEventListener('DOMContentLoaded', lockDecisionLogLists);
-	} else {
+	function initDecisionLogLists() {
 		lockDecisionLogLists();
+		const canvas = document.querySelector('.canvas');
+		if (canvas && typeof MutationObserver === 'function') {
+			new MutationObserver(() => lockDecisionLogLists()).observe(canvas, { childList: true, subtree: true });
+		}
+	}
+
+	if (document.readyState === 'loading') {
+		document.addEventListener('DOMContentLoaded', initDecisionLogLists);
+	} else {
+		initDecisionLogLists();
 	}
 })();

@@ -483,9 +483,43 @@
 		actions.insertBefore(btn, actions.firstChild);
 	}
 
+	function pruneRiskListActionMenus() {
+		if (!isRiskRegisterBoard()) return;
+		document.querySelectorAll('.list-menu').forEach(menu => {
+			if (menu.dataset.riskPruned === '1') return;
+			menu.dataset.riskPruned = '1';
+
+			menu.querySelectorAll('.color-grid, button[onclick*="setListColor"], button[onclick*="archive_list"], button[onclick*="delete_list"]').forEach(el => {
+				el.style.display = 'none';
+			});
+			menu.querySelectorAll('input[id^="custom-color-"]').forEach(inp => {
+				if (inp.parentElement) inp.parentElement.style.display = 'none';
+			});
+
+			let removeColorBtn = menu.querySelector('button[onclick*="setListColor"][onclick*="null"]');
+			if (removeColorBtn && removeColorBtn.nextElementSibling && removeColorBtn.nextElementSibling.tagName === 'HR') {
+				removeColorBtn.nextElementSibling.style.display = 'none';
+			}
+
+			menu.querySelectorAll('div').forEach(d => {
+				const txt = (d.textContent || '').trim();
+				if (txt === 'Theme Colors:' || txt === 'Standard Colors:') {
+					d.style.display = 'none';
+				}
+			});
+		});
+	}
+
 	document.addEventListener('DOMContentLoaded', async () => {
 		if (!isRiskRegisterBoard()) return;
 		injectSampleRisksButton();
+		pruneRiskListActionMenus();
+
+		const canvas = document.querySelector('.canvas');
+		if (canvas && typeof MutationObserver === 'function') {
+			new MutationObserver(() => pruneRiskListActionMenus()).observe(canvas, { childList: true, subtree: true });
+		}
+
 		const data = await loadTemplateCatalog().catch(() => null);
 		if (data && data.status === 'ok' && data.should_auto_open) {
 			window.openRiskTemplatesWizard();

@@ -10,7 +10,9 @@
   "min_ob_version": "1.0.0",
   "scope": "board",
   "ui_extensions": {
-    "scripts": [],
+    "scripts": [
+      "/modules/swot_analysis/static/swotListActions.js"
+    ],
     "styles": [],
     "modals": [],
     "card_properties": [],
