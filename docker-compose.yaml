@@ -18,8 +18,8 @@ services:
       # Map your local files so data persists
       - /volume2/docker/Openboard:/app
       - /volume2/docker/Openboard/Boards:/app/Boards
-      - /volume2/docker/Openboard/credentials.json:/app/credentials.json
-      - /volume2/docker/Openboard/token.json:/app/token.json
+      - /volume2/docker/Openboard/google/credentials.json:/app/google/credentials.json
+      - /volume2/docker/Openboard/google/token.json:/app/google/token.json
     environment:
       - FLASK_ENV=development
       - PYTHONUNBUFFERED=1

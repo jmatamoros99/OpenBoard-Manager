@@ -9,6 +9,9 @@ from google.auth.exceptions import RefreshError
 
 SCOPES = ['https://www.googleapis.com/auth/calendar.events']
 BASE_DIR = "Boards"
+GOOGLE_DIR = "google"
+TOKEN_FILE = os.path.join(GOOGLE_DIR, "token.json")
+CREDENTIALS_FILE = os.path.join(GOOGLE_DIR, "credentials.json")
 
 class CalendarAuthRequired(Exception):
     """Exception raised when Google Calendar needs user re-authentication via frontend."""
@@ -16,8 +19,8 @@ class CalendarAuthRequired(Exception):
 
 def get_calendar_service():
     creds = None
-    if os.path.exists('token.json'):
-        creds = Credentials.from_authorized_user_file('token.json', SCOPES)
+    if os.path.exists(TOKEN_FILE):
+        creds = Credentials.from_authorized_user_file(TOKEN_FILE, SCOPES)
     if not creds or not creds.valid:
         if creds and creds.expired and creds.refresh_token:
             try:
@@ -25,17 +28,18 @@ def get_calendar_service():
             except RefreshError:
                 # The refresh token itself has expired or been revoked. 
                 # Wipe the dead token file so we don't repeatedly fail on it.
-                if os.path.exists('token.json'):
-                    os.remove('token.json')
+                if os.path.exists(TOKEN_FILE):
+                    os.remove(TOKEN_FILE)
                 raise CalendarAuthRequired("Google session expired. Re-authentication required.")
         else:
             # Note: run_local_server works if running the application locally on your desktop.
             # If the app runs inside a decoupled environment/fetch pool, this will stall, 
             # so we raise the exception to allow app.py to handle the flow smoothly.
             try:
-                flow = InstalledAppFlow.from_client_secrets_file('credentials.json', SCOPES)
+                flow = InstalledAppFlow.from_client_secrets_file(CREDENTIALS_FILE, SCOPES)
                 creds = flow.run_local_server(port=0)
-                with open('token.json', 'w') as token:
+                os.makedirs(GOOGLE_DIR, exist_ok=True)
+                with open(TOKEN_FILE, 'w') as token:
                     token.write(creds.to_json())
             except Exception:
                 raise CalendarAuthRequired("Authentication setup failed. Credentials renewal required.")

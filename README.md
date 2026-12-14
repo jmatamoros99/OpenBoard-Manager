@@ -207,8 +207,8 @@ You can build and run a self-contained container:
      --name openboard \
      -p 5030:5030 \
      -v $(pwd)/Boards:/app/Boards \
-     -v $(pwd)/credentials.json:/app/credentials.json \
-     -v $(pwd)/token.json:/app/token.json \
+     -v $(pwd)/google/credentials.json:/app/google/credentials.json \
+     -v $(pwd)/google/token.json:/app/google/token.json \
      openboard:latest
    ```
 
@@ -252,8 +252,8 @@ OpenBoard includes a ready-to-use `docker-compose.yaml` configuration.
 To sync card due dates and meetings to Google Calendar:
 1. Create a Google Cloud project and enable the **Google Calendar API**.
 2. Configure the OAuth consent screen and create **OAuth 2.0 Client IDs** (Desktop application).
-3. Download the JSON credential file and save it in the root folder as `credentials.json`.
-4. Run the application; on your first sync, authenticate via the generated browser URL to produce `token.json`.
+3. Download the JSON credential file and save it in the `google/` folder as `google/credentials.json`.
+4. Run the application; on your first sync, authenticate via the generated browser URL to produce `google/token.json`.
 
 ---
 
