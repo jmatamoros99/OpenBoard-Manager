@@ -1,4 +1,6 @@
 __pycache__/
+.agents/
+.dockerignore
 Backup/
 Boards/*
 !Boards/global_tags.json
