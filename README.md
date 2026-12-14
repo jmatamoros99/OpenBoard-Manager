@@ -424,11 +424,11 @@ Click **📥 Restore** in the dashboard header to browse and restore board archi
 
 ## ⚖️ Legal & Compliance
 
-- **[Suite compliance disclosure](https://papayasfamily.com/compliance)**
-- **[Terms of Service](https://papayasfamily.com/OpenBoard_terms)**: 100% user content ownership guarantee. Zero royalties or license restrictions on your exported media.
-- **[Privacy Policy](https://papayasfamily.com/OpenBoard_privacy)**: Zero personal data collection, zero cloud storage upload, zero tracking pixels, and no data brokerage.
-- **[Cookie Policy](https://papayasfamily.com/OpenBoard_cookies)**: Strictly performance cookies reserved for site speed and stability diagnostics. No marketing cookies.
-- **[Contributing Guidelines](CONTRIBUTING.md)**: OpenVideo Studio is strictly closed to external code contributions and pull requests.
+- **[Suite compliance disclosure](https://www.papayasfamily.com/compliance)**
+- **[Terms of Service](https://www.papayasfamily.com/OpenBoard_terms)**: 100% user content ownership guarantee. Zero royalties or license restrictions on your exported media.
+- **[Privacy Policy](https://www.papayasfamily.com/OpenBoard_privacy)**: Zero personal data collection, zero cloud storage upload, zero tracking pixels, and no data brokerage.
+- **[Cookie Policy](https://www.papayasfamily.com/OpenBoard_cookies)**: Strictly performance cookies reserved for site speed and stability diagnostics. No marketing cookies.
+- **[Contributing Guidelines](CONTRIBUTING.md)**: OpenBoard Manager is strictly closed to external code contributions and pull requests.
 
 ---
 
