@@ -177,8 +177,8 @@ Modules located under `/modules/<module_id>/` operate as self-contained extensio
 
 1. **Clone the repository**:
    ```bash
-   git clone https://github.com/jmatamoros99/OpenBoard.git
-   cd OpenBoard
+   git clone https://github.com/jmatamoros99/OpenBoard-Manager.git
+   cd OpenBoard-Manager
    ```
 
 2. **Create and activate a virtual environment**:
@@ -205,7 +205,6 @@ Modules located under `/modules/<module_id>/` operate as self-contained extensio
    ```bash
    python app.py
    ```
-   *(On Windows, you can also run `_BackupAndLaunchAppServer.cmd` to create a timestamped backup of the `Boards/` folder before launching.)*
 
 5. **Access the application**:
    Open your browser and navigate to:
@@ -221,18 +220,18 @@ You can build and run a self-contained container:
 
 1. **Build the Docker image**:
    ```bash
-   docker build -t openboard:latest .
+   docker build -t openboardmanager:latest .
    ```
 
 2. **Run the container with volume persistence**:
    ```bash
    docker run -d \
-     --name openboard \
+     --name openboardmanager \
      -p 5030:5030 \
      -v $(pwd)/Boards:/app/Boards \
      -v $(pwd)/google/credentials.json:/app/google/credentials.json \
      -v $(pwd)/google/token.json:/app/google/token.json \
-     openboard:latest
+     openboardmanager:latest
    ```
 
 If port 5030 is already in use in your system you can assign a free one.
@@ -244,7 +243,7 @@ If port 5030 is already in use in your system you can assign a free one.
 OpenBoard includes a ready-to-use `docker-compose.yaml` configuration.
 
 1. **Verify your `docker-compose.yaml` volume mounts**:
-   Ensure the host path matches your local environment or NAS storage mount (e.g., `/volume2/docker/Openboard` or relative path `./Boards`).
+   Ensure the host path matches your local environment or NAS storage mount (e.g., `/volume2/docker/openboardmanager` or relative path `./Boards`).
 
 2. **Start the service**:
    ```bash
