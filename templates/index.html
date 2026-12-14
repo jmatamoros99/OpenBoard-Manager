@@ -83,7 +83,9 @@
 
 		/* When palette or custom picture background is active, display board name & ID on a crisp white container */
 		.board-link.has-custom-bg .board-info-pill {
-			background: #ffffff;
+			background: rgba(255, 255, 255, 0.50);
+			backdrop-filter: blur(4px);
+			-webkit-backdrop-filter: blur(4px);
 			padding: 10px 14px;
 			border-radius: 6px;
 			box-shadow: 0 3px 10px rgba(0, 0, 0, 0.16);
