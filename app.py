@@ -221,7 +221,7 @@ class BoardManager:
         
         for d in os.listdir(BASE_DIR):
             path = os.path.join(BASE_DIR, d)
-            if os.path.isdir(path) and d not in exclude:
+            if os.path.isdir(path) and not d.startswith('.') and d not in exclude:
                 # Load metadata so the dashboard can render palette colors and background images
                 meta_path = os.path.join(path, ".board_metadata.md")
                 if not os.path.exists(meta_path):
@@ -810,7 +810,7 @@ def update_card():
             return jsonify({
                 "status": "auth_required", 
                 "message": "Google Calendar authentication required.",
-                "url": "/api/sync-calendar"
+                "url": "/api/google/oauth/start"
             }), 401
         
     if request.is_json or request.headers.get('Accept') == 'application/json':
@@ -957,7 +957,7 @@ def create_card():
             return jsonify({
                 "status": "auth_required", 
                 "message": "Google Calendar authentication required.",
-                "url": "/api/sync-calendar"
+                "url": "/api/google/oauth/start"
             }), 401
         
     if request.is_json or request.headers.get('Accept') == 'application/json':
@@ -1158,7 +1158,7 @@ def delete_card():
                 return jsonify({
                     "status": "auth_required", 
                     "message": "Google Calendar authentication required.",
-                    "url": "/api/sync-calendar"
+                    "url": "/api/google/oauth/start"
                 }), 401
 
             # 3. Delete the local markdown file from disk
@@ -1246,7 +1246,7 @@ def archive_card():
             return jsonify({
                 "status": "auth_required", 
                 "message": "Google Calendar authentication required.",
-                "url": "/api/sync-calendar"
+                "url": "/api/google/oauth/start"
             }), 401
         except Exception as e:
             # Log any structural file parsing errors but proceed with the archive
@@ -1346,14 +1346,141 @@ def serve_asset(board_dir, filename):
 # -----------------------------
 # ---- START Calendar Sync ----
 # -----------------------------
-@app.route('/api/sync-calendar')
+_GCAL_OAUTH_STATES = {}
+
+
+def _gcal_callback_url():
+    base = request.host_url.rstrip('/')
+    return f"{base}/api/google/oauth/callback"
+
+
+@app.route('/api/google/status', methods=['GET'])
+def api_google_status():
+    info = gcal_sync.get_credentials_info()
+    info["callback_url"] = _gcal_callback_url()
+    return jsonify(status="ok", **info)
+
+
+@app.route('/api/google/credentials', methods=['POST'])
+def api_google_save_credentials():
+    data = request.get_json(silent=True) or {}
+    raw_json = data.get("credentials_json")
+    if not raw_json and "file" in request.files:
+        raw_json = request.files["file"].read().decode("utf-8", errors="replace")
+    if not raw_json:
+        return jsonify(status="error", message="No credentials JSON provided."), 400
+    try:
+        client_type = gcal_sync.save_credentials_json(str(raw_json))
+        return jsonify(status="ok", client_type=client_type, callback_url=_gcal_callback_url())
+    except ValueError as e:
+        return jsonify(status="error", message=str(e)), 400
+    except Exception as e:
+        return jsonify(status="error", message=f"Failed to save credentials: {e}"), 500
+
+
+@app.route('/api/google/oauth/start', methods=['GET'])
+def api_google_oauth_start():
+    if request.scheme == 'http':
+        os.environ['OAUTHLIB_INSECURE_TRANSPORT'] = '1'
+    redirect_uri = _gcal_callback_url()
+    try:
+        flow = gcal_sync.build_web_oauth_flow(redirect_uri=redirect_uri)
+        auth_url, state = flow.authorization_url(
+            access_type='offline',
+            include_granted_scopes='true',
+            prompt='consent'
+        )
+        # Prune expired states (>10 min) and store state + PKCE code_verifier if present
+        now_ts = time.time()
+        for k in [k for k, v in _GCAL_OAUTH_STATES.items() if now_ts - v.get("ts", 0) > 600]:
+            _GCAL_OAUTH_STATES.pop(k, None)
+        _GCAL_OAUTH_STATES[state] = {
+            "ts": now_ts,
+            "redirect_uri": redirect_uri,
+            "code_verifier": getattr(flow, "code_verifier", None),
+        }
+        return redirect(auth_url)
+    except gcal_sync.CalendarAuthRequired as e:
+        return (
+            f"<html><body style='font-family:system-ui,sans-serif;padding:32px;max-width:560px;margin:auto;'>"
+            f"<h2 style='color:#dc2626;'>Google Credentials Required</h2>"
+            f"<p>{str(e)}</p>"
+            f"<p>Return to the <a href='/'>OpenBoard Dashboard</a> and open <strong>📅 Google Calendar</strong> to upload your <code>credentials.json</code>.</p>"
+            f"</body></html>"
+        ), 400
+
+
+@app.route('/api/google/oauth/callback', methods=['GET'])
+def api_google_oauth_callback():
+    if request.scheme == 'http':
+        os.environ['OAUTHLIB_INSECURE_TRANSPORT'] = '1'
+    state = request.args.get('state', '')
+    err = request.args.get('error', '')
+    if err:
+        import html as _html
+        return (
+            f"<html><body style='font-family:system-ui,sans-serif;padding:32px;max-width:560px;margin:auto;'>"
+            f"<h2 style='color:#dc2626;'>Google Authorization Cancelled</h2>"
+            f"<p>Google returned: <code>{_html.escape(str(err))}</code></p>"
+            f"<button onclick='window.close()' style='padding:8px 14px;cursor:pointer;'>Close Window</button>"
+            f"</body></html>"
+        ), 400
+
+    saved = _GCAL_OAUTH_STATES.pop(state, None)
+    if not saved:
+        return (
+            "<html><body style='font-family:system-ui,sans-serif;padding:32px;max-width:560px;margin:auto;'>"
+            "<h2 style='color:#dc2626;'>Invalid or Expired OAuth State</h2>"
+            "<p>Please close this window and start the Google Calendar connection again.</p>"
+            "</body></html>"
+        ), 400
+
+    try:
+        flow = gcal_sync.build_web_oauth_flow(
+            redirect_uri=saved["redirect_uri"],
+            state=state,
+            code_verifier=saved.get("code_verifier"),
+        )
+        flow.fetch_token(authorization_response=request.url)
+        gcal_sync.save_token_credentials(flow.credentials)
+        return (
+            "<html><body style='font-family:system-ui,sans-serif;padding:32px;max-width:560px;margin:auto;text-align:center;'>"
+            "<h2 style='color:#16a34a;'>✅ Google Calendar Connected!</h2>"
+            "<p>Your OAuth token has been saved to <code>google/token.json</code>.</p>"
+            "<p style='color:#64748b;font-size:0.9em;'>You can close this tab and return to OpenBoard.</p>"
+            "<script>try{if(window.opener){window.opener.postMessage({type:'gcal-connected'}, window.location.origin);}setTimeout(()=>window.close(), 1200);}catch(e){}</script>"
+            "<a href='/' style='display:inline-block;margin-top:12px;padding:8px 16px;background:#0284c7;color:#fff;text-decoration:none;border-radius:6px;font-weight:600;'>Return to OpenBoard</a>"
+            "</body></html>"
+        )
+    except Exception as e:
+        import html as _html
+        return (
+            f"<html><body style='font-family:system-ui,sans-serif;padding:32px;max-width:560px;margin:auto;'>"
+            f"<h2 style='color:#dc2626;'>OAuth Token Exchange Failed</h2>"
+            f"<p>{_html.escape(str(e))}</p>"
+            f"<p style='color:#64748b;font-size:0.9em;'>Ensure your OAuth client has <code>{_html.escape(saved['redirect_uri'])}</code> configured as an Authorized Redirect URI (or use a Desktop App client on localhost).</p>"
+            f"</body></html>"
+        ), 400
+
+
+@app.route('/api/google/disconnect', methods=['POST'])
+def api_google_disconnect():
+    gcal_sync.disconnect_google_account()
+    return jsonify(status="ok")
+
+
+@app.route('/api/sync-calendar', methods=['GET', 'POST'])
 def trigger_sync():
-    import gcal_sync
-    gcal_sync.sync_deadlines()
-    return jsonify(status="Sync Complete")
+    try:
+        gcal_sync.sync_deadlines()
+        return jsonify(status="ok", message="Google Calendar sync complete.")
+    except gcal_sync.CalendarAuthRequired as e:
+        return jsonify(status="auth_required", message=str(e), url="/api/google/oauth/start"), 401
 
 # Trigger sync to Google Calendar upon deadline add/edit
 def auto_sync_event(post, filename, board_dir, list_dir):
+    if not gcal_sync.is_sync_enabled():
+        return
     try:
         # Dynamically get the current host (e.g., http://192.168.0.228:5020)
         base_url = request.host_url.rstrip('/') 
@@ -1370,8 +1497,8 @@ def auto_sync_event(post, filename, board_dir, list_dir):
 
 # Helper to delete event when the card is deleted
 def auto_delete_event(post, filename):
-    # Only make a network call to Google if the card actually has a deadline
-    if not post.metadata.get('deadline'):
+    # Only make a network call to Google if sync is configured & connected and the card has a deadline
+    if not gcal_sync.is_sync_enabled() or not post.metadata.get('deadline'):
         return
 
     try:
@@ -1756,7 +1883,7 @@ def list_bulk_action():
                         return jsonify({
                             "status": "auth_required", 
                             "message": "Google Calendar authentication required.",
-                            "url": "/api/sync-calendar"
+                            "url": "/api/google/oauth/start"
                         }), 401
                     except Exception as e:
                         print(f"Calendar sync failed for card {f}: {e}")
@@ -1775,7 +1902,7 @@ def list_bulk_action():
                         return jsonify({
                             "status": "auth_required", 
                             "message": "Google Calendar authentication required.",
-                            "url": "/api/sync-calendar"
+                            "url": "/api/google/oauth/start"
                         }), 401
                     except Exception as e:
                         print(f"Calendar sync failed for card {f}: {e}")
@@ -1804,7 +1931,7 @@ def list_bulk_action():
                         return jsonify({
                             "status": "auth_required", 
                             "message": "Google Calendar authentication required.",
-                            "url": "/api/sync-calendar"
+                            "url": "/api/google/oauth/start"
                         }), 401
                     except Exception as e:
                         print(f"Calendar sync or metadata edit failed for card {f}: {e}")
@@ -1832,7 +1959,7 @@ def list_bulk_action():
                         return jsonify({
                             "status": "auth_required", 
                             "message": "Google Calendar authentication required.",
-                            "url": "/api/sync-calendar"
+                            "url": "/api/google/oauth/start"
                         }), 401
                     except Exception as e:
                         print(f"Calendar sync or metadata edit failed for card {f}: {e}")

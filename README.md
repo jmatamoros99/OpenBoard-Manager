@@ -39,16 +39,18 @@ OpenBoard is a lightweight, privacy-focused, visual project management and task 
   - Due dates, deadlines, and time tracking.
   - Card dependencies and blocking relationships.
   - File attachments, inline images, and external reference links.
-- **Templates Engine**:
+- **Templates & Quick Actions**:
   - **Board Templates**: Out-of-the-box setups for Kanban, Scrum, Waterfall, and custom user templates.
-  - **Card Templates**: Pre-configured cards for Meetings, Sprint Reviews, Risk Assessments, Vendor Assessments, and Lessons Learned.
+  - **Card Templates & Quick Menu**: Pre-configured card templates plus a card hover `⋯` quick menu to **Duplicate** (preserving or stripping dependencies), **Archive**, **Delete**, or **Copy card link**.
+- **Board Export**: Export any standard or 2D board to **PNG** (configurable PPI, 2D canvas or 1×N vertical layout), **PDF**, or **DOCX** (preserving rich formatting, hyperlinks, embedded images, pills, and dependencies).
 - **Modular Plugin Suite (`/modules/`)**:
-  - **Roadmap & Sprint Planning** (`roadmap`): Interactive quarterly Gantt view, value streams, milestones, collaborative Planning Poker (Story Points & T-Shirt decks), and 9 prioritization frameworks (RICE, ICE, WSJF, MoSCoW, Kano, Impact–Effort Matrix, Value vs. Complexity, Weighted Scoring Model, Buy a Feature).
+  - **Roadmap & Sprint Planning** (`roadmap`): Interactive quarterly Gantt view (**Roadmap Planning**) with workstream/row drag & arrow-key movement, milestones, **Sprint Planning** (`🃏`) with collaborative Planning Poker (Story Points & T-Shirt decks), 9 prioritization frameworks (RICE, ICE, WSJF, MoSCoW, Kano, Impact–Effort Matrix, Value vs. Complexity, Weighted Scoring Model, Buy a Feature), and PNG/PDF/DOCX exports.
   - **Lean Canvas** (`lean_canvas`): Project-scoped 2D Lean Canvas stored inside `.lean_canvas`.
   - **Business Model Canvas** (`business_model_canvas`): Project-scoped 2D Business Model Canvas stored inside `.business_model_canvas`.
   - **SWOT Analysis** (`swot_analysis`): Project-scoped 2D SWOT Analysis stored inside `.swot_analysis`.
-  - **Risk Management** (`risk_management`): Quantitative risk register, configurable model weights, 5×5 matrix, Monte Carlo simulation, and mitigation tracking.
+  - **Risk Management** (`risk_management`): Quantitative risk register with a **Sample Risk Wizard** (Built-in Samples, Global & Project templates, plus *Convert into risk template*), configurable model weights, 5×5 matrix with completion %, Monte Carlo **Risk Report** (`P50 / P80 / P95`) with category filtering, immutable **Save / Load / Compare Snapshots** (Percentile Fan/Ribbon timeline & delta grid), and MD (+ PNG), PDF, DOCX, and PPTX exports.
   - **Retrospectives** (`retrospectives`): Multi-session Agile Retrospectives (*Start/Stop/Continue* & *Liked/Learned/Lacked/Longed For*) with voting, owner launch/lock, near-real-time sync, and parent-board action cards.
+  - **Decision Log** (`decision_log`): Structured decision tracking (*Proposed*, *Approved*, *Rejected*, *Implemented*, *Superseded*) with rich-text decision templates, auto-tagging, mandatory review deadlines, and locked list structure.
 - **Offline-First PWA**: Service Worker caching and IndexedDB synchronization (`offlineSync.js`) enable offline viewing and edits with automatic background queue sync when connectivity returns.
 - **Google Calendar Integration**: One-click bidirectional synchronization of card deadlines, meetings, and TO-DO items to your Google Calendar.
 - **Visual Styles, Palettes & Backgrounds**: Support for custom color palettes and board background images configurable at the board and list levels.
@@ -77,16 +79,17 @@ graph TD
     subgraph Plugins[Modular Plugins: /modules/]
         ModuleMgr --> RoadmapMod[Roadmap & Sprint Planning]
         ModuleMgr --> StrategyMods[Lean / BMC / SWOT Canvases]
-        ModuleMgr --> AgileMods[Risk Management & Retrospectives]
+        ModuleMgr --> AgileMods[Risk Management, Retrospectives & Decision Log]
     end
 
-    subgraph Storage[100% Flat-File Storage Tier: /Boards/]
+    subgraph Storage[100% Flat-File Storage Tier: /Boards/ & /google/]
+        GCal <--> GAuth[Google OAuth: google/credentials.json & token.json]
         FlaskApp <--> BoardMeta[Board Metadata: .board_metadata.md]
         FlaskApp <--> ListMeta[List Metadata: .list_metadata.md]
         FlaskApp <--> CardFiles[Cards: CardName-ID.md]
         FlaskApp <--> GlobalTags[Global Tags: global_tags.json]
         FlaskApp <--> BoardTags[Per-Board Tags: custom_tags.json]
-        RoadmapMod <--> ModData[Board Module Data: .roadmap/, .risk_management/, etc.]
+        RoadmapMod <--> ModData[Board Module Data: .roadmap/, .risk_management/, .decision_log/, etc.]
     end
 ```
 
@@ -103,24 +106,34 @@ OpenBoard/
 │   ├── module_manager.py       # Dynamic plugin scanner and blueprint loader
 │   ├── gcal_sync.py            # Google Calendar sync worker
 │   └── backup_manager.py       # Automated zip backups, GFS pruning, & safe restore
+├── google/                     # Google Calendar OAuth credentials (gitignored)
+│   ├── credentials.json        # OAuth 2.0 Client ID downloaded from Google Cloud
+│   └── token.json              # Generated OAuth refresh/access token
 ├── modules/                    # Modular plugins directory
 │   ├── modules.json            # Plugin registry and activation states
-│   ├── roadmap/                # Roadmap, Value Streams, Planning Poker & Prioritization
+│   ├── roadmap/                # Roadmap Planning, Value Streams, Sprint Planning & Prioritization
 │   ├── lean_canvas/            # Project-scoped 2D Lean Canvas
 │   ├── business_model_canvas/  # Project-scoped 2D Business Model Canvas
 │   ├── swot_analysis/          # Project-scoped 2D SWOT Analysis
-│   ├── risk_management/        # Quantitative Risk Register & Monte Carlo simulation
-│   └── retrospectives/         # Multi-session Agile Retrospectives
+│   ├── risk_management/        # Quantitative Risk Register, Matrix, Snapshots & Monte Carlo
+│   ├── retrospectives/         # Multi-session Agile Retrospectives
+│   └── decision_log/           # Structured Decision Log & review tracking
 ├── Boards/                     # Persistent storage root
 │   ├── global_tags.json        # Global built-in & custom tag definitions
+│   ├── .risk_management/       # Global shared risk templates across projects
+│   │   └── template.json
 │   ├── Templates/              # Board and card templates
 │   └── My-Project-Board-1a2b/  # Specific board directory
 │       ├── .board_metadata.md  # Board visual styles, title, and list ordering
 │       ├── global_tags.json    # Synced snapshot of global tags for this board
 │       ├── custom_tags.json    # Per-board tag overrides, hidden flags & custom tags
-│       ├── .roadmap/           # Encapsulated board plugin data (also .lean_canvas/, etc.)
+│       ├── .roadmap/           # Encapsulated board plugin data (also .lean_canvas/, .decision_log/, etc.)
 │       │   ├── workstreams.json
 │       │   └── milestones.json
+│       ├── .risk_management/   # Risk Register data, config, templates & snapshots
+│       │   ├── risk_config.json
+│       │   ├── template.json   # Project-scoped custom risk templates
+│       │   └── .snapshots/     # Immutable Risk Report JSON snapshots
 │       └── Backlog-3c4d/       # List directory
 │           ├── .list_metadata.md # List color, ID, and card ordering
 │           ├── Task-Alpha-5e6f.md # Individual card (YAML frontmatter + body)
@@ -154,7 +167,7 @@ Modules located under `/modules/<module_id>/` operate as self-contained extensio
 
 1. **Clone the repository**:
    ```bash
-   git clone https://github.com/your-username/OpenBoard.git
+   git clone https://github.com/jmatamoros99/OpenBoard.git
    cd OpenBoard
    ```
 
@@ -233,27 +246,44 @@ OpenBoard includes a ready-to-use `docker-compose.yaml` configuration.
    docker compose logs -f web
    ```
 
-4. **File Permissions**:
-   If running on a Linux host or NAS (such as Synology), ensure your user owns the persistent `Boards` directory:
+4. **File Permissions (`UID` & `GID`)**:
+   If running on a Linux host or NAS (such as Synology), ensure your host user owns the persistent `Boards` and `google` directories. In the example below (and in `PUID=1000` / `PGID=10` inside `docker-compose.yaml`), **`1000` is the User ID (`UID`) and `10` is the Group ID (`GID`) — both are specific to your system** and should be replaced with your own values:
    ```bash
-    sudo chown -R 1000:10 ./Boards
-    chmod -R 775 ./Boards
+   # 1. Obtain your system's UID and GID
+   id        # Shows uid=<UID>(user) gid=<GID>(group) ...
+   id -u     # Prints only your numeric UID
+   id -g     # Prints only your numeric GID
+
+   # 2. Apply ownership using your <UID>:<GID> (example: 1000:10)
+   sudo chown -R <UID>:<GID> ./Boards ./google
+   chmod -R 775 ./Boards ./google
    ```
-	Replace 1000:10 by the appropriate UID:GID in your system. In a Linux based system you can usually obtain these values using:
-   ```bash
-      id
-      id -u
-      id -g
-   ```
+   Update `PUID` and `PGID` in `docker-compose.yaml` to match the `id -u` and `id -g` values you obtained.
    
 ---
 ### Google Calendar Sync Setup (Optional)
+**REQUIREMENT:** A Google Cloud project and a Client ID are required to enable Google Calendar integration. For that, you need a personal Google email, or a corporate email with access to Google Workspace (if you use gMail at work, you are likely to have an active Google Workspace acount, but you may not be granted access to the Google Cloud Console).
 
-To sync card due dates and meetings to Google Calendar:
-1. Create a Google Cloud project and enable the **Google Calendar API**.
-2. Configure the OAuth consent screen and create **OAuth 2.0 Client IDs** (Desktop application).
-3. Download the JSON credential file and save it in the `google/` folder as `google/credentials.json`.
-4. Run the application; on your first sync, authenticate via the generated browser URL to produce `google/token.json`.
+**IMPORTANT:** This process has no cost from Google associated to you or your company.
+
+To sync card deadlines and meetings to Google Calendar, you need two files inside the `google/` folder (`google/credentials.json` and `google/token.json`).
+
+#### Part A: Generate `google/credentials.json`
+1. Open the [Google Cloud Console](https://console.cloud.google.com/), login with your gmail acount and create or select a project.
+2. Go to **APIs & Services → Library**, search for **Google Calendar API**, and click **Enable**.
+3. Go to **APIs & Services → OAuth consent screen**:
+   - Choose **External** if you use a personal account, or choose **Internal** if your company uses Google Workspace and your company's directory is integrated with Google. Fill in the required app name (as _OpenBoard_ or any name you wish) and contact email.
+   - While the app status is **Testing**, you need to configure which users can connect to this app. Add your Google account email under **Test users**. If you plan to share the application with more users/colleagues, add their email addresses as well up to a maximum of 100 emails. **IMPORTANT:** In **Testing** mode, Google's authentication screen will warn you that the application is not verified and includes a link to the developer's contact (the email you will provide during the setup), but you can safely ignore this warning and proceed with the authentication.
+4. Go to **APIs & Services → Credentials → + Create Credentials → OAuth client ID**:
+   - **Local (`localhost`)**: Choose **Desktop app**.
+   - **Docker / NAS (non-localhost IP or domain)**: Choose **Web application** and add your OpenBoard callback URL under **Authorized redirect URIs** (e.g., `http://192.168.1.50:5030/api/google/oauth/callback` — shown inside OpenBoard's **📅 Google Calendar** dialog).
+   - Click **Create**, then **Download JSON**.
+
+#### Part B: Connect & Generate `google/token.json` (Works Locally & in Docker)
+1. Open the OpenBoard Dashboard and click **📅 Google Calendar** in the top bar.
+2. Upload or paste your downloaded `credentials.json` (OpenBoard saves it to `google/credentials.json`).
+3. Click **🔗 Connect Google Calendar** to open Google's sign-in and consent screen in a browser popup.
+4. After authorizing, OpenBoard's Flask callback (`/api/google/oauth/callback`) automatically exchanges the authorization code and writes `google/token.json` inside your mounted `google/` folder.
 
 ---
 
@@ -337,10 +367,11 @@ OpenBoard separates **Global Tags** (shared across all boards) from **Board Tags
 ### Modules & Extensions
 
 Click **🧩 Modules** on the Dashboard to enable or disable any plugin in `modules/modules.json`. Active modules appear in the board header and menu:
-- **🗺️ Roadmap & Sprint Planning**: View tasks on a quarterly Gantt timeline grouped by **Value Streams** (workstreams) and **Milestones**, or launch **🃏 Effort Estimation** for collaborative **Planning Poker** and **9 prioritization frameworks** (RICE, ICE, WSJF, MoSCoW, Kano, Impact–Effort Matrix, Value vs. Complexity, Weighted Scoring Model, and Buy a Feature).
+- **🗺️ Roadmap Planning & 🃏 Sprint Planning**: View tasks on a quarterly Gantt timeline grouped by **Value Streams** (workstreams) and **Milestones** with drag and arrow-key movement across rows/workstreams, or launch **Sprint Planning** (`🃏`) for collaborative **Planning Poker** and **9 prioritization frameworks** (RICE, ICE, WSJF, MoSCoW, Kano, Impact–Effort Matrix, Value vs. Complexity, Weighted Scoring Model, and Buy a Feature).
 - **⚡ Lean Canvas**, **🏛️ Business Model Canvas**, & **🎯 SWOT Analysis**: Interactive 2D strategy canvases scoped to each project board.
-- **🛡️ Risk Management**: Maintain a quantitative project risk register with configurable model weights, a 5×5 probability/impact matrix, Monte Carlo simulation, and mitigation tracking.
+- **🛡️ Risk Management**: Maintain a quantitative project risk register with the **Sample Risk Register Wizard** (Built-in Samples, Global & Project templates, plus *Convert into risk template*), configurable model weights, a 5×5 probability/impact matrix, Monte Carlo **Risk Report** (`P50 / P80 / P95`) with category filtering, immutable **Save / Load / Compare Snapshots**, and MD/PDF/DOCX/PPTX exports.
 - **🔄 Retrospectives**: Run multi-session Agile Retrospectives (*Start/Stop/Continue* and *Liked/Learned/Lacked/Longed For*) with voting, owner launch/lock controls, near-real-time sync, and parent-board action card creation.
+- **📜 Decision Log**: Track architectural and product decisions across *Proposed*, *Approved*, *Rejected*, *Implemented*, and *Superseded* stages with rich-text templates, auto-tagging, and mandatory review deadlines.
 
 ---
 
