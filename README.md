@@ -1,6 +1,16 @@
-# OpenBoard
+# OpenBoard Manager
 
-OpenBoard is a lightweight, privacy-focused, visual project management and task tracking application inspired by Kanban and Trello. Built with a **100% Flat-File architecture (Zero Database)**, OpenBoard stores all boards, lists, and cards as human-readable Markdown files with YAML frontmatter, making your project data fully transparent, portable, and Git-friendly.
+> **Lightweight, privacy-focused, agile project management**  
+> A privacy-first, browser-native project management and task tracking application inspired by Kanban and Trello. Built with a **100% Flat-File architecture (Zero Database)**, OpenBoard stores all boards, lists, and cards as human-readable Markdown files with YAML frontmatter, making your project data fully transparent, portable, and Git-friendly.
+
+[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
+[![Docker](https://img.shields.io/badge/docker-compose%20ready-blue.svg)](docker-compose.yml)
+[![Zero Telemetry](https://img.shields.io/badge/telemetry-zero%20cloud%20data-success.svg)](https://opensuite.papayasfamily.com/compliance)
+
+---
+
+> Check the [project page](https://www.papayasfamily.com/OpenBoard) to know more about this application and the OpenSuite Tools project.  
 
 ---
 
