@@ -348,7 +348,7 @@
 	];
 
 	function renderFanRibbonSvg(title, snaps, metricKey, unit, color, cat) {
-		const pctOrder = ['p50', 'p80', 'p90'].filter(p => selectedPercentiles.has(p));
+		const pctOrder = ['p50', 'p80', 'p95'].filter(p => selectedPercentiles.has(p));
 		if (pctOrder.length === 0) pctOrder.push('p50');
 
 		const pts = snaps.map((s, idx) => {
@@ -359,7 +359,7 @@
 				ms: parseDateMs(s.effective_date),
 				p50: Number(st.p50 || 0),
 				p80: Number(st.p80 || 0),
-				p90: Number(st.p90 ?? st.p95 ?? 0)
+				p95: Number(st.p95 ?? st.p90 ?? 0)
 			};
 		});
 
@@ -482,7 +482,7 @@
 			const x = xForMs(p.ms, idx);
 			const y = yForVal(p[baseK]);
 			const fmtVal = v => unit === 'd' ? `${v}d` : (unit === '%' ? `${v}%` : `${unit}${Math.round(v).toLocaleString()}`);
-			const tip = `${p.snap.effective_date}${p.snap.date_overridden ? ' (Adjusted Date)' : ''}\n${p.snap.description}\nP50: ${fmtVal(p.p50)} | P80: ${fmtVal(p.p80)} | P90: ${fmtVal(p.p90)}`;
+			const tip = `${p.snap.effective_date}${p.snap.date_overridden ? ' (Adjusted Date)' : ''}\n${p.snap.description}\nP50: ${fmtVal(p.p50)} | P80: ${fmtVal(p.p80)} | P95: ${fmtVal(p.p95)}`;
 			const adjMark = p.snap.date_overridden ? '*' : '';
 			return `<g>
 				<line x1="${x.toFixed(1)}" y1="${pad.top}" x2="${x.toFixed(1)}" y2="${H - pad.bottom}" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="2 2"/>
@@ -712,12 +712,12 @@
 			text: `${improvedCount} risk(s) reduced exposure, ${worsenedCount} increased, and ${newCount} newly appeared across the selected window. ${mitAdvanced} risk(s) advanced in mitigation completion.`
 		});
 
-		const spreadT1 = Number(first.time_stats?.p90 ?? first.time_stats?.p95 ?? 0) - Number(first.time_stats?.p50 || 0);
-		const spreadT2 = Number(last.time_stats?.p90 ?? last.time_stats?.p95 ?? 0) - Number(last.time_stats?.p50 || 0);
+		const spreadT1 = Number(first.time_stats?.p95 ?? first.time_stats?.p90 ?? 0) - Number(first.time_stats?.p50 || 0);
+		const spreadT2 = Number(last.time_stats?.p95 ?? last.time_stats?.p90 ?? 0) - Number(last.time_stats?.p50 || 0);
 		const dSpread = spreadT2 - spreadT1;
 		const spreadDir = dSpread < -0.5 ? 'narrowed' : (dSpread > 0.5 ? 'widened' : 'remained stable');
 		insights.push({
-			title: 'Uncertainty Band (P50 → P90 Spread)',
+			title: 'Uncertainty Band (P50 → P95 Spread)',
 			text: `Schedule tail uncertainty ${spreadDir} from ${Math.round(spreadT1 * 10) / 10}d to ${Math.round(spreadT2 * 10) / 10}d (${fmtSigned(dSpread, 'd')}).`
 		});
 
@@ -733,7 +733,7 @@
 
 	function buildComparisonGuideItems() {
 		return [
-			{ title: 'Percentile Fan / Ribbon Chart', text: 'The lowest selected percentile (P50 by default) is drawn as a solid line; enabling P80 and/or P90 adds shaded uncertainty bands. Narrowing bands indicate reduced schedule/cost uncertainty.' },
+			{ title: 'Percentile Fan / Ribbon Chart', text: 'The lowest selected percentile (P50 by default) is drawn as a solid line; enabling P80 and/or P95 adds shaded uncertainty bands. Narrowing bands indicate reduced schedule/cost uncertainty.' },
 			{ title: 'Roadmap Milestones (◆1, ◆2, …)', text: 'Numbered colored diamonds mark active Roadmap milestone target dates falling within the snapshot timeline, with full names and dates in the legend strip below each chart.' },
 			{ title: 'Evolution Grid Ordering (Oldest → Latest)', text: 'Each risk stacks its snapshots chronologically with the newest snapshot at the bottom. A dash (—) indicates the risk was not yet documented in that earlier snapshot.' },
 			{ title: 'Green / Red Delta Highlighting', text: 'Cells compare each snapshot against the previous logged snapshot for that risk: Green marks improvements (lower score, probability, delay, cost, or higher mitigation progress) and Red marks regressions.' },
@@ -762,7 +762,7 @@
 			</button>`;
 		}).join('');
 
-		const pctControls = ['p50', 'p80', 'p90'].map(p => {
+		const pctControls = ['p50', 'p80', 'p95'].map(p => {
 			const checked = selectedPercentiles.has(p) ? 'checked' : '';
 			return `<label style="display:inline-flex; align-items:center; gap:4px; font-size:0.82em; font-weight:600; cursor:pointer;">
 				<input type="checkbox" ${checked} onchange="toggleComparePercentile('${p}', this)"> ${p.toUpperCase()}

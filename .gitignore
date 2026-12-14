@@ -5,6 +5,8 @@ Boards/*
 build/
 Changelog/
 dist/
+google/*
+!google/.gitkeep
 modules/modules.json
 _createInstaller.cmd
 _google_instructions.txt
