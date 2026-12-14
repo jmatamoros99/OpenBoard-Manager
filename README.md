@@ -441,7 +441,8 @@ Click **📥 Restore** in the dashboard header to browse and restore board archi
 
 ---
 
-## License
+## 📄 License
 
-OpenBoard is open-source software provided under the [MIT License](LICENSE). Contributions, issues, and feature requests are welcome!
+### Source Code
+The source code for this project is licensed under the [GNU Affero General Public License v3.0 (AGPLv3)](LICENSE) - see the [LICENSE](LICENSE) file for details.
 
