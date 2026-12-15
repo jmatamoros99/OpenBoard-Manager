@@ -14,6 +14,10 @@
 
 ---
 
+![OpenBoard Manager OKanban Board](static/Boards01.png)
+
+---
+
 ## Table of Contents
 - [1. High-Level Features](#1-high-level-features)
 - [2. System Architecture](#2-system-architecture)
