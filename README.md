@@ -305,27 +305,33 @@ To sync card deadlines and meetings to Google Calendar, you need two files insid
 ### Board Management
 
 #### 1. Creating a New Board
+![Creating A New Board](static/BoardManager01.png)
+
 - From the Dashboard (`http://localhost:5030`), click **"Create Board"** or **"+"**.
 - Provide a board name.
 - Select a template (e.g., **Kanban** [To Do, Doing, Done], **Scrum**, **Waterfall**, or **Blank**).
 - OpenBoard creates a dedicated folder under `/Boards/<BoardName-ID>` with an initialized `.board_metadata.md`.
 
 #### 2. Board Styling & Palettes
-- Open a board and click the **Palette** icon in the header.
-- Choose from pre-configured color schemes or set custom background tones to visually separate projects.
+![Board Actions Menu](static/BoardManager02.png)
+- From the Dashboard (`http://localhost:5030`), identify your board card and click its action button.
+- Click on the **Color Palette** option.
+- Choose from pre-configured color schemes or set custom background tones and gradients to visually separate projects.
+![Color Palettes](static/BoardManager03.png)
 
 #### 3. Archiving and Deleting Boards
-- **Archive**: Move inactive boards out of view without permanent deletion.
-- **Delete**: Permanently removes the board directory and all contained lists, cards, and module files.
+![Board Deletion And Cold Storage](static/BoardManager02.png)
+- **Archive Board**: Move inactive boards out of view without permanent deletion.
+- **Delete Board**: Permanently removes the board directory and all contained lists, cards, and module files.
 
 ---
 
 ### List (Column) Management
-
 Lists represent stages or categories within a board (e.g., *Backlog*, *In Progress*, *Review*, *Done*).
 
 #### 1. Adding a List
-- Scroll to the far right of the board and click **"+ Add another list"**.
+![Adding A List](static/Boards04.png)
+- Scroll to the far right of the board and click **"+ Add List"**.
 - Enter the list title and press Enter.
 
 #### 2. Reordering Lists
@@ -333,6 +339,7 @@ Lists represent stages or categories within a board (e.g., *Backlog*, *In Progre
 - Drag horizontally to the desired position and release. The new list order is automatically saved to `.board_metadata.md`.
 
 #### 3. Customizing & Deleting Lists
+![List Ations Menu](static/Boards07.png)
 - Click the **three dots (...)** menu on a list header.
 - **Change Color**: Assign custom accent colors to highlight specific stages (e.g., yellow for *Review*, green for *Done*).
 - **Delete List**: Deletes the list and archives or removes all cards inside that list folder.
@@ -340,12 +347,12 @@ Lists represent stages or categories within a board (e.g., *Backlog*, *In Progre
 ---
 
 ### Card Management
-
 Cards represent individual tasks, issues, or agenda items.
 
 #### 1. Creating a Card
-- At the bottom of any list, click **"+ Add a card"**.
-- Enter the title and press Enter, or choose **"Create from Template"** to select a structured template (e.g., *Meeting Notes*, *Sprint Review*).
+![Card Editor](static/Cards01.png)
+- At the bottom of any list, click **"+ New Card"**.
+- Enter a title and click 💾 to save.
 
 #### 2. Moving Cards (Drag-and-Drop)
 - Click and drag a card to reorder it within the same list.
@@ -353,6 +360,7 @@ Cards represent individual tasks, issues, or agenda items.
 - Changes update the respective `.md` files and `.list_metadata.md` files instantly.
 
 #### 3. Editing Card Details
+![Card Editor](static/Cards01.png)
 Click any card to open the Card Details Modal:
 - **Title & Description**: Edit using the rich-text Markdown editor. Supports bold, lists, code blocks, and headers.
 - **Global Tags / Labels**: Assign color-coded tags. Manage tag names and colors via the tag manager.
@@ -364,12 +372,13 @@ Click any card to open the Card Details Modal:
 ---
 
 ### Tag Management (Global & Per-Board)
-
 OpenBoard separates **Global Tags** (shared across all boards) from **Board Tags** (scoped to a single project):
+![Global Tag Manager](static/BoardManager08.png)
 - **Global Tag Manager (`🏷️ Global Tags` on the Dashboard)**:
   - Manage categories and tags stored in `Boards/global_tags.json`.
   - Built-in categories and tags (`custom: false`) are protected from accidental editing or deletion.
   - Create new categories/tags or **Duplicate** an existing category to customize it (`custom: true`).
+![Global Tag Manager](static/Boards02.png)
 - **Board Tag Manager (`🏷️ Manage Tags` inside a Board)**:
   - Each board automatically syncs `Boards/<project>/global_tags.json` and stores board-specific customizations in `Boards/<project>/custom_tags.json`.
   - Add board-only custom categories/tags, reorder categories, or **Hide / Show** global categories and tags for that board without affecting other projects.
@@ -378,7 +387,7 @@ OpenBoard separates **Global Tags** (shared across all boards) from **Board Tags
 ---
 
 ### Modules & Extensions
-
+![Global Tag Manager](static/BoardManager07.png)
 Click **🧩 Modules** on the Dashboard to enable or disable any plugin in `modules/modules.json`. Active modules appear in the board header and menu:
 - **🗺️ Roadmap Planning & 🃏 Sprint Planning**: View tasks on a quarterly Gantt timeline grouped by **Value Streams** (workstreams) and **Milestones** with drag and arrow-key movement across rows/workstreams, or launch **Sprint Planning** (`🃏`) for collaborative **Planning Poker** and **9 prioritization frameworks** (RICE, ICE, WSJF, MoSCoW, Kano, Impact–Effort Matrix, Value vs. Complexity, Weighted Scoring Model, and Buy a Feature).
 - **⚡ Lean Canvas**, **🏛️ Business Model Canvas**, & **🎯 SWOT Analysis**: Interactive 2D strategy canvases scoped to each project board.
@@ -389,13 +398,11 @@ Click **🧩 Modules** on the Dashboard to enable or disable any plugin in `modu
 ---
 
 ## 5. Backup & Maintenance
-
 OpenBoard features an integrated, automated **Backup & Restore Subsystem** directly accessible from the dashboard navigation bar, alongside flat-file portability.
 
 ### Automated Backups & Scheduling
-
 OpenBoard manages board backups using atomic `.zip` archives stored in `/Backup/<board_dir>/`:
-
+![Backup Manager](static/BoardManager04.png)
 - **Dashboard UI (💾 Backup)**:
   - **Board Selection**: Back up all boards simultaneously or select individual boards.
   - **Scheduled Automation**: Set automated backup frequencies in hours or days (e.g. every 12 hours, every 1 day). Apply globally or customize at the board level.
@@ -404,7 +411,6 @@ OpenBoard manages board backups using atomic `.zip` archives stored in `/Backup/
   - **Scoped Archives**: Backups capture the complete board directory (lists, cards, markdown notes, attachments, and `.<module_id>` extensions) while strictly isolating board data from `/Boards/global_tags.json`.
 
 ### Data Retention Policy (GFS Pruning)
-
 To prevent unbounded disk usage while retaining historical versions, OpenBoard applies automated **Grandfather-Father-Son (GFS)** pruning after each backup:
 - **Daily Backups**: Retains the most recent backup for each of the last **28 days** (configurable).
 - **Monthly Backups**: Retains 1 monthly backup for each of the last **6 months** (configurable).
@@ -414,7 +420,7 @@ To prevent unbounded disk usage while retaining historical versions, OpenBoard a
 ---
 
 ### Safe Restoration & Rollbacks
-
+![Restoring From Backup](static/BoardManager05.png)
 Click **📥 Restore** in the dashboard header to browse and restore board archives:
 
 1. **Snapshot Browser**: Select any board to review its available archives with timestamps and file sizes.
@@ -427,9 +433,6 @@ Click **📥 Restore** in the dashboard header to browse and restore board archi
 ---
 
 ### Alternative Maintenance Methods
-
-- **Windows Batch Launcher**:
-  [`_BackupAndLaunchAppServer.cmd`](file:///_BackupAndLaunchAppServer.cmd) uses portable relative paths (`%~dp0`) to mirror boards into `/Backup/%DATE_PREFIX%/` prior to launching the server.
 - **Direct Filesystem / Git**:
   Because OpenBoard stores all data as human-readable Markdown and JSON, you can copy `/Boards` manually or track boards with Git. Configure [`.gitignore`](file:///.gitignore) to exclude caches while tracking your boards and `Boards/global_tags.json`.
 
