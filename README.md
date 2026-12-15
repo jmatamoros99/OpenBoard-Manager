@@ -307,8 +307,7 @@ To sync card deadlines and meetings to Google Calendar, you need two files insid
 #### 1. Creating a New Board
 ![Creating A New Board](static/BoardManager01.png)
 
-- From the Dashboard (`http://localhost:5030`), click **"Create Board"** or **"+"**.
-- Provide a board name.
+- From the Dashboard (`http://localhost:5030`), provide a board name, select the template, and click **"Create New Board"**.
 - Select a template (e.g., **Kanban** [To Do, Doing, Done], **Scrum**, **Waterfall**, or **Blank**).
 - OpenBoard creates a dedicated folder under `/Boards/<BoardName-ID>` with an initialized `.board_metadata.md`.
 
@@ -317,6 +316,7 @@ To sync card deadlines and meetings to Google Calendar, you need two files insid
 - From the Dashboard (`http://localhost:5030`), identify your board card and click its action button.
 - Click on the **Color Palette** option.
 - Choose from pre-configured color schemes or set custom background tones and gradients to visually separate projects.
+
 ![Color Palettes](static/BoardManager03.png)
 
 #### 3. Archiving and Deleting Boards
@@ -331,6 +331,7 @@ Lists represent stages or categories within a board (e.g., *Backlog*, *In Progre
 
 #### 1. Adding a List
 ![Adding A List](static/Boards04.png)
+
 - Scroll to the far right of the board and click **"+ Add List"**.
 - Enter the list title and press Enter.
 
@@ -340,6 +341,7 @@ Lists represent stages or categories within a board (e.g., *Backlog*, *In Progre
 
 #### 3. Customizing & Deleting Lists
 ![List Ations Menu](static/Boards07.png)
+
 - Click the **three dots (...)** menu on a list header.
 - **Change Color**: Assign custom accent colors to highlight specific stages (e.g., yellow for *Review*, green for *Done*).
 - **Delete List**: Deletes the list and archives or removes all cards inside that list folder.
@@ -351,6 +353,7 @@ Cards represent individual tasks, issues, or agenda items.
 
 #### 1. Creating a Card
 ![Card Editor](static/Cards01.png)
+
 - At the bottom of any list, click **"+ New Card"**.
 - Enter a title and click 💾 to save.
 
@@ -361,6 +364,7 @@ Cards represent individual tasks, issues, or agenda items.
 
 #### 3. Editing Card Details
 ![Card Editor](static/Cards01.png)
+
 Click any card to open the Card Details Modal:
 - **Title & Description**: Edit using the rich-text Markdown editor. Supports bold, lists, code blocks, and headers.
 - **Global Tags / Labels**: Assign color-coded tags. Manage tag names and colors via the tag manager.
