@@ -6,7 +6,7 @@
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 [![Docker](https://img.shields.io/badge/docker-compose%20ready-blue.svg)](docker-compose.yml)
-[![Zero Telemetry](https://img.shields.io/badge/telemetry-zero%20cloud%20data-success.svg)](https://opensuite.papayasfamily.com/compliance)
+[![Zero Telemetry](https://img.shields.io/badge/telemetry-zero%20cloud%20data-success.svg)](https://www.papayasfamily.com/compliance)
 
 ---
 
