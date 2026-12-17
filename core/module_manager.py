@@ -280,11 +280,32 @@ def register_blueprint_for_module(flask_app, module_id):
     return False
 
 def register_active_blueprints(flask_app):
-    """Scans and registers blueprints for all active modules at startup."""
-    registry = load_modules_registry()
-    for mod_id, mod in registry.get("modules", {}).items():
-        if mod.get("is_active", False):
+    """
+    Discovers all modules and registers their Flask blueprints at startup
+    (before the first request), gating access at runtime by `is_active` so
+    modules can be activated or deactivated without restarting the server.
+    """
+    from flask import request
+    discovered = scan_modules(force=True)
+    for mod in discovered:
+        mod_id = mod.get("id")
+        if mod_id:
             register_blueprint_for_module(flask_app, mod_id)
+
+    @flask_app.before_request
+    def _enforce_module_active_state():
+        path = request.path or ""
+        if not path.startswith("/modules/"):
+            return None
+        parts = path.split("/")
+        if len(parts) < 3 or not parts[2]:
+            return None
+        mod_id = parts[2]
+        registry = load_modules_registry()
+        mod_info = registry.get("modules", {}).get(mod_id)
+        if not mod_info or not mod_info.get("is_active", False):
+            abort(404)
+        return None
 
 def toggle_module(flask_app, module_id, is_active, drop_data=False):
     """
