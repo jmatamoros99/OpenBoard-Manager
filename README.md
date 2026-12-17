@@ -31,6 +31,7 @@
   - [Running Locally](#running-locally)
   - [Running with Docker](#running-with-docker)
   - [Deploying with Docker Compose](#deploying-with-docker-compose)
+  - [Reverse Proxy Setup (HTTPS)](#reverse-proxy-setup-https)
   - [Google Calendar Sync Setup (Optional)](#google-calendar-sync-setup-optional)
 - [4. Basic Training & User Guide](#4-basic-training--user-guide)
   - [Board Management](#board-management)
@@ -273,6 +274,59 @@ OpenBoard includes a ready-to-use `docker-compose.yaml` configuration.
    ```
    Update `PUID` and `PGID` in `docker-compose.yaml` to match the `id -u` and `id -g` values you obtained.
    
+---
+### Reverse Proxy Setup (HTTPS)
+
+OpenBoard enables Werkzeug `ProxyFix` (`x_for=1, x_proto=1, x_host=1, x_prefix=1`) so it works behind HTTPS reverse proxies (essential for Google Calendar OAuth callbacks and PWA Service Worker support).
+
+**Important Guidelines:**
+- **Host at a root domain or subdomain** (e.g., `https://openboard.example.com/`), not a subpath (`/openboard/`), because frontend scripts and the PWA Service Worker (`/sw.js`) use root-relative paths.
+- **Upload limit**: Match OpenBoard's `64 MB` limit (`MAX_CONTENT_LENGTH`) so `.zip` board restores and cards with pasted screenshots succeed.
+
+#### Nginx
+```nginx
+server {
+    listen 443 ssl http2;
+    server_name openboard.example.com;
+
+    # Match OpenBoard's 64MB payload limit
+    client_max_body_size 64M;
+
+    location / {
+        proxy_pass http://127.0.0.1:5030;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $http_host;
+        proxy_read_timeout 120s;
+    }
+}
+```
+
+#### Caddy
+Caddy automatically terminates HTTPS and sends `X-Forwarded-For`, `X-Forwarded-Proto`, and `X-Forwarded-Host`:
+```caddyfile
+openboard.example.com {
+    reverse_proxy 127.0.0.1:5030
+}
+```
+
+#### Traefik (Docker Labels)
+Add labels to the `web` service in `docker-compose.yaml`:
+```yaml
+labels:
+  - "traefik.enable=true"
+  - "traefik.http.routers.openboard.rule=Host(`openboard.example.com`)"
+  - "traefik.http.routers.openboard.entrypoints=websecure"
+  - "traefik.http.routers.openboard.tls.certresolver=myresolver"
+  - "traefik.http.services.openboard.loadbalancer.server.port=5030"
+```
+
+#### Cloudflare (Proxy or Cloudflare Tunnel)
+- **Cloudflare Tunnel (`cloudflared`)**: Point the public hostname (`openboard.example.com`) to `http://127.0.0.1:5030` (or `http://openboard:5030` on the same Docker network). Cloudflare automatically passes `X-Forwarded-Proto: https` and `Host`.
+- **Cloudflare Orange-Cloud Proxy + Origin Proxy**: Use **SSL/TLS → Full (strict)** and ensure your origin proxy (Nginx/Caddy/Traefik) forwards `X-Forwarded-Proto: https` and `X-Forwarded-Host`.
+
 ---
 ### Google Calendar Sync Setup (Optional)
 **REQUIREMENT:** A Google Cloud project and a Client ID are required to enable Google Calendar integration. For that, you need a personal Google email, or a corporate email with access to Google Workspace (if you use gMail at work, you are likely to have an active Google Workspace acount, but you may not be granted access to the Google Cloud Console).

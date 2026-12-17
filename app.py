@@ -17,6 +17,7 @@
 
 import os, uuid, markdown, frontmatter, shutil, threading, json, time, re, sys
 from flask import Flask, render_template, request, jsonify, redirect, url_for, abort
+from werkzeug.middleware.proxy_fix import ProxyFix
 import html2text
 # Attachments
 from flask import send_from_directory
@@ -34,6 +35,7 @@ h2t.ul_item_mark = '-' # Standardize bullets
 h2t.wrap_links = False
 
 app = Flask(__name__)
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
 
 # Configure Jinja loader to also find templates in /modules
 app.jinja_loader = ChoiceLoader([
