@@ -43,7 +43,7 @@
             },
             "hint": "Check vendor API maturity, rate limits, deprecation notices, sandbox reliability, and whether a fallback or mock exists."
           },
-          "content": "<p>External APIs, SDKs, or legacy systems may change, throttle, or fail during integration, causing rework.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> External APIs, SDKs, or legacy systems may change, throttle, or fail during integration, causing rework.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         },
         {
           "meta": {
@@ -66,7 +66,7 @@
             },
             "hint": "Check expected peak concurrency/data volume, unindexed queries, N+1 calls, and whether load testing has been run."
           },
-          "content": "<p>System latency, database locks, or memory usage may degrade under realistic production load.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> System latency, database locks, or memory usage may degrade under realistic production load.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         },
         {
           "meta": {
@@ -89,7 +89,7 @@
             },
             "hint": "Check auth/RBAC boundaries, PII handling, dependency CVE scan results, and whether secrets or user inputs are validated."
           },
-          "content": "<p>Misconfigured permissions, unvalidated inputs, or outdated dependencies could expose sensitive data.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Misconfigured permissions, unvalidated inputs, or outdated dependencies could expose sensitive data.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         },
         {
           "meta": {
@@ -112,7 +112,7 @@
             },
             "hint": "Check source data quality (nulls, duplicates, encoding), schema mapping coverage, dry-run results, and rollback/backup plan."
           },
-          "content": "<p>Schema mismatches or incomplete ETL scripts may corrupt or lose records during migration.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Schema mismatches or incomplete ETL scripts may corrupt or lose records during migration.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         },
         {
           "meta": {
@@ -135,7 +135,7 @@
             },
             "hint": "Check how tightly core logic couples to proprietary SDKs/APIs, export options, and switching effort if pricing or terms change."
           },
-          "content": "<p>Heavy reliance on proprietary services may restrict portability or increase long-term switching costs.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Heavy reliance on proprietary services may restrict portability or increase long-term switching costs.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         }
       ]
     },
@@ -168,7 +168,7 @@
             },
             "hint": "Check for unestimated mid-sprint requests, informal stakeholder asks, or changing acceptance criteria without trade-offs."
           },
-          "content": "<p>Unapproved feature additions or shifting requirements during execution may delay milestones without budget adjustments.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Unapproved feature additions or shifting requirements during execution may delay milestones without budget adjustments.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         },
         {
           "meta": {
@@ -191,7 +191,7 @@
             },
             "hint": "Check estimate confidence, legacy code touchpoints, unknown edge cases, and past velocity on similar work."
           },
-          "content": "<p>Key deliverables may take significantly longer than estimated due to hidden edge cases or technical debt.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Key deliverables may take significantly longer than estimated due to hidden edge cases or technical debt.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         },
         {
           "meta": {
@@ -214,7 +214,7 @@
             },
             "hint": "Check external/upstream team ETAs, pending vendor or legal sign-offs, and whether downstream tasks have buffer or parallel paths."
           },
-          "content": "<p>Upstream deliverables, vendor handoffs, or stakeholder sign-offs may slip and block downstream work.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Upstream deliverables, vendor handoffs, or stakeholder sign-offs may slip and block downstream work.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         },
         {
           "meta": {
@@ -237,7 +237,7 @@
             },
             "hint": "Check if Done is testable and agreed by Product + QA, or if edge cases and error states are still open questions."
           },
-          "content": "<p>Unclear definition of done may trigger late-stage rework during QA or user acceptance testing.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Unclear definition of done may trigger late-stage rework during QA or user acceptance testing.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         },
         {
           "meta": {
@@ -260,7 +260,7 @@
             },
             "hint": "Check remaining QA days before deadline, freeze dates, automated test coverage, and whether bug-fix buffer exists."
           },
-          "content": "<p>Schedule compression earlier in the project may squeeze QA/validation time before launch.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Schedule compression earlier in the project may squeeze QA/validation time before launch.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         }
       ]
     },
@@ -293,7 +293,7 @@
             },
             "hint": "Check burn rate vs. plan, unbudgeted cloud/AI/storage usage, and overtime or support costs post-launch."
           },
-          "content": "<p>Unplanned infrastructure, licensing, or overtime expenses may exceed the approved project budget.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Unplanned infrastructure, licensing, or overtime expenses may exceed the approved project budget.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         },
         {
           "meta": {
@@ -316,7 +316,7 @@
             },
             "hint": "Check contract renewal dates, usage-based pricing tiers, seat growth projections, and price-lock clauses."
           },
-          "content": "<p>Third-party cloud, SaaS, or contractor rates may increase mid-project.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Third-party cloud, SaaS, or contractor rates may increase mid-project.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         },
         {
           "meta": {
@@ -339,7 +339,7 @@
             },
             "hint": "Check baseline metrics, adoption assumptions, time-to-value lag after launch, and whether benefits depend on other initiatives."
           },
-          "content": "<p>Expected cost savings or revenue gains may take longer to materialize than projected in the business case.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Expected cost savings or revenue gains may take longer to materialize than projected in the business case.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         },
         {
           "meta": {
@@ -362,7 +362,7 @@
             },
             "hint": "Check defect escape rate, late design changes, and cost of fixing issues in production vs. pre-release."
           },
-          "content": "<p>Late discovery of architectural flaws or compliance gaps may require expensive remediation.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Late discovery of architectural flaws or compliance gaps may require expensive remediation.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         },
         {
           "meta": {
@@ -385,7 +385,7 @@
             },
             "hint": "Check procurement/legal queue times, vendor onboarding status, and multi-currency exposure on large contracts."
           },
-          "content": "<p>Purchasing approvals, contract negotiations, or FX fluctuations may stall or inflate vendor spend.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Purchasing approvals, contract negotiations, or FX fluctuations may stall or inflate vendor spend.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         }
       ]
     },
@@ -418,7 +418,7 @@
             },
             "hint": "Check single points of failure (bus factor = 1), undocumented modules, and planned PTO or competing commitments for leads."
           },
-          "content": "<p>Loss or unavailability of a lead specialist could stall critical work due to undocumented knowledge.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Loss or unavailability of a lead specialist could stall critical work due to undocumented knowledge.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         },
         {
           "meta": {
@@ -441,7 +441,7 @@
             },
             "hint": "Check team hands-on experience with the stack, spike/training time needed, and availability of internal mentors."
           },
-          "content": "<p>Team unfamiliarity with required frameworks or tools may slow velocity and increase defect rates.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Team unfamiliarity with required frameworks or tools may slow velocity and increase defect rates.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         },
         {
           "meta": {
@@ -464,7 +464,7 @@
             },
             "hint": "Check shared team members allocation across other projects, on-call/support load, and upcoming company priorities."
           },
-          "content": "<p>Shared team members may be pulled onto urgent support or higher-priority initiatives.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Shared team members may be pulled onto urgent support or higher-priority initiatives.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         },
         {
           "meta": {
@@ -487,7 +487,7 @@
             },
             "hint": "Check hiring/contractor start dates, access provisioning lead times, and documentation quality for new joiners."
           },
-          "content": "<p>New hires or external contractors may take longer than planned to become productive.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> New hires or external contractors may take longer than planned to become productive.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         },
         {
           "meta": {
@@ -510,7 +510,7 @@
             },
             "hint": "Check sustained overtime, crunch duration, unresolved blockers, and recent team morale or retrospective signals."
           },
-          "content": "<p>Sustained crunch periods may increase attrition and reduce overall delivery quality.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Sustained crunch periods may increase attrition and reduce overall delivery quality.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         }
       ]
     },
@@ -543,7 +543,7 @@
             },
             "hint": "Check PII/sensitive fields collected, retention/deletion rules, consent flows, and DPO/compliance review status."
           },
-          "content": "<p>Handling of user data may fail to meet GDPR, SOC 2, or industry-specific audit requirements.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Handling of user data may fail to meet GDPR, SOC 2, or industry-specific audit requirements.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         },
         {
           "meta": {
@@ -566,7 +566,7 @@
             },
             "hint": "Check OSS license types (e.g., GPL/AGPL vs. MIT/Apache), vendor IP clauses, and legal clearance for commercial use."
           },
-          "content": "<p>Open-source licenses or vendor IP terms may restrict commercial distribution or require legal review.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Open-source licenses or vendor IP terms may restrict commercial distribution or require legal review.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         },
         {
           "meta": {
@@ -589,7 +589,7 @@
             },
             "hint": "Check whether approvals, access changes, and release logs are recorded automatically and traceable for audits."
           },
-          "content": "<p>Insufficient change logs or approval records may delay compliance sign-off before release.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Insufficient change logs or approval records may delay compliance sign-off before release.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         },
         {
           "meta": {
@@ -612,7 +612,7 @@
             },
             "hint": "Check committed uptime/response/delivery SLAs, penalty clauses, and current monitoring/alerting readiness."
           },
-          "content": "<p>Delivery delays or service interruptions may violate customer or partner service-level agreements.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Delivery delays or service interruptions may violate customer or partner service-level agreements.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         },
         {
           "meta": {
@@ -635,7 +635,7 @@
             },
             "hint": "Check where data is stored/processed (regions, subprocessors, backups) vs. customer or regional legal mandates."
           },
-          "content": "<p>Hosting or transferring data across regions may conflict with local legal mandates.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Hosting or transferring data across regions may conflict with local legal mandates.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         }
       ]
     },
@@ -668,7 +668,7 @@
             },
             "hint": "Check which core assumptions lack a working PoC or benchmark against real-world data and edge cases."
           },
-          "content": "<p>Core architecture or algorithm choices may prove impractical once tested against real-world data.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Core architecture or algorithm choices may prove impractical once tested against real-world data.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         },
         {
           "meta": {
@@ -691,7 +691,7 @@
             },
             "hint": "Check target OS/browser/network limits, firewall/proxy rules, hardware specs, and legacy runtime compatibility."
           },
-          "content": "<p>Target deployment environments may lack the compute, network, or OS capabilities assumed in design.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Target deployment environments may lack the compute, network, or OS capabilities assumed in design.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         },
         {
           "meta": {
@@ -714,7 +714,7 @@
             },
             "hint": "Check steps added vs. current workflow, training/migration burden, and feedback from pilot or beta users."
           },
-          "content": "<p>End users may resist the new workflow if onboarding is complex or misaligned with daily habits.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> End users may resist the new workflow if onboarding is complex or misaligned with daily habits.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         },
         {
           "meta": {
@@ -737,7 +737,7 @@
             },
             "hint": "Check whether real users tested a prototype/mockup before full build, and what usability issues remain open."
           },
-          "content": "<p>Building full features before validating with users risks delivering a non-viable solution.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Building full features before validating with users risks delivering a non-viable solution.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         },
         {
           "meta": {
@@ -760,7 +760,7 @@
             },
             "hint": "Check offline/low-bandwidth behavior, memory/CPU footprint on target devices, and graceful degradation."
           },
-          "content": "<p>Offline, low-bandwidth, or constrained client devices may degrade usability.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Offline, low-bandwidth, or constrained client devices may degrade usability.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         }
       ]
     },
@@ -793,7 +793,7 @@
             },
             "hint": "Check executive sponsor alignment, upcoming quarterly/budget reviews, and whether project goals still match top OKRs."
           },
-          "content": "<p>Executive sponsorship or company strategy may pivot, reducing funding or relevance for the project.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Executive sponsorship or company strategy may pivot, reducing funding or relevance for the project.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         },
         {
           "meta": {
@@ -816,7 +816,7 @@
             },
             "hint": "Check recent competitor launches, customer requests shifting direction, and differentiation durability."
           },
-          "content": "<p>A competitor release or market shift may make planned features obsolete before launch.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> A competitor release or market shift may make planned features obsolete before launch.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         },
         {
           "meta": {
@@ -839,7 +839,7 @@
             },
             "hint": "Check for conflicting goals across teams (e.g., Sales vs. Eng vs. Legal) and unresolved trade-offs in requirements."
           },
-          "content": "<p>Conflicting goals across departments may cause contradictory requirements or stalled decisions.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Conflicting goals across departments may cause contradictory requirements or stalled decisions.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         },
         {
           "meta": {
@@ -862,7 +862,7 @@
             },
             "hint": "Check if one empowered decision-maker is named, how fast open product questions get resolved, and sign-off bottlenecks."
           },
-          "content": "<p>Delayed or fragmented decision-making may leave critical trade-offs unresolved.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Delayed or fragmented decision-making may leave critical trade-offs unresolved.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         },
         {
           "meta": {
@@ -885,7 +885,7 @@
             },
             "hint": "Check whether partner roadmap commitments are contractually backed, and what fallback exists if they pivot."
           },
-          "content": "<p>Strategic assumptions about partner roadmaps may change outside our control.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Strategic assumptions about partner roadmaps may change outside our control.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         }
       ]
     },
@@ -918,7 +918,7 @@
             },
             "hint": "Check rollback/feature-flag readiness, canary rollout plan, and blast radius if the release fails."
           },
-          "content": "<p>Severe bugs or downtime after launch could damage customer trust and brand credibility.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Severe bugs or downtime after launch could damage customer trust and brand credibility.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         },
         {
           "meta": {
@@ -941,7 +941,7 @@
             },
             "hint": "Check status cadence, whether risks/delays are surfaced early, and alignment on expectations with leadership/clients."
           },
-          "content": "<p>Surprise delays or uncommunicated trade-offs may erode confidence among leadership or clients.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Surprise delays or uncommunicated trade-offs may erode confidence among leadership or clients.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         },
         {
           "meta": {
@@ -964,7 +964,7 @@
             },
             "hint": "Check encryption at rest/in transit, least-privilege access, incident response runbook, and notification obligations."
           },
-          "content": "<p>Public exposure of customer or internal records could trigger lasting reputational and PR damage.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Public exposure of customer or internal records could trigger lasting reputational and PR damage.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         },
         {
           "meta": {
@@ -987,7 +987,7 @@
             },
             "hint": "Check core user journey latency, regression test coverage, and support ticket/NPS trends after recent changes."
           },
-          "content": "<p>Regression in core workflows or UI responsiveness may drive negative reviews and churn.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Regression in core workflows or UI responsiveness may drive negative reviews and churn.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         },
         {
           "meta": {
@@ -1010,7 +1010,7 @@
             },
             "hint": "Check external launch dates, marketing/PR dependencies, and whether scope can be phased to hit the committed date safely."
           },
-          "content": "<p>Failing to hit an externally announced launch date may undermine market credibility.</p>"
+          "content": "<p><strong><span style=\"color: #dc2626;\">R</span>isk:</strong> Failing to hit an externally announced launch date may undermine market credibility.</p><ul><li><strong><span style=\"color: #dc2626;\">A</span>ssumption:</strong> </li><li><strong><span style=\"color: #dc2626;\">I</span>ssue:</strong> </li><li><strong><span style=\"color: #dc2626;\">D</span>ependency:</strong> </li></ul>"
         }
       ]
     }
