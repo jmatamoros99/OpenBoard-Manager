@@ -1,25 +1,28 @@
 version: '3.8'
 services:
   web:
-    # IMPORTANT:
-    # Grant permissions to 1000:10: sudo chown -R 1000:10 /volume2/docker/Openboard
-    # If data is still not copied: chmod -R 777 /volume2/docker/Openboard
+    # IMPORTANT: build the image in advance and ensure access rights over mount points
+    # EXAMPLE:
+    # - Volume mount at /volume2/docker/openboardmanager
+    # - PUID=1000, PGID=10
+    # Grant permissions to 1000:10: sudo chown -R 1000:10 /volume2/docker/openboardmanager
+    # If data is still not copied: chmod -R 777 /volume2/docker/openboardmanager
     #
     # Create the image in advance using SSH:
-    # cd /volume2/docker/Openboard/
-    # sudo docker build -t openboard:latest .
-    # 
+    # cd /volume2/docker/openboardmanager/
+    # sudo docker build -t openboardmanager:latest .
+    #
     # Not needed: build: .
-    image: openboard:latest  # Uses the image you just built
-    container_name: openboard
+    image: openboardmanager:latest # Uses the image you just built
+    container_name: openboardmanager
     ports:
       - "5030:5030"
     volumes:
       # Map your local files so data persists
-      - /volume2/docker/Openboard:/app
-      - /volume2/docker/Openboard/Boards:/app/Boards
-      - /volume2/docker/Openboard/google/credentials.json:/app/google/credentials.json
-      - /volume2/docker/Openboard/google/token.json:/app/google/token.json
+      - /volume2/docker/openboardmanager:/app
+      - /volume2/docker/openboardmanager/Boards:/app/Boards
+      - /volume2/docker/openboardmanager/google/credentials.json:/app/google/credentials.json
+      - /volume2/docker/openboardmanager/google/token.json:/app/google/token.json
     environment:
       - FLASK_ENV=development
       - PYTHONUNBUFFERED=1
